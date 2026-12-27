@@ -975,3 +975,7 @@
 {"kind":"round","date":"2026-12-26","at":"2026-12-26T15:46:36.540Z","task":"chore/harness-diet","n":1,"counts":[0,1]}
 {"kind":"pr","date":"2026-12-26","at":"2026-12-26T15:47:42.980Z","task":"chore/harness-diet","start":"2026-12-26T15:40:45.000Z","harness":false}
 {"kind":"eval-start","date":"2026-12-27","at":"2026-12-27T02:21:44.702Z","task":"feat/multi-turn-eval","agent":"sql-writer","commit":"d5f102c55ebf8c80c623fb9da04f5bd9680c49b2"}
+{"kind":"eval-start","date":"2026-12-27","at":"2026-12-27T02:25:48.967Z","task":"feat/multi-turn-eval","agent":"sql-writer","commit":"ce6c3a91f09fac559e63d08aeda3f55c7d17e279"}
+{"kind":"eval-start","date":"2026-12-27","at":"2026-12-27T02:26:44.169Z","task":"feat/multi-turn-eval","agent":"sql-writer","commit":"ce6c3a91f09fac559e63d08aeda3f55c7d17e279"}
+{"kind":"eval-start","date":"2026-12-27","at":"2026-12-27T02:27:54.580Z","task":"feat/multi-turn-eval","agent":"sql-writer","commit":"ce6c3a91f09fac559e63d08aeda3f55c7d17e279"}
+{"kind":"eval-start","date":"2026-12-27","at":"2026-12-27T02:28:12.570Z","task":"feat/multi-turn-eval","agent":"sql-writer","commit":"ce6c3a91f09fac559e63d08aeda3f55c7d17e279"}

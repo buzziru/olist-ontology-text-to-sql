@@ -99,7 +99,8 @@ class WithoutValue:
 
 @dataclass(frozen=True)
 class LeftOut:
-    """IR의 `filters`나 `having`에 `is_not_null`을 적어 결과에서 뺀 대상. `query`는 그 수를 한 행으로 낸다.
+    """값이 비어 결과에서 뺀 대상. 구간으로 나눈 차원과, IR의 `filters`나 `having`에 `is_not_null`을 적은 차원에서
+    뺀다. `query`는 그 수를 한 행으로 낸다.
 
     `column`은 그 수를 센 지표 열이다. 지표마다 조건이 달라 수가 다르면 지표마다 하나씩 있다.
     """
@@ -192,9 +193,36 @@ def _without_needless_total(ir: IR, ontology: Ontology) -> IR:
     return ir.model_copy(update={"totals": None}) if ir.totals == "shown" and names and names <= fixed else ir
 
 
+def _same_value(one: DimensionRef, other: DimensionRef) -> bool:
+    return (one.id, one.elapsed) == (other.id, other.elapsed)
+
+
+def _picks_empty(item: DimensionFilter) -> bool:
+    """수치 차원에서 빈 값을 고르는 조건인지. 수가 아닌 문자열은 빈 값의 이름이다."""
+    named = any(isinstance(value, str) for value in listed(item.value))
+    return item.op is Op.IS_NULL or (named and not item.op.is_negative)
+
+
+def _without_blank_groups(ir: IR) -> IR:
+    """구간으로 나눈 차원에서 값이 빈 행을 뺀다. 결과의 차원 값에 건 조건이 있거나 빈 값을 골랐으면 그대로 둔다."""
+    asked = {having.dimension for having in ir.having if isinstance(having, DimensionHaving)}
+    asked |= {
+        ref.ref for ref in ir.dimensions if isinstance(ref, DimensionRef) and any(
+            isinstance(item, DimensionFilter) and _same_value(item.dimension, ref) and _picks_empty(item)
+            for item in ir.filters
+        )
+    }
+    dropped = [
+        DimensionHaving(dimension=ref.ref, op=Op.IS_NOT_NULL) for ref in ir.dimensions
+        if isinstance(ref, DimensionRef | EntityDimension) and ref.leaves_out_empty and ref.ref not in asked
+    ]
+    return ir.model_copy(update={"having": [*ir.having, *dropped]})
+
+
 def compile_ir(ir: IR, ontology: Ontology, widened_from: date | None = None) -> Compiled:
     """`widened_from`은 이동평균의 앞부분을 채우려고 넓힌 IR의 첫 기간이다. 그 기간부터 빈 기간도 결과 행이 된다."""
-    ir = _without_needless_total(ir, ontology)
+    asked = ir
+    ir = _without_blank_groups(_without_needless_total(ir, ontology))
     table = _Table(ir, ontology, widened_from=widened_from)
     metrics = {metric.ref: table.metric(metric) for metric in ir.metrics}
     tests: list[exp.Expr] = []
@@ -266,7 +294,7 @@ def compile_ir(ir: IR, ontology: Ontology, widened_from: date | None = None) -> 
         null_labels=table.null_labels(),
         has_total=ir.totals is not None,
         basis=basis_of(ir, ontology),
-        conditions=conditions_of(ir, ontology),
+        conditions=conditions_of(asked, ontology),
         notes=notes_of(ir, ontology),
         without_values=[replace(item, query=_with_results(item.query, before)) for item in table.without_values],
         left_out=[replace(item, query=_with_results(item.query, before)) for item in _left_out(ir, ontology)],

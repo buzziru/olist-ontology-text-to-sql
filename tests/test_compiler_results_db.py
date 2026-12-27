@@ -175,7 +175,8 @@ ENTITY_CASES = [
     ),
     Case(
         "rank_leaves_out_entities_without_rows",
-        {"metrics": [{"id": "order_count"}], "dimensions": [per_seller("order_count", {"ntile": 4})]},
+        {"metrics": [{"id": "order_count"}], "dimensions": [per_seller("order_count", {"ntile": 4,
+            "with_empty": True})]},
         f""", n AS (SELECT seller_id, COUNT(DISTINCT order_id) AS c FROM i WHERE {IN_HALF} GROUP BY 1),
         r AS (SELECT seller_id, NTILE(4) OVER (ORDER BY c DESC, seller_id) AS g FROM n)
         SELECT g, COUNT(DISTINCT order_id) FROM i {{}} JOIN r USING (seller_id) GROUP BY 1""",
@@ -184,7 +185,8 @@ ENTITY_CASES = [
     Case(
         "unsold_products_make_no_row",
         {"metrics": [{"aggregate": "avg", "per": "product", "of": {"metric": "order_item_count"}, "name": "sold"}],
-         "dimensions": [{"metric": "product_amount", "per": "product", "bins": [100], "name": "amount"}]},
+         "dimensions": [{"metric": "product_amount", "per": "product", "bins": [100],
+             "with_empty": True, "name": "amount"}]},
         """, p AS (SELECT product_id, SUM(price) AS amount, COUNT(*) AS sold FROM i GROUP BY 1)
         SELECT CASE WHEN amount < 100 THEN '100 미만' WHEN amount >= 100 THEN '100 이상' ELSE '값 없음' END, AVG(sold)
         FROM gold.dim_products {} JOIN p USING (product_id) GROUP BY 1""",
@@ -194,7 +196,8 @@ ENTITY_CASES = [
         "rank_does_not_keep_the_row_of_unsold_products",
         {"metrics": [{"id": "order_item_count"}, {"id": "order_item_count", "name": "place", "calc": [
             {"type": "rank"}]}],
-         "dimensions": [{"metric": "product_amount", "per": "product", "bins": [100], "name": "amount"}]},
+         "dimensions": [{"metric": "product_amount", "per": "product", "bins": [100],
+             "with_empty": True, "name": "amount"}]},
         """, p AS (SELECT product_id, SUM(price) AS amount, COUNT(*) AS sold FROM i GROUP BY 1),
         g AS (SELECT CASE WHEN amount < 100 THEN '100 미만' WHEN amount >= 100 THEN '100 이상' ELSE '값 없음' END AS a,
         COALESCE(SUM(sold), 0) AS c FROM gold.dim_products {} JOIN p USING (product_id) GROUP BY 1)
@@ -205,7 +208,8 @@ ENTITY_CASES = [
         "value_to_subtract_keeps_the_row_of_customers_without_reviews",
         {"metrics": [{"id": "review_count", "calc": [
             {"type": "running_total", "along": "score"}, {"type": "minus", "metric": "order_count"}]}],
-         "dimensions": [{"metric": "average_review_score", "per": "customer", "bins": [3], "name": "score"}]},
+         "dimensions": [{"metric": "average_review_score", "per": "customer", "bins": [3],
+             "with_empty": True, "name": "score"}]},
         """, c AS (SELECT customer_unique_id AS u, AVG(review_score) AS a FROM d GROUP BY 1),
         g AS (SELECT CASE WHEN a < 3 THEN 1 WHEN a >= 3 THEN 2 ELSE 3 END AS k, order_id
             FROM d LEFT JOIN c ON u = customer_unique_id),
@@ -219,7 +223,8 @@ ENTITY_CASES = [
     Case(
         "orders_without_a_value_keep_an_empty_row",
         {"metrics": [{"id": "average_review_score"}],
-         "dimensions": [{"metric": "average_review_score", "per": "customer", "bins": [3], "name": "score"}]},
+         "dimensions": [{"metric": "average_review_score", "per": "customer", "bins": [3],
+             "with_empty": True, "name": "score"}]},
         """, c AS (SELECT customer_unique_id AS u, AVG(review_score) AS a FROM d GROUP BY 1)
         SELECT CASE WHEN a < 3 THEN '3 미만' WHEN a >= 3 THEN '3 이상' ELSE '값 없음' END, AVG(review_score)
         FROM d JOIN c ON u = customer_unique_id {} GROUP BY 1""",
@@ -228,7 +233,8 @@ ENTITY_CASES = [
     Case(
         "divisor_does_not_keep_the_row_of_unsold_products",
         {"metrics": [{"id": "order_item_count", "calc": [{"type": "divide", "metric": "product_count"}]}],
-         "dimensions": [{"metric": "product_amount", "per": "product", "bins": [100], "name": "amount"}]},
+         "dimensions": [{"metric": "product_amount", "per": "product", "bins": [100],
+             "with_empty": True, "name": "amount"}]},
         """, p AS (SELECT product_id, SUM(price) AS amount, COUNT(*) AS sold FROM i GROUP BY 1)
         SELECT CASE WHEN amount < 100 THEN '100 미만' WHEN amount >= 100 THEN '100 이상' ELSE '값 없음' END,
         COALESCE(SUM(sold), 0) / COUNT(*) FROM gold.dim_products {} JOIN p USING (product_id) GROUP BY 1""",
@@ -238,7 +244,7 @@ ENTITY_CASES = [
         "rows_without_a_place_are_not_neighbors",
         {"metrics": [{"id": "order_count", "orders": "all", "calc": [{"type": "step", "along": "g", "to": "next"}]}],
          "dimensions": [{"metric": "product_amount", "per": "product", "orders": "all", "filters": [HALF],
-                         "bins": [100], "name": "g"}]},
+                         "bins": [100], "with_empty": True, "name": "g"}]},
         SOLD_IN_HALF + """, k AS (SELECT CASE WHEN a.product_id IS NULL THEN 4 WHEN p IS NULL THEN 3
             WHEN p < 100 THEN 1 ELSE 2 END AS g, COUNT(DISTINCT order_id) AS c FROM a LEFT JOIN n USING (product_id)
             GROUP BY 1)
@@ -250,7 +256,8 @@ ENTITY_CASES = [
         "hidden_metric_does_not_drop_the_row_with_a_value",
         {"metrics": [{"id": "order_count", "hidden": True},
                      {"id": "order_item_count", "split_by": {"customer_state": None}}],
-         "dimensions": [{"metric": "average_review_score", "per": "customer", "bins": [3], "name": "score"}, STATE],
+         "dimensions": [{"metric": "average_review_score", "per": "customer", "bins": [3],
+             "with_empty": True, "name": "score"}, STATE],
          "order_by": [{"by": "order_count"}]},
         """, c AS (SELECT customer_unique_id AS u, AVG(review_score) AS a FROM d GROUP BY 1),
         g AS (SELECT CASE WHEN a < 3 THEN '3 미만' WHEN a >= 3 THEN '3 이상' ELSE '값 없음' END AS k, order_id,
@@ -263,7 +270,8 @@ ENTITY_CASES = [
         "each_does_not_keep_the_row_of_entities_without_rows",
         {"metrics": [{"aggregate": "avg", "per": "order", "of": {"metric": "product_amount", "filters": [HALF]},
                       "name": "v", "each": {"dimension": "purchase_date", "grain": "month", "stat": "avg"}}],
-         "dimensions": [{"metric": "product_amount", "per": "order", "filters": [HALF], "bins": [100], "name": "g"}],
+         "dimensions": [{"metric": "product_amount", "per": "order", "filters": [HALF], "bins": [100],
+             "with_empty": True, "name": "g"}],
          "filters": [during("2017-01-01", "2018-07-01")]},
         f""", o AS (SELECT order_id, mon, SUM(price) AS p FROM i WHERE {IN_HALF} GROUP BY 1, 2),
         m AS (SELECT CASE WHEN p < 100 THEN '100 미만' ELSE '100 이상' END AS g, mon, AVG(p) AS a FROM o GROUP BY 1, 2)
@@ -275,7 +283,8 @@ ENTITY_CASES = [
         {"metrics": [{"aggregate": "avg", "per": "product", "name": "v", "of": {
             "metric": "product_amount", "filters": [HALF],
             "divide": {"metric": "order_item_count", "filters": [YEAR]}}}],
-         "dimensions": [{"metric": "product_amount", "per": "product", "filters": [HALF], "bins": [100], "name": "g"}]},
+         "dimensions": [{"metric": "product_amount", "per": "product", "filters": [HALF], "bins": [100],
+             "with_empty": True, "name": "g"}]},
         f""", n AS (SELECT product_id, SUM(price) FILTER ({IN_HALF}) AS p, COUNT(*) FILTER ({IN_YEAR}) AS c
             FROM i GROUP BY 1)
         SELECT CASE WHEN p < 100 THEN '100 미만' ELSE '100 이상' END, AVG(p / NULLIF(c, 0))
@@ -285,7 +294,8 @@ ENTITY_CASES = [
     Case(
         "last_group_has_no_next_even_with_unsold_products",
         {"metrics": [{"id": "product_count", "calc": [{"type": "step", "along": "amount", "to": "next"}]}],
-         "dimensions": [{"metric": "product_amount", "per": "product", "bins": [100], "name": "amount"}]},
+         "dimensions": [{"metric": "product_amount", "per": "product", "bins": [100],
+             "with_empty": True, "name": "amount"}]},
         """, p AS (SELECT product_id, SUM(price) AS amount FROM i GROUP BY 1),
         n AS (SELECT COUNT(*) FILTER (amount < 100) AS low, COUNT(*) FILTER (amount >= 100) AS high,
         COUNT(*) FILTER (amount IS NULL) AS unsold FROM gold.dim_products LEFT JOIN p USING (product_id))
@@ -312,7 +322,8 @@ ENTITY_CASES = [
     ),
     Case(
         "amount_without_rows_is_its_own_group",
-        {"metrics": [{"id": "order_count"}], "dimensions": [per_seller("product_amount", {"bins": [1000]})]},
+        {"metrics": [{"id": "order_count"}], "dimensions": [per_seller("product_amount", {"bins": [1000],
+            "with_empty": True})]},
         f""", n AS (SELECT seller_id, SUM(price) AS c FROM i WHERE {IN_HALF} GROUP BY 1)
         SELECT CASE WHEN c IS NULL THEN {{}} WHEN c < 1000 THEN '1000 미만' ELSE '1000 이상' END,
         COUNT(DISTINCT order_id) FROM i LEFT JOIN n USING (seller_id) GROUP BY 1""",
@@ -340,7 +351,8 @@ ENTITY_CASES = [
     Case(
         "order_without_products_is_not_a_product_sold_zero_times",
         {"metrics": [{"id": "order_count", "orders": "all"}], "dimensions": [
-            {"metric": "order_count", "per": "product", "orders": "all", "filters": [HALF], "bins": [1], "name": "g"}
+            {"metric": "order_count", "per": "product", "orders": "all", "filters": [HALF], "bins": [1],
+                "with_empty": True, "name": "g"}
         ]},
         SOLD_IN_HALF + """SELECT CASE WHEN product_id IS NULL THEN {} WHEN c IS NULL THEN '1 미만' ELSE '1 이상' END,
         COUNT(DISTINCT order_id) FROM a LEFT JOIN n USING (product_id) GROUP BY 1""",
@@ -350,6 +362,7 @@ ENTITY_CASES = [
         "order_without_products_is_not_a_product_without_an_amount",
         {"metrics": [{"id": "order_count", "orders": "all"}], "dimensions": [
             {"metric": "product_amount", "per": "product", "orders": "all", "filters": [HALF], "bins": [100],
+                "with_empty": True,
              "name": "g"}
         ]},
         SOLD_IN_HALF + """SELECT CASE WHEN product_id IS NULL THEN {} WHEN c IS NULL THEN '값 없음'
@@ -716,7 +729,7 @@ CALC_CASES = [
     Case(
         "running_total_follows_the_order_of_bins",
         {"metrics": [{"id": "order_count", "calc": [{"type": "running_total", "along": "group"}]}],
-         "dimensions": [per_seller("product_amount", {"bins": [500, 10000]})]},
+         "dimensions": [per_seller("product_amount", {"bins": [500, 10000], "with_empty": True})]},
         f""", n AS (SELECT seller_id, SUM(price) AS c FROM i WHERE {IN_HALF} GROUP BY 1),
         m AS (SELECT CASE WHEN c IS NULL THEN 4 WHEN c < 500 THEN 1 WHEN c < 10000 THEN 2 ELSE 3 END AS g,
         COUNT(DISTINCT order_id) AS n FROM i LEFT JOIN n USING (seller_id) GROUP BY 1),
@@ -1161,7 +1174,8 @@ SELLERS_IN_YEAR = f""", s AS (
     SELECT seller_id, SUM(price) AS amount, COUNT(DISTINCT order_id) AS orders FROM i WHERE {IN_YEAR} GROUP BY 1)"""
 FREIGHT_RANK = {"id": "freight_amount", "name": "place", "calc": [
     {"type": "divide", "metric": "order_count"}, {"type": "rank", "after_having": True}]}
-TIERS = {"metric": "product_amount", "per": "seller", "top_percent": [5, 20], "filters": [YEAR], "name": "tier"}
+TIERS = {"metric": "product_amount", "per": "seller", "top_percent": [5, 20],
+    "with_empty": True, "filters": [YEAR], "name": "tier"}
 SELLERS_BY_TIER = f"""WITH graded AS (
     SELECT seller_id, ROW_NUMBER() OVER (ORDER BY SUM(price) DESC, seller_id) AS n, COUNT(*) OVER () AS total
     FROM gold.fact_order_items WHERE order_status = 'delivered' AND {IN_YEAR} GROUP BY 1
@@ -1290,7 +1304,8 @@ BY_VALUE_CASES = [
     Case(
         "orders_without_products_are_not_graded_as_a_category",
         {"metrics": [{"id": "order_count", "orders": "all"}], "dimensions": [
-            {"metric": "order_count", "orders": "all", "per": "product_category", "ntile": 20, "name": "grade"}]},
+            {"metric": "order_count", "orders": "all", "per": "product_category", "ntile": 20,
+                "with_empty": True, "name": "grade"}]},
         """, k AS (
             SELECT order_id, IF(i.order_id IS NULL, {}, COALESCE(p.product_category_name_english, '-')) AS category
             FROM silver.orders LEFT JOIN silver.order_items i USING (order_id)
@@ -1749,20 +1764,19 @@ LEFT_OUT_CASES = [
          " AND CAST(first_purchase_at AS DATE) BETWEEN DATE '2017-01-01' AND DATE '2018-08-29' - 90"],
     ),
     LeftOutCase(
-        "주문 상품을 세는 지표도 값을 가질 상품을 센다",
+        "구간으로 나누면 주문 상품을 세는 지표도 값을 가질 상품을 센다",
         {
             "metrics": [{"id": "order_item_count"}],
-            "dimensions": [{"id": "product_weight", "bins": [500]}], "filters": [_with_value("product_weight")],
+            "dimensions": [{"id": "product_weight", "bins": [500]}],
         },
         [("상품", "무게 기록 없음")],
         ["SELECT COUNT(DISTINCT product_id) FROM silver.order_items JOIN silver.orders USING (order_id)"
          " JOIN silver.products USING (product_id) WHERE product_weight_g IS NULL AND order_status = 'delivered'"],
     ),
     LeftOutCase(
-        "구간으로 나눈 개체는 having",
+        "등급으로 나눈 개체",
         {
             "metrics": [{"id": "order_count"}], "dimensions": [SLOWEST],
-            "having": [{"dimension": "tier", "op": "is_not_null"}],
         },
         [("주문", "값 없음")],
         ["SELECT COUNT(*) FROM silver.orders WHERE order_status = 'delivered'"
@@ -1788,8 +1802,30 @@ def test_entities_left_out_for_an_empty_value_are_counted(case: LeftOutCase, con
 
 
 def test_empty_groups_that_stay_in_the_result_are_not_reported() -> None:
-    raw = {"metrics": [{"id": "order_item_count"}], "dimensions": [{"id": "product_weight", "bins": [500]}]}
+    raw = {"metrics": [{"id": "order_item_count"}], "dimensions": [{"id": "product_weight", "bins": [500],
+        "with_empty": True}]}
     assert compiled(raw).left_out == []
+
+
+def test_groups_leave_out_the_empty_value_unless_it_is_asked_for(con: duckdb.DuckDBPyConnection) -> None:
+    def names(weight: dict[str, Any], filters: list[dict[str, Any]]) -> set[str]:
+        grouped = {"id": "product_weight", "bins": [500], **weight}
+        raw = {"metrics": [{"id": "order_item_count"}], "dimensions": [grouped]}
+        return {row[0] for row in con.sql(compiled({**raw, "filters": filters}).sql()).fetchall()}
+
+    empty = {"kind": "dimension", "dimension": {"id": "product_weight"}, "op": "=", "value": "무게 기록 없음"}
+    assert names({}, []) == {"500 미만", "500 이상"}
+    assert names({"with_empty": True}, []) == {"500 미만", "500 이상", "무게 기록 없음"}
+    assert names({}, [empty]) == {"무게 기록 없음"}
+
+
+@pytest.mark.parametrize("dimension", [
+    {"id": "product_category", "with_empty": True},
+    {"metric": "order_count", "per": "seller", "name": "group", "with_empty": True},
+], ids=["dimension", "entity"])
+def test_keeping_the_empty_value_is_only_for_groups(dimension: dict[str, Any]) -> None:
+    with pytest.raises(ValueError, match="with_empty"):
+        IR.model_validate({"metrics": [{"id": "order_count"}], "dimensions": [dimension]})
 
 
 def test_left_out_caption_names_the_count_and_the_reason() -> None:
@@ -2342,7 +2378,8 @@ def test_rows_keep_the_order_of_a_hidden_metric(con: duckdb.DuckDBPyConnection) 
 
 def test_month_without_orders_stays_when_split_by_entity_groups(con: duckdb.DuckDBPyConnection) -> None:
     raw = {"metrics": [{"id": "order_count"}], "filters": [during("2016-09-01", "2017-02-01")],
-           "dimensions": [{"id": "purchase_date", "grain": "month"}, per_seller("product_amount", {"ntile": 2})]}
+           "dimensions": [{"id": "purchase_date", "grain": "month"}, per_seller("product_amount", {"ntile": 2,
+               "with_empty": True})]}
     rows = con.sql(compiled(raw).sql()).fetchall()
     november = date(2016, 11, 1)
     assert con.sql("SELECT COUNT(*) FROM gold.fact_orders WHERE order_status = 'delivered' "

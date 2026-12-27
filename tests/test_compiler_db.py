@@ -51,7 +51,7 @@ def test_same_ir_compiles_to_same_sql_in_another_process() -> None:
     seed = "2" if os.environ.get("PYTHONHASHSEED") == "1" else "1"
     other = subprocess.run(
         [sys.executable, "-c", f"import {__name__} as t; print(t.compiled_dev_set())"],
-        cwd=Path(__file__).parent, env={**os.environ, "PYTHONHASHSEED": seed},
+        cwd=Path(__file__).parent, env={**os.environ, "PYTHONHASHSEED": seed, "PYTHONPATH": os.pathsep.join(sys.path)},
         capture_output=True, text=True, check=True,
     )
     assert other.stdout.strip() == compiled_dev_set()

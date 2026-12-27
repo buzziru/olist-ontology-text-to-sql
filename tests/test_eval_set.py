@@ -6,6 +6,7 @@ from typing import NamedTuple
 
 import duckdb
 import pytest
+from eval_rows import turns
 from eval_set import DIALOGS, PAIRS, QUESTIONS, ROWS, SETS, Item, Pair, Rows
 from ir_checks import NO_MISMATCH, listed_forms, month_end_ranges, needs_mismatch
 from pydantic import BaseModel, create_model
@@ -175,6 +176,12 @@ def test_questions_share_no_gold_ir() -> None:
         for ir in row["ir"]:
             owners[match_key(ir)].add(row["id"])
     assert [ids for ids in owners.values() if len(ids) > 1] == []
+
+
+def test_dialog_sets_share_no_gold_ir() -> None:
+    keys = [{match_key(ir) for turn in turns(dialogs) for ir in turn["ir"]} for dialogs in DIALOGS.values()]
+    assert len(keys) == 2
+    assert not keys[0] & keys[1]
 
 
 def test_match_key_ignores_names() -> None:
@@ -380,6 +387,8 @@ def dialog_problems(dialogs: list[Item]) -> list[str]:
             if ("chosen" in turn) != bool(choices) or turn.get("chosen", 0) not in (choices or [0]):
                 problems.append(f"{dialog['id']}-{number}: 되물은 뜻을 고르지 않았거나 고를 뜻이 없다")
             before = turn
+        if any(turn["kind"] == "reject" for turn in dialog["turns"][:-1]):
+            problems.append(f"{dialog['id']}: 거절한 뒤에 이어진다")
         if before["kind"] == "ambiguous":
             problems.append(f"{dialog['id']}: 되묻고 끝난다")
     return problems
@@ -398,6 +407,7 @@ BROKEN_TURNS: dict[str, list[Item]] = {
     "asks_without_an_answer": [ASK],
     "answer_does_not_choose": [ASK, ANSWER],
     "choice_out_of_range": [ASK, {**ANSWER, "chosen": 2}],
+    "goes_on_after_a_reject": [{"kind": "reject"}, ANSWER],
     "nothing_to_choose": [{**ANSWER, "chosen": 0}],
 }
 

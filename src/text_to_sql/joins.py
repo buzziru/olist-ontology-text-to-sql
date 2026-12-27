@@ -9,16 +9,19 @@ from dataclasses import dataclass
 
 from text_to_sql.copies import Copies
 from text_to_sql.ir import (
+    UNRESOLVED,
     Aggregated,
     Dimension,
     DimensionFilter,
     DimensionRef,
     EntityDimension,
     Filter,
+    FromResult,
     MetricFilter,
     OrderScope,
     PairDimension,
     Per,
+    ResultFilter,
     SegmentFilter,
     TimeRangeFilter,
     ValueAggregate,
@@ -493,6 +496,10 @@ def _without_negation(condition: Filter) -> Filter | None:
 
 def filter_nodes(condition: Filter, ontology: Ontology) -> list[Node]:
     match condition:
+        case FromResult():
+            raise ValueError(UNRESOLVED)
+        case ResultFilter():
+            return [node for ref in condition.matched.values() for node in dimension_nodes(ref, ontology)]
         case DimensionFilter():
             return dimension_nodes(condition.dimension, ontology)
         case TimeRangeFilter():

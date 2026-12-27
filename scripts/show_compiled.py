@@ -7,12 +7,11 @@ import json
 import sys
 
 import duckdb
-from eval_rows import eval_rows
+from eval_rows import eval_rows, gold_ir
 
 from text_to_sql.aggregate import DIALECT
 from text_to_sql.compiler import compile_ir
 from text_to_sql.config import DB_PATH, PROJECT_ROOT
-from text_to_sql.ir import IR
 from text_to_sql.ontology import load_ontology
 
 SHOWN_ROWS = 6
@@ -25,7 +24,7 @@ def main(ids: list[str]) -> None:
             if row["id"] not in ids:
                 continue
             for raw, sql in zip(row["ir"], row["sql"], strict=True):
-                result = compile_ir(IR.model_validate(raw), ontology)
+                result = compile_ir(gold_ir(raw, row.get("before", []), ontology), ontology)
                 compiled = result.sql()
                 print(f"== {row['id']} {json.dumps(raw, ensure_ascii=False)}")
                 print(f"-- 정답 SQL\n{sql}\n-- 컴파일한 SQL\n{compiled}")

@@ -32,7 +32,7 @@ def con() -> Iterator[duckdb.DuckDBPyConnection]:
 
 @pytest.mark.parametrize("pair", ANSWERABLE, ids=[f"{p.id}-{p.position}" for p in ANSWERABLE])
 def test_compiled_gold_ir_matches_gold_sql(pair: Pair, con: duckdb.DuckDBPyConnection) -> None:
-    ir = IR.model_validate(pair.ir)
+    ir = pair.model(ONTOLOGY)
     compiled = compile_ir(ir, ONTOLOGY)
     expected = con.sql(pair.sql).fetchall()
     columns, actual = compiled.shown(con.sql(compiled.sql()).fetchall())

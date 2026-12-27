@@ -31,6 +31,7 @@ from pydantic import (
     Tag,
     model_validator,
 )
+from pydantic.json_schema import SkipJsonSchema
 
 from text_to_sql.values import Grain, Op, Params, Scalar, is_number
 
@@ -201,6 +202,8 @@ class DimensionFilter(_Model):
 
     @model_validator(mode="after")
     def _check(self) -> Self:
+        if isinstance(self, ResultFilter):
+            return self
         if self.dimension.bins is not None:
             raise ValueError("조건에는 bins를 쓰지 않는다. 범위는 op로 적는다")
         _check_value(self.op, self.value)
@@ -359,8 +362,22 @@ class MetricFilter(Counted):
         return self
 
 
+class FromResult(_Model):
+    """앞 질문의 결과에 나온 대상을 모두 고른다. 보이지 않은 행의 대상도 든다.
+
+    `turn`은 몇 번째 질문의 결과인지이고 첫 질문이 1이다. `column`은 그 결과의 차원 열 이름이다. 대상만 이어받고 그
+    결과의 기간과 조건, 지표는 이어받지 않으므로 필요하면 따로 적는다.
+    """
+
+    kind: Literal["from_result"]
+    turn: Annotated[int, Field(ge=1)]
+    column: str
+
+
+UNRESOLVED = "앞 결과를 찾아 붙이지 않은 from_result다. dialog.resolve를 먼저 부른다"
+
 Filter = Annotated[
-    DimensionFilter | TimeRangeFilter | SegmentFilter | MetricFilter,
+    DimensionFilter | TimeRangeFilter | SegmentFilter | MetricFilter | SkipJsonSchema[FromResult],
     Field(discriminator="kind"),
 ]
 MetricFilter.model_rebuild()
@@ -441,7 +458,7 @@ def _check_conflict(filters: list[Filter]) -> None:
                     "한 개체가 두 기간에 모두 있다는 뜻이면 기간마다 개체별 지표 조건을 둔다"
                 )
             ranges[f.dimension] = (start, end)
-        if not isinstance(f, DimensionFilter):
+        if not isinstance(f, DimensionFilter) or isinstance(f, ResultFilter):
             continue
         key = f.dimension.model_dump_json(exclude={"name"})
         if f.value is None:
@@ -1801,5 +1818,25 @@ class IR(_Model):
                 return
             if isinstance(calc, (RunningTotal, Step)):
                 return
-            if along.elapsed is None and (along.grain is None or along.grain.is_extracted):
+            if along.elapsed is not None:
+                raise ValueError("경과 기간을 따라가는 이동평균은 계산하지 않는다. 질문이 그것을 물으면 거절한다")
+            if along.grain is None or along.grain.is_extracted:
                 raise ValueError(f"{calc.type}.along에 쓸 수 없는 차원이다: {calc.along}")
+
+
+class ResultFilter(DimensionFilter):
+    """`FromResult`가 가리키는 앞 IR을 찾아 붙인 것. `dialog.resolve`가 만들고 LLM은 적지 않는다.
+
+    `source`의 결과에서 `column` 열에 나온 `dimension`의 값을 고른다. `partners`는 그 결과에서 늘 함께 나눈 차원(도시의
+    주)의 열이고, 그 값까지 같아야 한다.
+    """
+
+    op: Op = Op.IN
+    turn: int
+    column: str
+    source: IR
+    partners: dict[str, DimensionRef] = {}
+
+    @property
+    def matched(self) -> dict[str, DimensionRef]:
+        return {self.column: self.dimension, **self.partners}

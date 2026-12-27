@@ -21,6 +21,7 @@ from text_to_sql.aggregate import (
     named_numbers,
     ordered_names,
     ratio,
+    turn_table,
     without_value,
 )
 from text_to_sql.conditions import conditions_of
@@ -49,6 +50,7 @@ from text_to_sql.ir import (
     PairDimension,
     PeriodUnit,
     Rank,
+    ResultFilter,
     ResultMetric,
     RunningTotal,
     Share,
@@ -237,8 +239,9 @@ def compile_ir(ir: IR, ontology: Ontology, widened_from: date | None = None) -> 
         query = exp.select(*map(_output, columns)).from_(query.subquery("result"))
     if ordered:
         query = query.order_by(*ordered, append=False)
+    before = _results_before(ir, ontology)
     return Compiled(
-        query=query,
+        query=_with_results(query, before),
         columns=columns,
         dimensions=len(table.names),
         null_labels=table.null_labels(),
@@ -246,9 +249,36 @@ def compile_ir(ir: IR, ontology: Ontology, widened_from: date | None = None) -> 
         basis=basis_of(ir, ontology),
         conditions=conditions_of(ir, ontology),
         notes=notes_of(ir, ontology),
-        without_values=table.without_values,
+        without_values=[replace(item, query=_with_results(item.query, before)) for item in table.without_values],
         spread=table.spread_column(),
     )
+
+
+def _results_before(ir: IR, ontology: Ontology) -> dict[int, exp.Select]:
+    """`ResultFilter`가 가리키는 앞 질문마다 그 결과를 내는 질의. 합계 행과 열로 펼치며 뺀 값은 결과의 대상이 아니다."""
+    found: dict[int, exp.Select] = {}
+    for item in ir.all_filters():
+        if not isinstance(item, ResultFilter) or item.turn in found:
+            continue
+        source = compile_ir(item.source.model_copy(update={"totals": None}), ontology)
+        query = source.query
+        if source.spread is not None:
+            query = exp.select("*").from_(query.subquery("result")).where(exp.not_(_output(_COLUMN).is_(exp.null())))
+        found[item.turn] = query
+    return found
+
+
+def _with_results(query: exp.Select, before: dict[int, exp.Select]) -> exp.Select:
+    """앞 결과를 CTE로 둔 질의. `query`에 있던 CTE도 앞 결과를 읽으므로 그보다 앞에 둔다."""
+    if not before:
+        return query
+    own = query.ctes
+    for turn, result in sorted(before.items()):
+        query = query.with_(turn_table(turn), as_=result)
+    with_ = query.find(exp.With)
+    assert with_ is not None
+    with_.set("expressions", [*with_.expressions[len(own):], *with_.expressions[:len(own)]])
+    return query
 
 
 @dataclass(frozen=True)
@@ -664,8 +694,7 @@ class _Table:
 
         분석 시작일보다 앞서지 않는다. 시작일이 기간의 중간이면 그다음 기간이다."""
         ref = self._averaged_time(metric, calc)
-        if ref.grain is None:
-            return None
+        assert ref.grain is not None
         starts = [
             start for item in [*self._ir.filters, *metric.filters]
             if isinstance(item, TimeRangeFilter) and item.dimension == ref.id
@@ -681,8 +710,6 @@ class _Table:
     def _in_its_periods(self, value: exp.Expr, metric: ResultMetric, calc: MovingAverage) -> exp.Expr:
         """지표에 건 기간 조건이 받지 않는 기간의 값을 비운다. 그런 기간의 행은 다른 지표가 만든다."""
         ref = self._averaged_time(metric, calc)
-        if ref.elapsed is not None:
-            return self._in_its_elapsed(value, metric, ref)
         assert ref.id is not None and ref.grain is not None
         filters = [*self._ir.filters, *metric.filters]
         is_limited = any(
@@ -698,21 +725,6 @@ class _Table:
         days, day = days_between(bounds, filters, ref.id, self._ontology)
         periods = days.select(_shown_time(day, ref.grain).as_(ref.ref, quoted=True))
         return exp.Case(ifs=[exp.If(this=key.copy().isin(query=periods), true=value)])
-
-    def _in_its_elapsed(self, value: exp.Expr, metric: ResultMetric, ref: DimensionRef) -> exp.Expr:
-        """지표의 조건이 받지 않는 경과 기간의 값을 비운다.
-
-        `ref`를 구간으로 묶었거나 조건과 단위가 다르면 받는 기간이 정해지지 않아, 집계할 행이 없는 곳을 비운다."""
-        assert ref.elapsed is not None
-        tests: list[exp.Expr] = []
-        for item in metric.filters:
-            span = item.dimension.elapsed if isinstance(item, DimensionFilter) else None
-            if span == ref.elapsed and not ref.bins:
-                assert isinstance(item, DimensionFilter)
-                tests.append(self.dimension_test(DimensionHaving(dimension=ref.ref, op=item.op, value=item.value)))
-            elif span is not None and (span.start, span.end) == (ref.elapsed.start, ref.elapsed.end):
-                value = value.this if isinstance(value, exp.Coalesce) else value
-        return exp.Case(ifs=[exp.If(this=exp.and_(*tests), true=value)]) if tests else value
 
     def _averaged_time(self, metric: ResultMetric, calc: MovingAverage) -> DimensionRef:
         [ref] = [ref for ref in metric.split(self.dimensions) if ref.ref == calc.along]

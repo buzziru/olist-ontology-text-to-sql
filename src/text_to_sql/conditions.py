@@ -5,6 +5,7 @@ from datetime import timedelta
 
 from text_to_sql.ir import (
     IR,
+    UNRESOLVED,
     ColumnHaving,
     Dimension,
     DimensionFilter,
@@ -14,6 +15,7 @@ from text_to_sql.ir import (
     EntityDimension,
     EntityMetric,
     Filter,
+    FromResult,
     MetricFilter,
     MetricRef,
     MetricUse,
@@ -22,6 +24,7 @@ from text_to_sql.ir import (
     Per,
     PerEntity,
     PeriodUnit,
+    ResultFilter,
     ResultMetric,
     SegmentFilter,
     TimeRangeFilter,
@@ -146,6 +149,10 @@ def _filter(item: Filter, ontology: Ontology) -> str:
     match item:
         case TimeRangeFilter():
             return f"{label_of(ontology.dimensions[item.dimension])}: {_range(item, ontology)}"
+        case ResultFilter():
+            return f"{_dimension(item.dimension, ontology)}: 질문 {item.turn}의 결과에 나온 것 모두"
+        case FromResult():
+            raise ValueError(UNRESOLVED)
         case DimensionFilter():
             return f"{_dimension(item.dimension, ontology)}: {_compared(item.op, item.value, item.dimension, ontology)}"
         case SegmentFilter():

@@ -164,7 +164,7 @@ def _pair_up(expected: list[list[float]], actual: list[list[float]]) -> bool:
 def ir_key(model: IR) -> str:
     """`eval/CLAUDE.md` 비교 절의 IR 일치가 비교하는 값. 정한 것만 빼므로 IR에 더한 필드는 저절로 비교한다."""
     def comparable(item: _Item) -> _Item:
-        if item.get("op") in (Op.IN, Op.NOT_IN):
+        if item.get("op") in (Op.IN, Op.NOT_IN) and item["value"] is not None:
             item["value"] = _unordered(item["value"])
         if item.get("filters"):
             item["filters"] = _sorted_filters(item["filters"])

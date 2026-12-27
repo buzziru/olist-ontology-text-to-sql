@@ -11,6 +11,7 @@ from sqlglot import exp
 
 from text_to_sql.copies import gold_copies
 from text_to_sql.ir import (
+    UNRESOLVED,
     Aggregated,
     Dimension,
     DimensionFilter,
@@ -18,11 +19,13 @@ from text_to_sql.ir import (
     EntityDimension,
     EntityMetric,
     Filter,
+    FromResult,
     MetricFilter,
     MetricUse,
     OrderScope,
     PairDimension,
     Per,
+    ResultFilter,
     SecondOfPair,
     SegmentFilter,
     Subtrahend,
@@ -649,11 +652,30 @@ def _condition(condition: Filter, scope: _Scope, ontology: Ontology, lenient: bo
         test = exp.not_(test) if condition.negate else test
     elif isinstance(condition, TimeRangeFilter):
         test = _time_range(condition, scope, ontology)
+    elif isinstance(condition, ResultFilter):
+        test = _in_result(condition, scope, ontology)
     elif isinstance(condition, DimensionFilter):
         test = _dimension_condition(condition, scope, ontology)
+    elif isinstance(condition, FromResult):
+        raise ValueError(UNRESOLVED)
     else:
         test = compare_value(_entity_value(condition, scope, ontology), condition.op, listed(condition.value))
     return exp.not_(exp.paren(test).is_(exp.false())) if lenient else test
+
+
+def turn_table(turn: int) -> str:
+    """앞 질문의 결과를 담는 CTE의 이름."""
+    return f"turn_{turn}"
+
+
+def _in_result(condition: ResultFilter, scope: _Scope, ontology: Ontology) -> exp.Expr:
+    """차원값이 앞 결과에 나왔는지. 그 결과에 보인 값과 견주므로 빈 값과 묶은 구간도 고른다."""
+    table = turn_table(condition.turn)
+    same = [
+        exp.NullSafeEQ(this=exp.column(column, table=table, quoted=True), expression=_shown(ref, scope, ontology, None))
+        for column, ref in condition.matched.items()
+    ]
+    return exp.Exists(this=exp.select("1").from_(table).where(*same))
 
 
 def _time_range(condition: TimeRangeFilter, scope: _Scope, ontology: Ontology) -> exp.Expr:
@@ -698,6 +720,8 @@ def days_between(
 
 def _met_within_a_day(condition: TimeRangeFilter | DimensionFilter) -> TimeRangeFilter | DimensionFilter | None:
     """시각에 건 조건을, 만족하는 시각이 있는 날을 고르는 조건으로 바꾼다. 모든 날에 그런 시각이 있으면 None이다."""
+    if isinstance(condition, ResultFilter) and condition.dimension.grain is Grain.HOUR:
+        return None
     if isinstance(condition, TimeRangeFilter) or condition.value is None:
         return condition
     if condition.dimension.grain is Grain.HOUR:
@@ -753,8 +777,19 @@ def _exists(item: ExistsFilter, outer: _Scope, ontology: Ontology, lenient: bool
     test: exp.Expr = exp.Exists(this=query)
     if _accepts_unlinked(item, ontology):
         linked = scope.rows().select("1").where(scope.on(first))
-        test = exp.or_(test, exp.not_(exp.Exists(this=linked)))
+        results = [condition for condition in item.filters if isinstance(condition, ResultFilter)]
+        named = [_names_unlinked(result, first, ontology) for result in results]
+        test = exp.or_(test, exp.and_(exp.not_(exp.Exists(this=linked)), *named))
     return exp.not_(test) if item.negated else test
+
+
+def _names_unlinked(condition: ResultFilter, join: Join, ontology: Ontology) -> exp.Expr:
+    """앞 결과에 이어진 행이 없는 것의 이름이 나왔는지."""
+    assert join.relationship is not None
+    label = ontology.relationships[join.relationship].null_label
+    table = turn_table(condition.turn)
+    column = exp.column(condition.column, table=table, quoted=True)
+    return exp.Exists(this=exp.select("1").from_(table).where(column.eq(exp.convert(label))))
 
 
 def _accepts_unlinked(item: ExistsFilter, ontology: Ontology) -> bool:
@@ -764,7 +799,8 @@ def _accepts_unlinked(item: ExistsFilter, ontology: Ontology) -> bool:
     if relationship is None or relationship.null_label is None or relationship.target != first.right.concept:
         return False
     return not item.exists_filters and all(
-        isinstance(condition, DimensionFilter)
+        isinstance(condition, ResultFilter) and not condition.partners and is_text(condition.dimension, ontology)
+        or isinstance(condition, DimensionFilter)
         and condition.dimension.id is not None
         and condition.op.is_matching
         and (relationship.null_label in listed(condition.value)) != condition.op.is_negative

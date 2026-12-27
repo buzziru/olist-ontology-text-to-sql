@@ -22,11 +22,13 @@ from pathlib import Path
 from typing import Any
 
 import duckdb
+from eval_rows import Row, eval_rows, gold_ir, gold_turns
 
 from text_to_sql.ask import Reply, ask, ask_checked
 from text_to_sql.baseline import SQL_RESPONSE, SqlAnswer, SqlResponse, run_select, sql_check, table_definitions
 from text_to_sql.catalog import dimension_values, schema_prompt, sql_prompt, system_prompt
 from text_to_sql.config import DB_PATH
+from text_to_sql.dialog import dialog_messages
 from text_to_sql.evaluate import Grade, Question, Run, confidence, grade, load_questions
 from text_to_sql.ir_forms import ir_forms
 from text_to_sql.llm import (
@@ -44,6 +46,7 @@ from text_to_sql.response import Answer, Clarification, Rejection, Response
 
 ROOT = Path(__file__).resolve().parent.parent
 EVAL = ROOT / "eval"
+DIALOGS = "dialogs/"
 METHODS = {"ir": "IR 방식", "schema": "기준선(스키마만)", "sql": "정의까지 준 SQL"}
 AT_ONCE = 16
 
@@ -61,15 +64,22 @@ def main(
     if changed and not ids:
         raise SystemExit(f"커밋하지 않은 변경이 있다.\n{changed}")
     commit = git("rev-parse", "--short", "HEAD") + "+" * bool(changed)
+    set_name = name.replace("/", "-")
     run_name = "-".join(
-        [name, model.split("/")[-1], commit, effort, *methods, f"x{rounds}", *["every"] * every_sentence]
+        [set_name, model.split("/")[-1], commit, effort, *methods, f"x{rounds}", *["every"] * every_sentence]
     )
     trial = trial_path(ROOT, git("rev-parse", "--abbrev-ref", "HEAD"), run_name, datetime.now(UTC))
     path = trial if ids else unused(EVAL / "runs" / f"{run_name}.jsonl")
     received = read_rows([resume] if resume else [])
     if any((row["commit"], row["model"], row["effort"]) != (commit, model, effort) for row in received):
         raise SystemExit(f"다른 커밋이나 모델, effort로 잰 파일이다: {resume}")
-    questions = [question for question in load_questions(EVAL / f"{name}.jsonl") if not ids or question.id in ids]
+    is_dialog = name.startswith(DIALOGS)
+    if is_dialog and methods != ["ir"]:
+        raise SystemExit("다중 턴은 IR 방식만 잰다")
+    ontology = load_ontology()
+    turn_rows = [row for set_, row in eval_rows(EVAL) if is_dialog and set_ == name]
+    questions = [turn_question(row, ontology) for row in turn_rows] or load_questions(EVAL / f"{name}.jsonl")
+    questions = [question for question in questions if not ids or question.id in ids]
     kept = read_rows(baselines)
     if only_new:
         questions = not_asked(questions, kept)
@@ -81,11 +91,15 @@ def main(
     }
     if kept:
         kept = kept_rows(kept, asked, methods)
-    ontology = load_ontology()
     con = duckdb.connect(str(DB_PATH), read_only=True, config={"enable_external_access": "false"})
     for question in questions:
         for sql in question.sql:
             run_select(con, sql)
+    chosen = {question.id for question in questions}
+    before = {
+        row["id"]: gold_turns(row["before"], lambda sql: run_select(con, sql), ontology)
+        for row in turn_rows if row["id"] in chosen
+    }
     values = dimension_values(con, ontology)
     prompts = {
         "ir": system_prompt(ontology, values),
@@ -103,9 +117,9 @@ def main(
 
         def reply_of() -> Reply[Response] | Reply[SqlResponse]:
             if method == "ir":
-                return ask(sentence, prompts[method], llm, ontology)
+                return ask(sentence, prompts[method], llm, ontology, before.get(question.id, ()))
             check = sql_check(cursor, ontology if method == "sql" else None)
-            return ask_checked(sentence, prompts[method], llm, SQL_RESPONSE, check)
+            return ask_checked(dialog_messages(prompts[method], sentence, ()), llm, SQL_RESPONSE, check)
 
         reply, stopped = unless_stopped(reply_of, Reply([]))
         seconds = time.monotonic() - started
@@ -179,6 +193,14 @@ def main(
         print(summary([record for record in records + kept if record["id"] in ids_in_it]))
 
 
+def turn_question(row: Row, ontology: Ontology) -> Question:
+    """다중 턴의 턴 하나를 채점할 문항으로 옮긴다. 난이도 자리에는 몇 번째 질문인지를 적는다."""
+    return Question(
+        id=row["id"], sentences=[row["sentence"]], difficulty=f"{len(row['before']) + 1}번째 질문", kind=row["kind"],
+        ir=[gold_ir(raw, row["before"], ontology) for raw in row["ir"]], sql=row["sql"], terms=row.get("terms", []),
+    )
+
+
 def remaining(jobs: list[Job], received: list[Record]) -> list[Job]:
     """이미 받은 답을 뺀 나머지. 받은 답에 이번에 잴 것이 아닌 것이 있으면 멈춘다."""
     done = {(row["method"], row["round"], row["id"], row["sentence"]) for row in received}
@@ -228,6 +250,7 @@ def uncommitted() -> str:
     """점수에 영향을 주는 파일 가운데 커밋하지 않은 것. 없으면 빈 문자열."""
     return git(
         "status", "--porcelain", "src", "sql", "ontology", "scripts", *sorted(map(str, EVAL.glob("*.jsonl"))),
+        *sorted(map(str, EVAL.glob(f"{DIALOGS}*.jsonl"))),
     )
 
 
@@ -374,7 +397,7 @@ def count(rows: list[Record], key: str) -> int:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--set", dest="name", choices=sorted(path.stem for path in EVAL.glob("*.jsonl")), default="dev")
+    parser.add_argument("--set", dest="name", choices=sorted({name for name, _ in eval_rows(EVAL)}), default="dev")
     parser.add_argument("--model", choices=PRICES, required=True)
     parser.add_argument("--effort", choices=("low", "medium", "high"), default="medium")
     parser.add_argument("--ids", nargs="*", default=[])

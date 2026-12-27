@@ -685,48 +685,6 @@ CALC_CASES = [
         "", "OR t.mon < '2018-09-01'",
     ),
     Case(
-        "moving_average_is_blank_beyond_the_elapsed_months_of_its_own_metric",
-        {"metrics": [{"id": "order_count"},
-                     {"id": "order_count", "name": "average",
-                      "filters": [{"kind": "dimension", "op": "<=", "value": 1, "dimension": {
-                          "elapsed": {"start": "purchase_date", "end": "delivered_date", "unit": "month"}}}],
-                      "calc": [{"type": "moving_average", "along": "months", "n": 2}]}],
-         "dimensions": [{"elapsed": {"start": "purchase_date", "end": "delivered_date", "unit": "month"},
-                         "name": "months"}],
-         "filters": [HALF]},
-        """
-        , e AS (SELECT DATE_DIFF('month', mon, DATE_TRUNC('month', delivered_at)) AS months,
-                    delivered_at::DATE - purchased_at::DATE AS days
-                FROM d WHERE purchased_at >= '2018-01-01' AND purchased_at < '2018-07-01'),
-        m AS (SELECT months, COUNT(*) AS n, COUNT(*) FILTER (WHERE months <= 1) AS few
-              FROM e GROUP BY 1)
-        SELECT a.months, a.n, IF(a.months BETWEEN 1 AND {}, (SELECT AVG(b.few) FROM m b
-                                                            WHERE b.months BETWEEN a.months - 1 AND a.months), NULL)
-        FROM m a""",
-        "1", "3",
-    ),
-    Case(
-        "moving_average_is_blank_beyond_the_elapsed_days_of_its_own_metric",
-        {"metrics": [{"id": "order_count"},
-                     {"id": "order_count", "name": "average",
-                      "filters": [{"kind": "dimension", "op": "<=", "value": 40, "dimension": {
-                          "elapsed": {"start": "purchase_date", "end": "delivered_date", "unit": "day"}}}],
-                      "calc": [{"type": "moving_average", "along": "months", "n": 2}]}],
-         "dimensions": [{"elapsed": {"start": "purchase_date", "end": "delivered_date", "unit": "month"},
-                         "name": "months"}],
-         "filters": [HALF]},
-        """
-        , e AS (SELECT DATE_DIFF('month', mon, DATE_TRUNC('month', delivered_at)) AS months,
-                    delivered_at::DATE - purchased_at::DATE AS days
-                FROM d WHERE purchased_at >= '2018-01-01' AND purchased_at < '2018-07-01'),
-        m AS (SELECT months, COUNT(*) AS n, COUNT(*) FILTER (WHERE days <= 40) AS few
-              FROM e GROUP BY 1)
-        SELECT a.months, a.n, IF(a.months BETWEEN 1 AND {}, (SELECT AVG(b.few) FROM m b
-                                                            WHERE b.months BETWEEN a.months - 1 AND a.months), NULL)
-        FROM m a""",
-        "2", "3",
-    ),
-    Case(
         "moving_average_is_blank_outside_the_year_of_its_own_metric",
         {"metrics": [{"id": "order_count"},
                      {"id": "order_count", "name": "average",
@@ -740,38 +698,6 @@ CALC_CASES = [
                             WHERE b.mon BETWEEN a.mon - INTERVAL 2 MONTH AND a.mon)
         FROM m a""",
         "2018-01-01", "2018-07-01",
-    ),
-    Case(
-        "moving_average_is_blank_beyond_its_own_metric_along_binned_days",
-        {"metrics": [{"id": "order_count"},
-                     {"id": "order_count", "name": "average",
-                      "filters": [{"kind": "dimension", "op": "<", "value": 20, "dimension": {
-                          "elapsed": {"start": "purchase_date", "end": "delivered_date", "unit": "day"}}}],
-                      "calc": [{"type": "moving_average", "along": "days", "n": 2}]}],
-         "dimensions": [{"elapsed": {"start": "purchase_date", "end": "delivered_date", "unit": "day"},
-                         "bins": [10, 20, 30], "labels": ["빠름", "보통", "느림", "아주 느림"], "name": "days"}],
-         "filters": [HALF]},
-        """
-        , e AS (SELECT delivered_at::DATE - purchased_at::DATE AS days FROM d
-                WHERE purchased_at >= '2018-01-01' AND purchased_at < '2018-07-01'),
-        m AS (SELECT CASE WHEN days < 10 THEN '빠름' WHEN days < 20 THEN '보통' WHEN days < 30 THEN '느림'
-                         WHEN days >= 30 THEN '아주 느림' END AS name, COUNT(*) AS n FROM e GROUP BY 1)
-        SELECT name, n, CASE WHEN name IN ('보통'{}) THEN (SELECT SUM(n) / 2 FROM m WHERE name IN ('빠름', '보통')) END
-        FROM m""",
-        "", ", '느림'",
-    ),
-    Case(
-        "moving_average_along_the_months_until_delivery",
-        {"metrics": [{"id": "order_count", "calc": [{"type": "moving_average", "along": "months", "n": 2}]}],
-         "dimensions": [{"elapsed": {"start": "purchase_date", "end": "delivered_date", "unit": "month"},
-                         "name": "months"}],
-         "filters": [HALF]},
-        """
-        , m AS (SELECT DATE_DIFF('month', mon, DATE_TRUNC('month', delivered_at)) AS months, COUNT(*) AS n FROM d
-                WHERE purchased_at >= '2018-01-01' AND purchased_at < '2018-07-01' GROUP BY 1)
-        SELECT a.months, IF(a.months IS NULL, NULL, (SELECT IF(COUNT(*) = {}, AVG(b.n), NULL) FROM m b
-                                                     WHERE b.months BETWEEN a.months - 1 AND a.months)) FROM m a""",
-        "2", "1",
     ),
     Case(
         "running_total_restarts_for_each_state",

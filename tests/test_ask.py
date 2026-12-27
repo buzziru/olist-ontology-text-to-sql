@@ -8,7 +8,7 @@ from pydantic import TypeAdapter
 from rule_sql import LOADED as ONTOLOGY
 
 from text_to_sql.ask import ask
-from text_to_sql.llm import InvalidResponse, Message, StoppedEarly, parse
+from text_to_sql.llm import InvalidResponse, Message, Received, StoppedEarly, parse
 from text_to_sql.response import Answer
 
 GOOD = '{"kind": "answer", "ir": {"metrics": [{"id": "order_count"}]}}'
@@ -24,7 +24,7 @@ class Scripted:
         self.texts = list(texts)
         self.received: list[list[Message]] = []
 
-    def generate_response[T](self, messages: Sequence[Message], response_schema: TypeAdapter[T]) -> T:
+    def generate_response[T](self, messages: Sequence[Message], response_schema: TypeAdapter[T]) -> Received[T]:
         self.received.append(list(messages))
         return parse(self.texts.pop(0), response_schema)
 
@@ -60,7 +60,7 @@ def test_empty_text_is_not_sent_back() -> None:
 
 def test_text_around_the_json_is_dropped() -> None:
     schema = TypeAdapter(dict[str, int])
-    assert parse('```json\n{"a": 1}\n```', schema) == {"a": 1}
+    assert parse('```json\n{"a": 1}\n```', schema).value == {"a": 1}
     with pytest.raises(InvalidResponse, match="a: "):
         parse('{"a": "x"}', schema)
 
@@ -162,7 +162,7 @@ def test_dimension_can_be_written_as_an_id_or_an_object() -> None:
 class StopsAfterFirst(Scripted):
     error: Exception = StoppedEarly("length")
 
-    def generate_response[T](self, messages: Sequence[Message], response_schema: TypeAdapter[T]) -> T:
+    def generate_response[T](self, messages: Sequence[Message], response_schema: TypeAdapter[T]) -> Received[T]:
         if self.received:
             raise self.error
         return super().generate_response(messages, response_schema)

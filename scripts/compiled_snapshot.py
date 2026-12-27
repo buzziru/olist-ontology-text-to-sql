@@ -15,12 +15,11 @@ from pathlib import Path
 from typing import Any, TypedDict
 
 import duckdb
-from eval_rows import eval_rows
+from eval_rows import eval_rows, gold_ir
 from sqlglot import exp
 
 from text_to_sql.compiler import compile_ir
 from text_to_sql.config import DB_PATH
-from text_to_sql.ir import IR
 from text_to_sql.ontology import load_ontology
 from text_to_sql.validate import Problems, validate
 
@@ -34,26 +33,27 @@ class Taken(TypedDict):
 
 
 type Snapshot = dict[str, Taken]
+type Named = tuple[str, dict[str, Any], list[dict[str, Any]]]
 
 
-def irs() -> Iterator[tuple[str, dict[str, Any]]]:
+def irs() -> Iterator[Named]:
     for name, row in eval_rows(ROOT / "eval"):
         for n, raw in enumerate(row["ir"]):
-            yield f"eval/{name}/{row['id']}/{n}", raw
+            yield f"eval/{name}/{row['id']}/{n}", raw, row.get("before", [])
     for path in sorted((ROOT / "docs/question_checks").glob("*/judgements.jsonl")):
         for line in path.read_text(encoding="utf-8").splitlines():
             row = json.loads(line)
             raws = row.get("ir") or []
             for n, raw in enumerate(raws if isinstance(raws, list) else [raws]):
-                yield f"{path.parent.name}/{path.stem}/{row['id']}/{n}", raw
+                yield f"{path.parent.name}/{path.stem}/{row['id']}/{n}", raw, []
 
 
-def take(part: list[tuple[str, dict[str, Any]]]) -> Snapshot:
+def take(part: list[Named]) -> Snapshot:
     ontology = load_ontology()
     taken: Snapshot = {}
     with duckdb.connect(str(DB_PATH), read_only=True, config={"threads": 2}) as con:
-        for name, raw in part:
-            ir = IR.model_validate(raw)
+        for name, raw, before in part:
+            ir = gold_ir(raw, before, ontology)
             if validate(ir, ontology) != Problems(missing=[], rejected=[]):
                 continue
             compiled = compile_ir(ir, ontology)

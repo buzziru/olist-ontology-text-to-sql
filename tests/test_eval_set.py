@@ -387,7 +387,7 @@ def dialog_problems(dialogs: list[Item]) -> list[str]:
             if ("chosen" in turn) != bool(choices) or turn.get("chosen", 0) not in (choices or [0]):
                 problems.append(f"{dialog['id']}-{number}: 되물은 뜻을 고르지 않았거나 고를 뜻이 없다")
             before = turn
-        if any(turn["kind"] == "reject" for turn in dialog["turns"][:-1]):
+        if any(row["kind"] == "reject" for row in [questions[dialog["first"]], *dialog["turns"][:-1]]):
             problems.append(f"{dialog['id']}: 거절한 뒤에 이어진다")
         if before["kind"] == "ambiguous":
             problems.append(f"{dialog['id']}: 되묻고 끝난다")
@@ -420,6 +420,8 @@ def test_broken_turns_are_found(turns: list[Item]) -> None:
 def test_broken_first_questions_are_found() -> None:
     assert len(dialog_problems([{"id": "M", "first": "없는 문항", "turns": []}])) == 1
     assert len(dialog_problems([{"id": "M", "first": "D02", "turns": []}] * 2)) == 1
+    rejected = next(row["id"] for row in QUESTIONS if row["kind"] == "reject")
+    assert len(dialog_problems([{"id": "M", "first": rejected, "turns": [ANSWER]}])) == 1
 
 
 @pytest.mark.parametrize("name", DIALOGS)

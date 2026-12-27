@@ -987,3 +987,4 @@
 {"kind":"eval-start","date":"2026-12-27","at":"2026-12-27T02:39:07.861Z","task":"feat/multi-turn-eval","agent":"code-evaluator","commit":"8b32402755188f685a05527b73a591ab467653e2"}
 {"kind":"eval-start","date":"2026-12-27","at":"2026-12-27T02:39:16.139Z","task":"feat/multi-turn-eval","agent":"pr-reviewer","commit":"8b32402755188f685a05527b73a591ab467653e2"}
 {"kind":"round","date":"2026-12-27","at":"2026-12-27T02:39:49.486Z","task":"feat/multi-turn-eval","n":2,"counts":[0,0]}
+{"kind":"pr","date":"2026-12-27","at":"2026-12-27T02:40:48.155Z","task":"feat/multi-turn-eval","start":"2026-12-27T01:48:23.000Z","harness":false}

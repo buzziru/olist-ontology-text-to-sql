@@ -12,6 +12,7 @@ type Source = tuple[str, str | None]
 type Values = Mapping[str, list[str]]
 
 MOST_VALUES = 100
+_IN_RULES = "\"업무 규칙\"에 적었다"
 
 _INSTRUCTIONS = """\
 브라질 이커머스 Olist의 데이터에 대한 한국어 질문을 받아 JSON 하나로 응답한다. SQL은 쓰지 않는다.
@@ -39,6 +40,8 @@ _RULES = """\
 - 필터의 값은 "차원의 값"에 적힌 표기 그대로 쓴다. 값이 많아 목록을 뺀 차원은 `refers_to`의 설명에 적힌 표기를 따른다.
 - `labels`가 있는 차원의 값은 이름이 아니라 `true`나 `false`로 적는다.
 - 값이 비어 있는 행은 차원의 `null_labels`에 있는 이름을 값으로 적어 고른다.
+- 질문이 차원의 값을 모두 짚어 견주면 그 차원을 `filters`에 `is_not_null`로 적어 값이 빈 대상을 뺀다. 차원으로
+  나누라고만 했으면 빼지 않는다.
 - JSON 말고 다른 글은 쓰지 않는다.
 """
 
@@ -78,6 +81,8 @@ _SQL_RULES = """\
 - 열은 묶는 기준, 지표 순서로 둔다. 순위를 물으면 순위를 정한 값도 낸다. 값이 같으면 묶는 기준의 오름차순으로 가린다.
 - 기간으로 묶으면 그 기간이 시작하는 날짜를 낸다. 시간대는 0부터 23까지의 수다. 첫 기간과 마지막 기간 사이에 행이
   없는 기간이 있으면 개수와 합을 0으로 낸다. 그 밖의 묶는 기준은 집계할 행이 없는 값과 조합을 내지 않는다.
+- 질문이 나눌 묶음을 모두 짚었으면(두 대상을 짚어 견주거나 구간의 경계를 모두 적은 질문) 값이 빈 대상을 뺀다. 묶는
+  기준만 말했으면 값이 빈 대상도 한 행으로 낸다.
 - 비율은 0부터 1까지의 수로 낸다. 값을 반올림하지 않는다.
 - 참거짓은 차원의 정의에 이름이 있으면 그 이름으로, 없으면 `true`와 `false`로 적는다. 구간은 `2 미만`,
   `2 이상 4 미만`, `4 이상`처럼 적는다. 요일은 `월요일`처럼 적고, 두 곳이 같은지로 묶으면 `같은 도시`와
@@ -177,10 +182,10 @@ def _definitions(ontology: Ontology, values: Values) -> dict[str, object]:
             _with_blanks(id_, _with_sources(item, ontology), ontology) for id_, item in ontology.dimensions.items()
         ],
         "차원의 값": dict(values) | {id_: "값이 많아 목록을 뺐다" for id_ in _listable(ontology) if id_ not in values},
-        "업무 규칙": [_plain(item, "condition", "scope") for item in ontology.rules.values()],
-        "개체": [_plain(item, "identity", "attributes") for item in ontology.concepts.values()],
-        "파라미터": [_plain(item) for item in ontology.parameters.values()],
-        "기준일": [_plain(item) for item in ontology.reference_dates.values()],
+        "업무 규칙": [_plain(item, "name", "condition", "scope") for item in ontology.rules.values()],
+        "개체": [_plain(item, "name", "identity", "attributes") for item in ontology.concepts.values()],
+        "파라미터": [_plain(item, "name") for item in ontology.parameters.values()],
+        "기준일": [_plain(item, "name") for item in ontology.reference_dates.values()],
         "되물을 말": [_plain(item) for item in ontology.ambiguous_terms.values()],
         "뜻을 정한 말": [_plain(item) for item in ontology.defined_terms.values()],
         "질문에 말이 없어도 늘 적용하는 계산 규칙": [_plain(item) for item in ontology.calculation_rules.values()],
@@ -192,12 +197,17 @@ def _join(parts: list[str], sections: Mapping[str, object]) -> str:
 
 
 def _with_blanks(id_: str, item: dict[str, object], ontology: Ontology) -> dict[str, object]:
-    return item | {"null_labels": sorted(ontology.null_labels(id_))}
+    labels = sorted(ontology.null_labels(id_))
+    return item | {"null_labels": labels} if labels else item
 
 
 def _with_sources(item: Dimension | BaseMetric | RatioMetric, ontology: Ontology) -> dict[str, object]:
-    refers_to = {name: (text or "").strip() for name, text in sources(item, ontology)}
-    return _plain(item, "source", "null_label") | {"refers_to": refers_to}
+    refers_to = {
+        name: _IN_RULES if name in ontology.rules else (text or "").strip()
+        for name, text in sources(item, ontology)
+        if name not in ontology.rules or not isinstance(item, BaseMetric)
+    }
+    return _plain(item, "name", "source", "null_label", "result_notes") | {"refers_to": refers_to}
 
 
 def _plain(item: BaseModel, *without: str) -> dict[str, object]:

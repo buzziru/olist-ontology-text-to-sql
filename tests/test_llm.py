@@ -7,7 +7,7 @@ import openai
 import pytest
 from pydantic import TypeAdapter
 
-from text_to_sql.llm import AnthropicLLM, Message, OpenAICompatibleLLM, Price, StoppedEarly, Usage
+from text_to_sql.llm import AnthropicLLM, Message, OpenAICompatibleLLM, Price, Received, StoppedEarly, Usage
 
 SCHEMA = TypeAdapter(dict[str, int])
 MESSAGES = [Message("system", "지시"), Message("user", "질문")]
@@ -45,7 +45,7 @@ def llm(stop_reason: str, sent: list[dict[str, Any]]) -> AnthropicLLM:
 def test_system_message_and_schema_are_cached_together() -> None:
     sent: list[dict[str, Any]] = []
     model = llm("end_turn", sent)
-    assert model.generate_response(MESSAGES, SCHEMA) == {"a": 1}
+    assert model.generate_response(MESSAGES, SCHEMA) == Received('{"a": 1}', {"a": 1})
     [request] = sent
     [system] = request["system"]
     assert system["text"].startswith("지시\n")
@@ -53,6 +53,16 @@ def test_system_message_and_schema_are_cached_together() -> None:
     assert system["cache_control"] == {"type": "ephemeral"}
     assert request["messages"] == [{"role": "user", "content": "질문"}]
     assert model.calls == [Usage(input=10, output=20, cache_write=30, cache_read=40)]
+
+
+def test_earlier_turns_are_cached_too() -> None:
+    sent: list[dict[str, Any]] = []
+    llm("end_turn", sent).generate_response([*MESSAGES, Message("assistant", "답"), Message("user", "둘째")], SCHEMA)
+    [request] = sent
+    assert [message["content"] for message in request["messages"][:2]] == ["질문", "답"]
+    assert request["messages"][2]["content"] == [
+        {"type": "text", "text": "둘째", "cache_control": {"type": "ephemeral"}}
+    ]
 
 
 def compatible(finish_reason: str, sent: list[dict[str, Any]]) -> OpenAICompatibleLLM:
@@ -85,7 +95,7 @@ def compatible(finish_reason: str, sent: list[dict[str, Any]]) -> OpenAICompatib
 def test_compatible_server_gets_the_same_system_message() -> None:
     sent: list[dict[str, Any]] = []
     model = compatible("stop", sent)
-    assert model.generate_response(MESSAGES, SCHEMA) == {"a": 1}
+    assert model.generate_response(MESSAGES, SCHEMA) == Received('{"a": 1}', {"a": 1})
     claude: list[dict[str, Any]] = []
     llm("end_turn", claude).generate_response(MESSAGES, SCHEMA)
     [request] = sent

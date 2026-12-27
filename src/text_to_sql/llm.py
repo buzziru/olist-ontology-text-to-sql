@@ -7,7 +7,7 @@ from typing import Literal, Protocol
 
 import anthropic
 import openai
-from anthropic.types import AssistantMessageParam, MessageParam, UserMessageParam
+from anthropic.types import AssistantMessageParam, MessageParam, TextBlockParam, UserMessageParam
 from openai.types.chat import (
     ChatCompletionAssistantMessageParam,
     ChatCompletionMessageParam,
@@ -27,6 +27,14 @@ class Message:
     content: str
 
 
+@dataclass(frozen=True)
+class Received[T]:
+    """LLM이 적은 글과, 그 글을 스키마로 읽은 값."""
+
+    text: str
+    value: T
+
+
 class InvalidResponse(Exception):
     """받은 글이 응답 스키마와 맞지 않는다. `text`는 받은 글이고 `problems`는 어긋난 곳이다."""
 
@@ -44,7 +52,7 @@ API_ERRORS = (anthropic.APIError, openai.APIError)
 
 
 class LLM(Protocol):
-    def generate_response[T](self, messages: Sequence[Message], response_schema: TypeAdapter[T]) -> T:
+    def generate_response[T](self, messages: Sequence[Message], response_schema: TypeAdapter[T]) -> Received[T]:
         """메시지에 대한 답을 스키마의 모델로 받는다. 스키마와 맞지 않으면 `InvalidResponse`를 낸다."""
         ...
 
@@ -92,7 +100,7 @@ class Usage:
 
 @dataclass
 class AnthropicLLM:
-    """Claude API로 답을 받는다. 부를 때마다 쓴 토큰을 `calls`에 더한다.
+    """Claude API로 답을 받는다. 부를 때마다 쓴 토큰을 `calls`에 더한다. 이어지는 대화는 앞 대화까지 캐시한다.
 
     IR 스키마는 재귀라서 구조화 출력에 넣을 수 없다. 스키마를 시스템 프롬프트에 적고 받은 글을 검증한다.
     """
@@ -103,7 +111,7 @@ class AnthropicLLM:
     max_tokens: int = 16_000
     calls: list[Usage] = field(default_factory=list)
 
-    def generate_response[T](self, messages: Sequence[Message], response_schema: TypeAdapter[T]) -> T:
+    def generate_response[T](self, messages: Sequence[Message], response_schema: TypeAdapter[T]) -> Received[T]:
         turns: list[MessageParam] = [
             AssistantMessageParam(role="assistant", content=message.content)
             if message.role == "assistant"
@@ -111,6 +119,10 @@ class AnthropicLLM:
             for message in messages
             if message.role != "system"
         ]
+        if len(turns) > 1:
+            turns[-1] = UserMessageParam(role="user", content=[
+                TextBlockParam(type="text", text=messages[-1].content, cache_control={"type": "ephemeral"})
+            ])
         reply = self.client.messages.create(
             model=self.model,
             max_tokens=self.max_tokens,
@@ -151,7 +163,7 @@ class OpenAICompatibleLLM:
     extra_body: dict[str, object] = field(default_factory=dict)
     calls: list[Usage] = field(default_factory=list)
 
-    def generate_response[T](self, messages: Sequence[Message], response_schema: TypeAdapter[T]) -> T:
+    def generate_response[T](self, messages: Sequence[Message], response_schema: TypeAdapter[T]) -> Received[T]:
         turns: list[ChatCompletionMessageParam] = [
             ChatCompletionSystemMessageParam(role="system", content=_system_with_schema(messages, response_schema)),
             *(
@@ -202,13 +214,13 @@ def _system_with_schema[T](messages: Sequence[Message], response_schema: TypeAda
     return "\n".join([*system, "## 응답 스키마\n", schema])
 
 
-def parse[T](text: str, schema: TypeAdapter[T]) -> T:
+def parse[T](text: str, schema: TypeAdapter[T]) -> Received[T]:
     """글에 든 JSON 하나를 스키마로 읽는다. JSON 앞뒤의 글은 버린다."""
     start, end = text.find("{"), text.rfind("}")
     if start < 0 or end < start:
         raise InvalidResponse(text, ["JSON이 없다"])
     try:
-        return schema.validate_json(text[start : end + 1])
+        return Received(text, schema.validate_json(text[start : end + 1]))
     except ValidationError as error:
         raise InvalidResponse(
             text, [f"{'.'.join(map(str, item['loc']))}: {item['msg']}" for item in error.errors()]

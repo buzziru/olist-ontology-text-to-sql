@@ -28,6 +28,11 @@ def type_definitions(schema: dict[str, Any], name: str = "Response") -> str:
     return "\n".join([GUIDE, *(_definition(name, part) for name, part in parts.items())])
 
 
+def definition_of(schema: dict[str, Any], name: str) -> str:
+    """`$defs`가 없는 타입 하나의 정의. 읽는 법은 적지 않는다."""
+    return _definition(name, schema)
+
+
 def _definition(name: str, schema: dict[str, Any]) -> str:
     return f"{_comment(schema)}type {name} = {_type(schema)}"
 

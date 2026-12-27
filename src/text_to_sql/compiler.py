@@ -17,10 +17,13 @@ from text_to_sql.aggregate import (
     empty_names,
     grouped_time,
     is_text,
+    left_out,
     listed,
     named_numbers,
     ordered_names,
     ratio,
+    turn_table,
+    with_value,
     without_value,
 )
 from text_to_sql.conditions import conditions_of
@@ -40,6 +43,7 @@ from text_to_sql.ir import (
     Each,
     EntityDimension,
     Filter,
+    HasGroup,
     Having,
     Measure,
     MetricRef,
@@ -49,6 +53,7 @@ from text_to_sql.ir import (
     PairDimension,
     PeriodUnit,
     Rank,
+    ResultFilter,
     ResultMetric,
     RunningTotal,
     Share,
@@ -95,6 +100,24 @@ class WithoutValue:
 
 
 @dataclass(frozen=True)
+class LeftOut:
+    """값이 비어 결과에서 뺀 대상. 구간으로 나눈 차원과, IR의 `filters`나 `having`에 `is_not_null`을 적은 차원에서
+    뺀다. `query`는 그 수를 한 행으로 낸다.
+
+    `column`은 그 수를 센 지표 열이다. 지표마다 조건이 달라 수가 다르면 지표마다 하나씩 있다.
+    """
+
+    column: str
+    label: str
+    per: str
+    query: exp.Select
+
+    def caption(self, count: int) -> str:
+        """결과 표 아래에 보일 문장. 0이면 보이지 않는다."""
+        return f"제외한 {self.per} 수: {count:,} ({self.label})"
+
+
+@dataclass(frozen=True)
 class SpreadColumn:
     """열로 놓을 차원의 결과 열 위치, 빈 값의 이름, 집계할 행이 없는 칸의 값.
 
@@ -116,7 +139,7 @@ class Compiled:
     `basis`는 어떤 상태의 주문을 세었는지이고, `conditions`는 IR에 적힌 조건을 말로
     옮긴 것이다. 둘 다 결과마다 보인다. `notes`는 그 결과에서만 조심할 점을 알리는 안내다.
     `without_values`는 가짓수를 센 값마다 결과와 함께 알릴 빈 값의 수이고, 0이면
-    알리지 않는다.
+    알리지 않는다. `left_out`은 값이 비어 결과에서 뺀 대상이고 마찬가지로 0이면 알리지 않는다.
     `spread`가 있으면 `query`는 열로 펼치기 전의 행을 내고 마지막 열이 열의 순서다. 이 값이 NULL인 행은 열을
     만들지 않고 행만 남긴다. `shown`으로 펼친다.
     """
@@ -130,6 +153,7 @@ class Compiled:
     conditions: list[str]
     notes: list[str]
     without_values: list[WithoutValue]
+    left_out: list[LeftOut]
     spread: SpreadColumn | None = None
 
     def shown(self, rows: Sequence[tuple[object, ...]]) -> tuple[list[str], list[tuple[object, ...]]]:
@@ -171,9 +195,70 @@ def _without_needless_total(ir: IR, ontology: Ontology) -> IR:
     return ir.model_copy(update={"totals": None}) if ir.totals == "shown" and names and names <= fixed else ir
 
 
+def _same_value(one: DimensionRef, other: DimensionRef) -> bool:
+    return (one.id, one.grain, one.elapsed) == (other.id, other.grain, other.elapsed)
+
+
+def _picks_empty(item: DimensionFilter) -> bool:
+    """수치 차원에서 빈 값을 고르는 조건인지. 수가 아닌 문자열은 빈 값의 이름이다."""
+    named = any(isinstance(value, str) for value in listed(item.value))
+    return item.op is Op.IS_NULL or (named and not item.op.is_negative)
+
+
+def _drops_empty(item: Filter, ref: DimensionRef | EntityDimension) -> bool:
+    return (
+        isinstance(item, DimensionFilter) and isinstance(ref, DimensionRef)
+        and item.op is Op.IS_NOT_NULL and _same_value(item.dimension, ref)
+    )
+
+
+def _names_empty(item: Filter, ref: DimensionRef | EntityDimension) -> bool:
+    """질문이 조건으로 `ref`의 빈 값을 골랐는지."""
+    return (
+        isinstance(item, DimensionFilter) and isinstance(ref, DimensionRef)
+        and _same_value(item.dimension, ref) and _picks_empty(item)
+    )
+
+
+def _with_values_of_targets[M: Measure](measure: M, dropped: Sequence[DimensionRef]) -> M:
+    """`dropped` 대신 `split_by`의 차원으로 나누는 집계에서는 그 차원의 값이 빈 대상을 뺀다."""
+    targets = [ref for ref in measure.split(list(dropped)) if isinstance(ref, DimensionRef) and ref not in dropped]
+    return measure.model_copy(update={"filters": [*measure.filters, *map(with_value, targets)]})
+
+
+def _without_blank_groups(ir: IR) -> IR:
+    """구간이나 등급으로 나눈 차원의 값이 빈 대상을 질문 전체에서 뺀다. `filters`가 그 대상을 골랐으면 빼지 않는다.
+
+    집계하기 전에 빼므로 합계, 비중의 분모, 순위에도 들지 않는다.
+    """
+    dropped = [
+        ref for ref in ir.dimensions
+        if isinstance(ref, DimensionRef | EntityDimension) and ref.leaves_out_empty
+        and not any(_names_empty(item, ref) for item in ir.filters)
+    ]
+    names = {ref.ref for ref in dropped}
+    refs = [ref for ref in dropped if isinstance(ref, DimensionRef)]
+    kept = [item for item in ir.filters if not any(_drops_empty(item, ref) for ref in dropped)]
+    return ir.model_copy(update={
+        "filters": [*kept, *(with_value(ref) for ref in dropped)],
+        "metrics": [
+            _with_values_of_targets(metric, refs).model_copy(update={"calc": [
+                _with_values_of_targets(calc, refs) if isinstance(calc, Divide | Minus) else calc
+                for calc in metric.calc
+            ]})
+            for metric in ir.metrics
+        ] if refs else ir.metrics,
+        "having": [
+            item for item in ir.having
+            if not (isinstance(item, DimensionHaving) and item.op is Op.IS_NOT_NULL and item.dimension in names)
+        ],
+    })
+
+
 def compile_ir(ir: IR, ontology: Ontology, widened_from: date | None = None) -> Compiled:
     """`widened_from`은 이동평균의 앞부분을 채우려고 넓힌 IR의 첫 기간이다. 그 기간부터 빈 기간도 결과 행이 된다."""
-    ir = _without_needless_total(ir, ontology)
+    asked = ir
+    ir = _without_blank_groups(_without_needless_total(ir, ontology))
     table = _Table(ir, ontology, widened_from=widened_from)
     metrics = {metric.ref: table.metric(metric) for metric in ir.metrics}
     tests: list[exp.Expr] = []
@@ -237,18 +322,79 @@ def compile_ir(ir: IR, ontology: Ontology, widened_from: date | None = None) -> 
         query = exp.select(*map(_output, columns)).from_(query.subquery("result"))
     if ordered:
         query = query.order_by(*ordered, append=False)
+    before = _results_before(ir, ontology)
     return Compiled(
-        query=query,
+        query=_with_results(query, before),
         columns=columns,
         dimensions=len(table.names),
         null_labels=table.null_labels(),
         has_total=ir.totals is not None,
         basis=basis_of(ir, ontology),
-        conditions=conditions_of(ir, ontology),
+        conditions=conditions_of(asked, ontology),
         notes=notes_of(ir, ontology),
-        without_values=table.without_values,
+        without_values=[replace(item, query=_with_results(item.query, before)) for item in table.without_values],
+        left_out=[replace(item, query=_with_results(item.query, before)) for item in _left_out(ir, asked, ontology)],
         spread=table.spread_column(),
     )
+
+
+def _left_out(ir: IR, asked: IR, ontology: Ontology) -> list[LeftOut]:
+    """비율 지표는 분모가 세는 행에서 뺀 수를 낸다. 여러 지표에서 뺀 것이 같으면 하나만 낸다.
+
+    `asked`는 빈 묶음을 빼는 조건을 넣기 전의 `ir`이다. 지표에만 넣은 조건으로 뺀 것은 그 지표에서만 센다.
+    """
+    dropped: list[tuple[DimensionRef | EntityDimension, list[Filter]]] = [
+        (item.dimension, [other for other in ir.filters if other is not item])
+        for item in ir.filters
+        if isinstance(item, HasGroup) or (isinstance(item, DimensionFilter) and item.op is Op.IS_NOT_NULL)
+    ]
+    by_name = {ref.ref: ref for ref in ir.dimensions}
+    for having in ir.having:
+        if isinstance(having, DimensionHaving) and having.op is Op.IS_NOT_NULL:
+            ref = by_name[having.dimension]
+            if isinstance(ref, DimensionRef | EntityDimension):
+                dropped.append((ref, ir.filters))
+    found: dict[tuple[str, str], LeftOut] = {}
+    for before, metric in zip(asked.shown_metrics, ir.shown_metrics, strict=True):
+        targets = [
+            (item.dimension, ir.filters) for item in metric.filters
+            if isinstance(item, DimensionFilter) and item not in before.filters
+        ]
+        for ref, filters in [*dropped, *targets]:
+            source = metric if isinstance(metric, ValueAggregate) else ontology.base_metrics(metric.id)[-1].id
+            use = MetricUse(VALUE, source, metric.params, metric.orders, [], [*filters, *before.filters])
+            for label, concepts, query in left_out(ref, use, ontology):
+                names = [next(iter(ontology.concepts[item].aliases), item) for item in concepts]
+                per = names[0] if len(names) == 1 else f"{'·'.join(names)} 조합"
+                found.setdefault((label, query.sql(dialect=DIALECT)), LeftOut(metric.ref, label, per, query))
+    return list(found.values())
+
+
+def _results_before(ir: IR, ontology: Ontology) -> dict[int, exp.Select]:
+    """`ResultFilter`가 가리키는 앞 질문마다 그 결과를 내는 질의. 합계 행과 열로 펼치며 뺀 값은 결과의 대상이 아니다."""
+    found: dict[int, exp.Select] = {}
+    for item in ir.all_filters():
+        if not isinstance(item, ResultFilter) or item.turn in found:
+            continue
+        source = compile_ir(item.source.model_copy(update={"totals": None}), ontology)
+        query = source.query
+        if source.spread is not None:
+            query = exp.select("*").from_(query.subquery("result")).where(exp.not_(_output(_COLUMN).is_(exp.null())))
+        found[item.turn] = query
+    return found
+
+
+def _with_results(query: exp.Select, before: dict[int, exp.Select]) -> exp.Select:
+    """앞 결과를 CTE로 둔 질의. `query`에 있던 CTE도 앞 결과를 읽으므로 그보다 앞에 둔다."""
+    if not before:
+        return query
+    own = query.ctes
+    for turn, result in sorted(before.items()):
+        query = query.with_(turn_table(turn), as_=result)
+    with_ = query.find(exp.With)
+    assert with_ is not None
+    with_.set("expressions", [*with_.expressions[len(own):], *with_.expressions[:len(own)]])
+    return query
 
 
 @dataclass(frozen=True)
@@ -664,8 +810,7 @@ class _Table:
 
         분석 시작일보다 앞서지 않는다. 시작일이 기간의 중간이면 그다음 기간이다."""
         ref = self._averaged_time(metric, calc)
-        if ref.grain is None:
-            return None
+        assert ref.grain is not None
         starts = [
             start for item in [*self._ir.filters, *metric.filters]
             if isinstance(item, TimeRangeFilter) and item.dimension == ref.id
@@ -681,8 +826,6 @@ class _Table:
     def _in_its_periods(self, value: exp.Expr, metric: ResultMetric, calc: MovingAverage) -> exp.Expr:
         """지표에 건 기간 조건이 받지 않는 기간의 값을 비운다. 그런 기간의 행은 다른 지표가 만든다."""
         ref = self._averaged_time(metric, calc)
-        if ref.elapsed is not None:
-            return self._in_its_elapsed(value, metric, ref)
         assert ref.id is not None and ref.grain is not None
         filters = [*self._ir.filters, *metric.filters]
         is_limited = any(
@@ -698,21 +841,6 @@ class _Table:
         days, day = days_between(bounds, filters, ref.id, self._ontology)
         periods = days.select(_shown_time(day, ref.grain).as_(ref.ref, quoted=True))
         return exp.Case(ifs=[exp.If(this=key.copy().isin(query=periods), true=value)])
-
-    def _in_its_elapsed(self, value: exp.Expr, metric: ResultMetric, ref: DimensionRef) -> exp.Expr:
-        """지표의 조건이 받지 않는 경과 기간의 값을 비운다.
-
-        `ref`를 구간으로 묶었거나 조건과 단위가 다르면 받는 기간이 정해지지 않아, 집계할 행이 없는 곳을 비운다."""
-        assert ref.elapsed is not None
-        tests: list[exp.Expr] = []
-        for item in metric.filters:
-            span = item.dimension.elapsed if isinstance(item, DimensionFilter) else None
-            if span == ref.elapsed and not ref.bins:
-                assert isinstance(item, DimensionFilter)
-                tests.append(self.dimension_test(DimensionHaving(dimension=ref.ref, op=item.op, value=item.value)))
-            elif span is not None and (span.start, span.end) == (ref.elapsed.start, ref.elapsed.end):
-                value = value.this if isinstance(value, exp.Coalesce) else value
-        return exp.Case(ifs=[exp.If(this=exp.and_(*tests), true=value)]) if tests else value
 
     def _averaged_time(self, metric: ResultMetric, calc: MovingAverage) -> DimensionRef:
         [ref] = [ref for ref in metric.split(self.dimensions) if ref.ref == calc.along]

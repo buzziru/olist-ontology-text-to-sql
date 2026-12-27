@@ -11,6 +11,7 @@ from sqlglot import exp
 
 from text_to_sql.copies import gold_copies
 from text_to_sql.ir import (
+    UNRESOLVED,
     Aggregated,
     Dimension,
     DimensionFilter,
@@ -18,11 +19,14 @@ from text_to_sql.ir import (
     EntityDimension,
     EntityMetric,
     Filter,
+    FromResult,
+    HasGroup,
     MetricFilter,
     MetricUse,
     OrderScope,
     PairDimension,
     Per,
+    ResultFilter,
     SecondOfPair,
     SegmentFilter,
     Subtrahend,
@@ -173,7 +177,8 @@ def aggregate(
     """
     pair = next((ref for ref in use.dimensions if isinstance(ref, PairDimension)), use.having_pair)
     on_items = [item for item in use.filters if pair is not None and narrows_pair(item, ontology)]
-    use = replace(use, filters=[item for item in use.filters if item not in on_items])
+    in_groups = [item for item in use.filters if isinstance(item, HasGroup) and item.dimension in use.dimensions]
+    use = replace(use, filters=[item for item in use.filters if item not in (*on_items, *in_groups)])
     plan = _plan_of(use, ontology)
     scope = _Scope(plan.base, plan.joins, entity_of)
     identity = _per_keys(use.per, scope, ontology)
@@ -202,6 +207,7 @@ def aggregate(
         entities.append(_joined(_per_entity(use.metric.of, per, ontology), _ENTITY, per, scope, ontology))
     conditions = [_condition(condition, scope, ontology) for condition in plan.row_filters]
     conditions += [_exists(item, scope, ontology) for item in plan.exists_filters]
+    conditions += [exp.not_(_value(item.dimension, scope, ontology).is_(exp.null())) for item in in_groups]
     if entity_of is not None:
         outer_identity = _per_keys(use.per, entity_of, ontology)
         conditions += [key.eq(outer) for key, outer in zip(identity, outer_identity, strict=True)]
@@ -247,15 +253,87 @@ def without_value(value: ValueAggregate | ValueDivisor, use: MetricUse, ontology
 
     여러 결과 행에 드는 개체도 한 번만 센다.
     """
+    scope, conditions = _narrowed(use, ontology)
+    conditions += [_value(ref, scope, ontology).is_(exp.null()) for ref in value_dimensions(value, ontology)[:1]]
+    count = _count_of([scope.base], scope, ontology)
+    return scope.rows().where(*conditions).select(count)
+
+
+def left_out(
+    ref: DimensionRef | EntityDimension, use: MetricUse, ontology: Ontology
+) -> list[tuple[str, list[str], exp.Select]]:
+    """`use`가 세는 행에서 `ref`의 값이 비는 까닭마다 그 이름, 함께 셀 개념, 그 수를 한 행으로 내는 질의.
+
+    값이 빈 것은 그 값을 가질 개체를 센다. 그런 개체가 이어지지 않은 것은 `use`가 세는 개체를 센다. 한 행에 값이
+    여럿 이어지는 차원은 값이 있는 것이 하나도 없는 `use`의 개체를 센다.
+    """
+    if _fans_out(ref, use, ontology):
+        return [_without_any(ref, use, ontology)]
+    scope, conditions = _narrowed(replace(use, dimensions=[ref]), ontology)
+    states = _empty_states(ref, scope, ontology)
+    owners, unlinked = [scope.base], 0
+    if isinstance(ref, EntityDimension):
+        owners = per_nodes(ref.per, ontology)
+        unlinked = len(_unlinked_entities(ref, scope, ontology))
+    elif ref.id is not None:
+        owners = [dimension_node(ref.id, ontology)]
+        unlinked = len(scope.unlinked(owners[0], ontology))
+    else:
+        states = [(_value(ref, scope, ontology).is_(exp.null()), _NO_VALUE)]
+    counted = [[scope.base] if i < unlinked else owners for i in range(len(states))]
+    counts = [_count_of(nodes, scope, ontology) for nodes in counted]
+    values = _entity_values(ref, scope, ontology) if isinstance(ref, EntityDimension) else None
+    rows = scope.rows()
+    if values is not None:
+        rows = rows.join(values[0], on=values[1], join_type="left")
+    return [
+        (name, [node.concept for node in nodes], rows.where(*conditions, test).select(count))
+        for (test, name), nodes, count in zip(states, counted, counts, strict=True)
+    ]
+
+
+def with_value(ref: DimensionRef | EntityDimension) -> DimensionFilter | HasGroup:
+    """`ref`의 값이 있는 대상만 고르는 조건."""
+    if isinstance(ref, EntityDimension):
+        return HasGroup(kind="has_group", entity=ref)
+    return DimensionFilter(kind="dimension", dimension=ref.without_groups(), op=Op.IS_NOT_NULL)
+
+
+def _fans_out(ref: DimensionRef | EntityDimension, use: MetricUse, ontology: Ontology) -> bool:
+    split = replace(use, dimensions=[ref])
+    return not isinstance(
+        plan_joins(split.metric, split.dimensions, split.filters, ontology, split.per, split.params, split.orders),
+        JoinPlan,
+    )
+
+
+def _without_any(
+    ref: DimensionRef | EntityDimension, use: MetricUse, ontology: Ontology
+) -> tuple[str, list[str], exp.Select]:
+    has_value = with_value(ref)
+    scope, conditions = _narrowed(use, ontology)
+    tests = [_exists(item, scope, ontology) for item in _plan_of(
+        replace(use, filters=[*use.filters, has_value]), ontology
+    ).exists_filters]
+    label = ontology.dimensions[ref.id].null_label if isinstance(ref, DimensionRef) and ref.id is not None else None
+    count = _count_of([scope.base], scope, ontology)
+    query = scope.rows().where(*conditions, exp.not_(exp.and_(*tests))).select(count)
+    return label or _NO_VALUE, [scope.base.concept], query
+
+
+def _narrowed(use: MetricUse, ontology: Ontology) -> tuple[_Scope, list[exp.Expr]]:
+    """`use`가 세는 행의 테이블과 조건."""
     plan = _plan_of(use, ontology)
     scope = _Scope(plan.base, plan.joins)
     conditions = [_condition(condition, scope, ontology) for condition in plan.row_filters]
-    conditions += [_exists(item, scope, ontology) for item in plan.exists_filters]
-    conditions += [_value(ref, scope, ontology).is_(exp.null()) for ref in value_dimensions(value, ontology)[:1]]
-    keys: list[exp.Expr] = [scope.column(plan.base, name) for name in _identity(plan.base, ontology)]
+    return scope, conditions + [_exists(item, scope, ontology) for item in plan.exists_filters]
+
+
+def _count_of(nodes: list[Node], scope: _Scope, ontology: Ontology) -> exp.Expr:
+    """`nodes` 개체의 수. 여럿이면 서로 다른 조합을 센다."""
+    keys: list[exp.Expr] = [scope.column(node, name) for node in nodes for name in _identity(node, ontology)]
     entity = keys[0] if len(keys) == 1 else exp.Tuple(expressions=keys)
-    count = _AGGREGATES[Aggregation.COUNT_DISTINCT](entity)
-    return scope.rows().where(*conditions).select(count.as_(VALUE, quoted=True))
+    return _AGGREGATES[Aggregation.COUNT_DISTINCT](entity).as_(VALUE, quoted=True)
 
 
 def _identity(entity: Node, ontology: Ontology) -> tuple[str, ...]:
@@ -649,11 +727,40 @@ def _condition(condition: Filter, scope: _Scope, ontology: Ontology, lenient: bo
         test = exp.not_(test) if condition.negate else test
     elif isinstance(condition, TimeRangeFilter):
         test = _time_range(condition, scope, ontology)
+    elif isinstance(condition, ResultFilter):
+        test = _in_result(condition, scope, ontology)
     elif isinstance(condition, DimensionFilter):
         test = _dimension_condition(condition, scope, ontology)
+    elif isinstance(condition, FromResult):
+        raise ValueError(UNRESOLVED)
+    elif isinstance(condition, HasGroup):
+        test = _has_group(condition.dimension, scope, ontology)
     else:
         test = compare_value(_entity_value(condition, scope, ontology), condition.op, listed(condition.value))
     return exp.not_(exp.paren(test).is_(exp.false())) if lenient else test
+
+
+def _has_group(ref: EntityDimension, scope: _Scope, ontology: Ontology) -> exp.Expr:
+    if _counts_missing_as_zero(ref, ontology):
+        return exp.and_(*(exp.not_(key.is_(exp.null())) for key in _per_keys(ref.per, scope, ontology)))
+    values, same = _entity_values(ref, scope, ontology)
+    has_value = exp.not_(_value(ref, scope, ontology).is_(exp.null()))
+    return exp.Exists(this=exp.select("1").from_(values).where(same, has_value))
+
+
+def turn_table(turn: int) -> str:
+    """앞 질문의 결과를 담는 CTE의 이름."""
+    return f"turn_{turn}"
+
+
+def _in_result(condition: ResultFilter, scope: _Scope, ontology: Ontology) -> exp.Expr:
+    """차원값이 앞 결과에 나왔는지. 그 결과에 보인 값과 견주므로 빈 값과 묶은 구간도 고른다."""
+    table = turn_table(condition.turn)
+    same = [
+        exp.NullSafeEQ(this=exp.column(column, table=table, quoted=True), expression=_shown(ref, scope, ontology, None))
+        for column, ref in condition.matched.items()
+    ]
+    return exp.Exists(this=exp.select("1").from_(table).where(*same))
 
 
 def _time_range(condition: TimeRangeFilter, scope: _Scope, ontology: Ontology) -> exp.Expr:
@@ -698,6 +805,8 @@ def days_between(
 
 def _met_within_a_day(condition: TimeRangeFilter | DimensionFilter) -> TimeRangeFilter | DimensionFilter | None:
     """시각에 건 조건을, 만족하는 시각이 있는 날을 고르는 조건으로 바꾼다. 모든 날에 그런 시각이 있으면 None이다."""
+    if isinstance(condition, ResultFilter) and condition.dimension.grain is Grain.HOUR:
+        return None
     if isinstance(condition, TimeRangeFilter) or condition.value is None:
         return condition
     if condition.dimension.grain is Grain.HOUR:
@@ -753,8 +862,19 @@ def _exists(item: ExistsFilter, outer: _Scope, ontology: Ontology, lenient: bool
     test: exp.Expr = exp.Exists(this=query)
     if _accepts_unlinked(item, ontology):
         linked = scope.rows().select("1").where(scope.on(first))
-        test = exp.or_(test, exp.not_(exp.Exists(this=linked)))
+        results = [condition for condition in item.filters if isinstance(condition, ResultFilter)]
+        named = [_names_unlinked(result, first, ontology) for result in results]
+        test = exp.or_(test, exp.and_(exp.not_(exp.Exists(this=linked)), *named))
     return exp.not_(test) if item.negated else test
+
+
+def _names_unlinked(condition: ResultFilter, join: Join, ontology: Ontology) -> exp.Expr:
+    """앞 결과에 이어진 행이 없는 것의 이름이 나왔는지."""
+    assert join.relationship is not None
+    label = ontology.relationships[join.relationship].null_label
+    table = turn_table(condition.turn)
+    column = exp.column(condition.column, table=table, quoted=True)
+    return exp.Exists(this=exp.select("1").from_(table).where(column.eq(exp.convert(label))))
 
 
 def _accepts_unlinked(item: ExistsFilter, ontology: Ontology) -> bool:
@@ -764,7 +884,8 @@ def _accepts_unlinked(item: ExistsFilter, ontology: Ontology) -> bool:
     if relationship is None or relationship.null_label is None or relationship.target != first.right.concept:
         return False
     return not item.exists_filters and all(
-        isinstance(condition, DimensionFilter)
+        isinstance(condition, ResultFilter) and not condition.partners and is_text(condition.dimension, ontology)
+        or isinstance(condition, DimensionFilter)
         and condition.dimension.id is not None
         and condition.op.is_matching
         and (relationship.null_label in listed(condition.value)) != condition.op.is_negative

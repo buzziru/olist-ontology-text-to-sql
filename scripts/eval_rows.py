@@ -4,6 +4,13 @@ import json
 from pathlib import Path
 from typing import Any
 
+from text_to_sql.compiler import compile_ir
+from text_to_sql.dialog import Result, Turn, resolve
+from text_to_sql.evaluate import Run
+from text_to_sql.ir import IR
+from text_to_sql.ontology import Ontology
+from text_to_sql.response import Answer, Clarification, GlossaryTerm, NewTerm
+
 type Row = dict[str, Any]
 
 
@@ -14,18 +21,65 @@ def read_sets(folder: Path) -> dict[str, list[Row]]:
     }
 
 
-def turns(dialogs: list[Row]) -> list[Row]:
-    """턴마다 `MD01-2` 꼴의 id를 붙인다. 첫 질문이 1이다."""
-    return [
-        {"id": f"{dialog['id']}-{number}", "needs": [], **turn}
-        for dialog in dialogs for number, turn in enumerate(dialog["turns"], start=2)
-    ]
+def turns(dialogs: list[Row], questions: list[Row]) -> list[Row]:
+    """턴마다 `MD01-2` 꼴의 id와, 앞 질문의 행을 차례로 담은 `before`를 붙인다. 첫 질문이 1이다."""
+    by_id = {row["id"]: row for row in questions}
+    found = []
+    for dialog in dialogs:
+        before = [by_id[dialog["first"]]]
+        for number, turn in enumerate(dialog["turns"], start=2):
+            found.append({"id": f"{dialog['id']}-{number}", "needs": [], **turn, "before": list(before)})
+            before.append(turn)
+    return found
+
+
+def gold_ir(raw: Row, before: list[Row], ontology: Ontology) -> IR:
+    """정답 IR 하나. `from_result`에는 앞 질문의 첫째 정답 IR을 붙인다. 되물은 질문에는 결과가 없다."""
+    irs: list[IR | None] = []
+    for row in before:
+        has_result = row["kind"] == "normal" and row["ir"]
+        irs.append(_resolved(row["ir"][0], irs, ontology) if has_result else None)
+    return _resolved(raw, irs, ontology)
+
+
+def gold_turns(before: list[Row], run: Run, ontology: Ontology) -> list[Turn]:
+    """채점할 턴의 앞 대화. 만드는 규칙은 `eval/CLAUDE.md`의 다중 턴 절에 있다."""
+    found = []
+    for number, row in enumerate(before):
+        question = row["sentence"] if "sentence" in row else row["sentences"][0]
+        if row["kind"] == "ambiguous":
+            asked = _clarification(row, ontology)
+            found.append(Turn(question, asked.model_dump_json(), asked))
+            continue
+        raw = row["ir"][0]
+        ir = gold_ir(raw, before[:number], ontology)
+        compiled = compile_ir(ir, ontology)
+        text = json.dumps({"kind": "answer", "ir": raw}, ensure_ascii=False)
+        result = Result(*compiled.shown(run(compiled.sql())))
+        found.append(Turn(question, text, Answer(kind="answer", ir=ir), result))
+    return found
+
+
+def _clarification(row: Row, ontology: Ontology) -> Clarification:
+    return Clarification(kind="clarify", terms=[
+        GlossaryTerm(source="glossary", term=words[0]) if words[0] in ontology.ambiguous_terms
+        else NewTerm(source="new", term=words[0], question=f"'{words[0]}'은 어떤 뜻인가요?", options=row["readings"])
+        for words in row["terms"]
+    ])
+
+
+def _resolved(raw: Row, before: list[IR | None], ontology: Ontology) -> IR:
+    ir, problems = resolve(IR.model_validate(raw), before, ontology)
+    if problems:
+        raise ValueError("\n".join(problems))
+    return ir
 
 
 def eval_rows(folder: Path) -> list[tuple[str, Row]]:
     """`folder`의 문항과 `dialogs/`의 턴을 읽어, 온 파일의 이름과 함께 낸다."""
-    dialogs = read_sets(folder / "dialogs")
+    sets, dialogs = read_sets(folder), read_sets(folder / "dialogs")
+    questions = [row for rows in sets.values() for row in rows]
     return [
-        *((name, row) for name, rows in read_sets(folder).items() for row in rows),
-        *((f"dialogs/{name}", turn) for name, rows in dialogs.items() for turn in turns(rows)),
+        *((name, row) for name, rows in sets.items() for row in rows),
+        *((f"dialogs/{name}", turn) for name, rows in dialogs.items() for turn in turns(rows, questions)),
     ]

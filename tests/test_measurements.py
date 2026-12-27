@@ -198,6 +198,57 @@ def test_first_answer_of_each_method_comes_before_the_rest() -> None:
         assert mine[:2] == [("물음", questions[0].id), ("받음", questions[0].id)]
 
 
+def test_turns_of_one_dialog_are_asked_in_order_and_dialogs_together() -> None:
+    [base] = load_questions(EVAL / "dev.jsonl")[:1]
+    ids = ["MD01-2", "MD01-3", "MD02-2", "MD02-3"]
+    jobs: list[Job] = [("ir", round_, base.model_copy(update={"id": id_}), "질문") for round_ in (1, 2) for id_ in ids]
+    running: set[str] = set()
+    together: list[set[str]] = []
+    order: list[tuple[int, str]] = []
+
+    def answer(job: Job) -> Record:
+        id_ = job[2].id
+        order.append((job[1], id_))
+        running.add(id_)
+        together.append(set(running))
+        time.sleep(0.02)
+        running.discard(id_)
+        return row("ir", id_, job[1], True)
+
+    records, _ = collect(answer, jobs)
+    assert [(record["round"], record["id"]) for record in records] == [(job[1], job[2].id) for job in jobs]
+    for dialog in ("MD01", "MD02"):
+        asked = [(round_, id_) for round_, id_ in order if id_.startswith(dialog)]
+        assert asked == [(1, f"{dialog}-2"), (1, f"{dialog}-3"), (2, f"{dialog}-2"), (2, f"{dialog}-3")]
+        assert all(sum(id_.startswith(dialog) for id_ in at_once) <= 1 for at_once in together)
+    assert any(len(at_once) == 2 for at_once in together)
+
+
+def test_turns_asked_once_more_also_go_in_order() -> None:
+    [base] = load_questions(EVAL / "dev.jsonl")[:1]
+    ids = ["MD01-2", "MD01-3", "MD01-4"]
+    asked: list[str] = []
+    running: set[str] = set()
+    together: list[int] = []
+
+    def answer(job: Job) -> Record:
+        id_ = job[2].id
+        asked.append(id_)
+        running.add(id_)
+        together.append(len(running))
+        time.sleep(0.02)
+        running.discard(id_)
+        if asked.count(id_) == 1:
+            raise KeyError("끊김")
+        return row("ir", id_, 1, True)
+
+    records, missed = collect(answer, [("ir", 1, base.model_copy(update={"id": id_}), "질문") for id_ in ids])
+    assert [record["id"] for record in records] == ids
+    assert not missed
+    assert asked == ids * 2
+    assert set(together) == {1}
+
+
 def test_unanswered_questions_are_asked_once_more_and_reported() -> None:
     questions = load_questions(EVAL / "dev.jsonl")[:3]
     asked: list[str] = []

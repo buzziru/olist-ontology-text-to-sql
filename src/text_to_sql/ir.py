@@ -26,11 +26,13 @@ from pydantic import (
     ConfigDict,
     Discriminator,
     Field,
+    InstanceOf,
     StrictFloat,
     StrictInt,
     Tag,
     model_validator,
 )
+from pydantic.json_schema import SkipJsonSchema
 
 from text_to_sql.values import Grain, Op, Params, Scalar, is_number
 
@@ -136,6 +138,9 @@ def _as_id(value: object) -> object:
 type DimensionId = Annotated[str, BeforeValidator(_as_id)]
 
 
+_WITHOUT_GROUPS = "with_empty는 구간이나 등급으로 나눈 차원에만 쓴다. 그 밖의 차원은 값이 빈 대상도 한 행으로 낸다"
+
+
 class DimensionRef(_Model):
     """결과를 나누거나 조건을 거는 차원 하나.
 
@@ -143,7 +148,8 @@ class DimensionRef(_Model):
     `grain`은 시간 차원에만, `bins`는 수치 차원과 `elapsed`에만 쓴다. `bins`는 구간의 경계를
     오름차순으로 적고, 각 구간은 아래 경계를 포함하고 위 경계를 포함하지 않는다. 첫 경계보다
     작은 값과 마지막 경계 이상의 값도 각각 한 구간이 된다. 질문이 구간을 부를 이름을 정했으면 `labels`에 작은
-    구간부터 모두 적는다. 경계가 둘이면 이름은 셋이다.
+    구간부터 모두 적는다. 경계가 둘이면 이름은 셋이다. 값이 빈 대상은 어느 구간에도 들지 않아 결과에서
+    빠진다. 질문이 그 대상도 한 행으로 보여 달라고 했을 때만 `with_empty`를 참으로 적는다.
     """
 
     id: str | None = None
@@ -151,6 +157,7 @@ class DimensionRef(_Model):
     grain: Grain | None = None
     bins: list[float] | None = None
     labels: list[str] = []
+    with_empty: bool = False
     name: str | None = None
 
     @model_validator(mode="before")
@@ -176,7 +183,18 @@ class DimensionRef(_Model):
                 raise ValueError("grain과 bins를 함께 쓰지 않는다")
             _check_bins(self.bins)
         _check_labels(self.labels, None if self.bins is None else len(self.bins) + 1)
+        if self.with_empty and self.bins is None:
+            raise ValueError(_WITHOUT_GROUPS)
         return self
+
+    def without_groups(self) -> "DimensionRef":
+        """구간으로 묶지 않은 값. 조건에 쓴다."""
+        return self.model_copy(update={"bins": None, "labels": [], "with_empty": False})
+
+    @property
+    def leaves_out_empty(self) -> bool:
+        """값이 빈 대상을 결과에서 빼는지. 구간은 묶음을 모두 정하므로 질문이 남기라고 하지 않으면 뺀다."""
+        return self.bins is not None and not self.with_empty
 
     @property
     def ref(self) -> str:
@@ -201,6 +219,8 @@ class DimensionFilter(_Model):
 
     @model_validator(mode="after")
     def _check(self) -> Self:
+        if isinstance(self, ResultFilter):
+            return self
         if self.dimension.bins is not None:
             raise ValueError("조건에는 bins를 쓰지 않는다. 범위는 op로 적는다")
         _check_value(self.op, self.value)
@@ -359,8 +379,35 @@ class MetricFilter(Counted):
         return self
 
 
+class FromResult(_Model):
+    """앞 질문의 결과에 나온 대상을 모두 고른다. 보이지 않은 행의 대상도 든다.
+
+    `turn`은 몇 번째 질문의 결과인지이고 첫 질문이 1이다. `column`은 그 결과의 차원 열 이름이다. 대상만 이어받고 그
+    결과의 기간과 조건, 지표는 이어받지 않으므로 필요하면 따로 적는다.
+    """
+
+    kind: Literal["from_result"]
+    turn: Annotated[int, Field(ge=1)]
+    column: str
+
+
+class HasGroup(_Model):
+    """`dimension`의 어느 구간이나 등급에 든 개체에 이어진 것만 고른다. 컴파일러가 만들고 LLM은 적지 않는다."""
+
+    kind: Literal["has_group"]
+    entity: InstanceOf[Counted]
+
+    @property
+    def dimension(self) -> "EntityDimension":
+        assert isinstance(self.entity, EntityDimension)
+        return self.entity
+
+
+UNRESOLVED = "앞 결과를 찾아 붙이지 않은 from_result다. dialog.resolve를 먼저 부른다"
+
 Filter = Annotated[
-    DimensionFilter | TimeRangeFilter | SegmentFilter | MetricFilter,
+    DimensionFilter | TimeRangeFilter | SegmentFilter | MetricFilter | SkipJsonSchema[FromResult]
+    | SkipJsonSchema[HasGroup],
     Field(discriminator="kind"),
 ]
 MetricFilter.model_rebuild()
@@ -441,7 +488,7 @@ def _check_conflict(filters: list[Filter]) -> None:
                     "한 개체가 두 기간에 모두 있다는 뜻이면 기간마다 개체별 지표 조건을 둔다"
                 )
             ranges[f.dimension] = (start, end)
-        if not isinstance(f, DimensionFilter):
+        if not isinstance(f, DimensionFilter) or isinstance(f, ResultFilter):
             continue
         key = f.dimension.model_dump_json(exclude={"name"})
         if f.value is None:
@@ -544,9 +591,10 @@ class EntityDimension(Counted):
 
     주문의 판매자 수별 배송 일수는 per order, metric seller_count다. `filters`는 `MetricFilter`처럼
     이 개체별 집계에만 걸리고, 바깥 IR의 `filters`는 여기에 걸리지 않는다. 집계할 행이 없는 개체의
-    값은 `MetricFilter`와 같다. 다만 `top_percent`와 `ntile`에서는 개수 지표도 그 개체를 순위에서 빼고 "값
-    없음"으로 남긴다. "값 없음" 행은 지표로 집계할 원본 행이 있으면 지표가 비어도 남기고, 없으면
-    뺀다(팔리지 않은 상품의 평균 판매 개수). 개체 속성이 온톨로지 차원으로 있으면 `DimensionRef`를 쓴다.
+    값은 `MetricFilter`와 같다. 다만 `top_percent`와 `ntile`에서는 개수 지표도 그 개체를 순위에서 뺀다. 구간이나
+    등급으로 묶으면 `DimensionRef`의 `bins`처럼 값이 없는 개체의 행이 빠지고, `with_empty`를 적으면 "값 없음"
+    행으로 남는다. 값 그대로 나누면 늘 남는다. 이 행도 지표로 집계할 원본 행이 없으면 빠진다(팔리지 않은 상품의 평균
+    판매 개수). 개체 속성이 온톨로지 차원으로 있으면 `DimensionRef`를 쓴다.
 
     `bins`는 `DimensionRef`처럼 값을 구간으로 묶는다. `top_percent`는 값이 큰 개체부터 그 비율까지면 참,
     나머지면 거짓이다. 비율을 곱하는 전체 수는 집계할 행이 있는 개체의 수다. 경계를 목록으로 적으면 크기가 다른
@@ -583,10 +631,13 @@ class EntityDimension(Counted):
     ntile: int | None = Field(default=None, ge=2)
     smallest_first: bool = False
     labels: list[str] = []
+    with_empty: bool = False
     name: str
 
     @model_validator(mode="after")
     def _check(self) -> Self:
+        if self.with_empty and self.bins is None and not self.is_ranked:
+            raise ValueError(_WITHOUT_GROUPS)
         if self.bins is not None:
             if self.top_percent is not None:
                 raise ValueError("bins와 top_percent를 함께 쓰지 않는다")
@@ -637,6 +688,11 @@ class EntityDimension(Counted):
     def is_ranked(self) -> bool:
         """값의 크기 순서로 묶어, 집계할 행이 없는 개체를 뺀다."""
         return self.top_percent is not None or self.ntile is not None or self.cumulative_share is not None
+
+    @property
+    def leaves_out_empty(self) -> bool:
+        """값이 빈 대상을 결과에서 빼는지. 구간과 등급은 묶음을 모두 정하므로 질문이 남기라고 하지 않으면 뺀다."""
+        return (self.bins is not None or self.is_ranked) and not self.with_empty
 
     @property
     def ref(self) -> str:
@@ -871,7 +927,7 @@ class Minus(Measure):
     지표에만 걸리고, 앞에 적은 지표의 것은 뺄 지표에 걸리지 않는다. 상품 매출 구성비와 배송비 구성비의 차이는
     `share` 뒤에 `minus`를 둔다.
 
-    `divide` 뒤에 두면 비율끼리 뺀다(주별 배송비 비율과 전국 비율의 차이). 뺄 지표도 `divide`에 적은 지표로
+    `divide` 뒤에 두면 비율끼리 뺀다(고객 주별 배송비 비율과 전국 비율의 차이). 뺄 지표도 `divide`에 적은 지표로
     나눈다. 이때 나눌 지표는 뺄 지표의 `split_by`에 적힌 차원만 그것을 따르고, `params`, `filters`, `each`는
     `divide`에 적은 것을 그대로 쓴다.
 
@@ -1801,5 +1857,25 @@ class IR(_Model):
                 return
             if isinstance(calc, (RunningTotal, Step)):
                 return
-            if along.elapsed is None and (along.grain is None or along.grain.is_extracted):
+            if along.elapsed is not None:
+                raise ValueError("경과 기간을 따라가는 이동평균은 계산하지 않는다. 질문이 그것을 물으면 거절한다")
+            if along.grain is None or along.grain.is_extracted:
                 raise ValueError(f"{calc.type}.along에 쓸 수 없는 차원이다: {calc.along}")
+
+
+class ResultFilter(DimensionFilter):
+    """`FromResult`가 가리키는 앞 IR을 찾아 붙인 것. `dialog.resolve`가 만들고 LLM은 적지 않는다.
+
+    `source`의 결과에서 `column` 열에 나온 `dimension`의 값을 고른다. `partners`는 그 결과에서 늘 함께 나눈 차원(도시의
+    주)의 열이고, 그 값까지 같아야 한다.
+    """
+
+    op: Op = Op.IN
+    turn: int
+    column: str
+    source: IR
+    partners: dict[str, DimensionRef] = {}
+
+    @property
+    def matched(self) -> dict[str, DimensionRef]:
+        return {self.column: self.dimension, **self.partners}

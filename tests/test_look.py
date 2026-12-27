@@ -102,14 +102,23 @@ def folder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     Query("x.jsonl", "right: false", ["x.jsonl:2 D01"]),
 ])
 def test_places_point_to_the_source(folder: Path, case: Query) -> None:
-    rows = [line.split("\t") for line in look.look([Path(case.file)], case.find, [])]
+    rows = [line.split("\t") for line in look.look([Path(case.file)], case.find, [], [])]
     assert [f"{place} {name}" for place, name, _ in rows] == case.places
 
 
 def test_show_prints_only_the_chosen_ones(folder: Path) -> None:
-    assert look.look([Path()], None, ["two"]) == ["== m.yaml:7-8\n7\t  - id: two\n8\t    rule: one"]
-    assert look.look([Path("n.ipynb")], None, ["1"]) == ["== n.ipynb 셀 1\nx = 1\n[출력]\n글자\n\n[출력]\n표"]
-    assert look.look([Path("q.jsonl")], None, ["D01"]) == [
+    assert look.look([Path()], None, ["two"], []) == ["== m.yaml:7-8\n7\t  - id: two\n8\t    rule: one"]
+    assert look.look([Path("n.ipynb")], None, ["1"], []) == ["== n.ipynb 셀 1\nx = 1\n[출력]\n글자\n\n[출력]\n표"]
+    assert look.look([Path("q.jsonl")], None, ["D01"], []) == [
         '== q.jsonl:1\nid: D01\nsentences: ["첫 질문", "다른 말"]\nsql: ["SELECT 1"]'
     ]
-    assert len(look.look([Path("x.jsonl")], None, ["D01"])) == 2
+    assert len(look.look([Path("x.jsonl")], None, ["D01"], [])) == 2
+
+
+def test_field_shows_only_the_chosen_columns(tmp_path: Path) -> None:
+    path = tmp_path / "q.jsonl"
+    rows = [{"id": "D01", "sentence": "하나", "ir": [1]}, {"id": "D02", "sentence": "둘"}]
+    path.write_text("\n".join(json.dumps(row, ensure_ascii=False) for row in rows), encoding="utf-8")
+    first, second = look.look([path], None, ["D01", "D02"], ["ir"])
+    assert first.splitlines()[1:] == ["ir: [1]"]
+    assert second.splitlines()[1:] == ["ir: 없음"]

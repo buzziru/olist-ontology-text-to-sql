@@ -455,6 +455,12 @@ INVALID = {
         "metrics": [{"id": "order_count", "calc": [{
             "type": "moving_average", "along": "customer_state", "n": 3}]}],
         "dimensions": [STATE]}),
+    "moving_average.along이 경과 기간이다": Invalid(
+        "경과 기간을 따라가는 이동평균은 계산하지 않는다",
+        {
+        "metrics": [{"id": "order_count", "calc": [{"type": "moving_average", "along": "days", "n": 3}]}],
+        "dimensions": [{"name": "days", "elapsed": {
+            "start": "purchase_date", "end": "delivered_date", "unit": "day"}}]}),
     "moving_average.n이 1": Invalid(
         "moving_average.n\n  Input should be greater than or equal to 2",
         {

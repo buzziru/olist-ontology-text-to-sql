@@ -1,3 +1,4 @@
+import json
 import math
 import re
 from collections import Counter, defaultdict
@@ -6,7 +7,7 @@ from typing import NamedTuple
 
 import duckdb
 import pytest
-from eval_rows import turns
+from eval_rows import gold_ir, turns
 from eval_set import DIALOGS, PAIRS, QUESTIONS, ROWS, SETS, Item, Pair, Rows
 from ir_checks import NO_MISMATCH, listed_forms, month_end_ranges, needs_mismatch
 from pydantic import BaseModel, create_model
@@ -108,8 +109,7 @@ def test_gold_sql_reads_ontology_sources(row: Item) -> None:
 
 @pytest.mark.parametrize("pair", PAIRS, ids=[f"{p.id}-{p.position}" for p in PAIRS])
 def test_sql_columns_follow_ir(pair: Pair, con: duckdb.DuckDBPyConnection) -> None:
-    _, _, ir, sql = pair
-    model = IR.model_validate(ir)
+    sql, model = pair.sql, pair.model(ONTOLOGY)
     columns, rows = result(con, sql)
     dimensions = shown_dimensions(model)
     if model.spread is not None:
@@ -124,8 +124,7 @@ def test_sql_columns_follow_ir(pair: Pair, con: duckdb.DuckDBPyConnection) -> No
 
 @pytest.mark.parametrize("pair", PAIRS, ids=[f"{p.id}-{p.position}" for p in PAIRS])
 def test_partitions_add_up_to_total(pair: Pair, con: duckdb.DuckDBPyConnection) -> None:
-    _, _, ir, sql = pair
-    model = IR.model_validate(ir)
+    sql, model = pair.sql, pair.model(ONTOLOGY)
     if not model.dimensions or model.having or model.limit or model.totals or model.spread:
         pytest.skip("전체와 비교할 수 없는 정답")
     if validate(model, ONTOLOGY).missing:
@@ -154,8 +153,7 @@ def test_partitions_add_up_to_total(pair: Pair, con: duckdb.DuckDBPyConnection) 
 
 @pytest.mark.parametrize("pair", PAIRS, ids=[f"{p.id}-{p.position}" for p in PAIRS])
 def test_shares_add_up_to_one(pair: Pair, con: duckdb.DuckDBPyConnection) -> None:
-    _, _, ir, sql = pair
-    model = IR.model_validate(ir)
+    sql, model = pair.sql, pair.model(ONTOLOGY)
     shares = [(i, m.calc[0]) for i, m in enumerate(model.shown_metrics, start=len(shown_dimensions(model)))
               if len(m.calc) == 1 and isinstance(m.calc[0], Share)]
     is_overlapping = any(isinstance(ref, PairDimension) for ref in model.dimensions)
@@ -179,9 +177,21 @@ def test_questions_share_no_gold_ir() -> None:
 
 
 def test_dialog_sets_share_no_gold_ir() -> None:
-    keys = [{match_key(ir) for turn in turns(dialogs) for ir in turn["ir"]} for dialogs in DIALOGS.values()]
+    keys = [
+        {ir_key(gold_ir(ir, turn["before"], ONTOLOGY)) for turn in turns(dialogs, QUESTIONS) for ir in turn["ir"]}
+        for dialogs in DIALOGS.values()
+    ]
     assert len(keys) == 2
     assert not keys[0] & keys[1]
+
+
+def test_match_key_tells_which_earlier_result_is_meant() -> None:
+    [row] = [item for item in turns(DIALOGS["dev"], QUESTIONS) if item["id"] == "MD09-3"]
+    [gold] = row["ir"]
+    swapped = json.loads(json.dumps(gold).replace('"turn": 2', '"turn": 1'))
+    assert swapped != gold
+    keys = {ir_key(gold_ir(ir, row["before"], ONTOLOGY)) for ir in (gold, swapped)}
+    assert len(keys) == 2
 
 
 def test_match_key_ignores_names() -> None:
@@ -363,7 +373,7 @@ def test_gold_ranges_end_on_next_day(pair: Pair) -> None:
 
 @pytest.mark.parametrize("pair", PAIRS, ids=[f"{p.id}-{p.position}" for p in PAIRS])
 def test_gold_ir_fits_ontology(pair: Pair) -> None:
-    ir = IR.model_validate(pair.ir)
+    ir = pair.model(ONTOLOGY)
     problems = validate(ir, ONTOLOGY)
     if problems.missing:
         pytest.skip("온톨로지에 없는 id를 쓴다")

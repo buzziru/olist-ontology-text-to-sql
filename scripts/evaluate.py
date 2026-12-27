@@ -18,15 +18,18 @@ from collections.abc import Callable, Collection
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict
 from datetime import UTC, datetime
+from functools import cache
 from pathlib import Path
 from typing import Any
 
 import duckdb
+from eval_rows import Row, eval_rows, gold_ir, gold_turns
 
 from text_to_sql.ask import Reply, ask, ask_checked
 from text_to_sql.baseline import SQL_RESPONSE, SqlAnswer, SqlResponse, run_select, sql_check, table_definitions
 from text_to_sql.catalog import dimension_values, schema_prompt, sql_prompt, system_prompt
 from text_to_sql.config import DB_PATH
+from text_to_sql.dialog import Turn, dialog_messages
 from text_to_sql.evaluate import Grade, Question, Run, confidence, grade, load_questions
 from text_to_sql.ir_forms import ir_forms
 from text_to_sql.llm import (
@@ -44,6 +47,7 @@ from text_to_sql.response import Answer, Clarification, Rejection, Response
 
 ROOT = Path(__file__).resolve().parent.parent
 EVAL = ROOT / "eval"
+DIALOGS = "dialogs/"
 METHODS = {"ir": "IR 방식", "schema": "기준선(스키마만)", "sql": "정의까지 준 SQL"}
 AT_ONCE = 16
 
@@ -61,15 +65,22 @@ def main(
     if changed and not ids:
         raise SystemExit(f"커밋하지 않은 변경이 있다.\n{changed}")
     commit = git("rev-parse", "--short", "HEAD") + "+" * bool(changed)
+    set_name = name.replace("/", "-")
     run_name = "-".join(
-        [name, model.split("/")[-1], commit, effort, *methods, f"x{rounds}", *["every"] * every_sentence]
+        [set_name, model.split("/")[-1], commit, effort, *methods, f"x{rounds}", *["every"] * every_sentence]
     )
     trial = trial_path(ROOT, git("rev-parse", "--abbrev-ref", "HEAD"), run_name, datetime.now(UTC))
     path = trial if ids else unused(EVAL / "runs" / f"{run_name}.jsonl")
     received = read_rows([resume] if resume else [])
     if any((row["commit"], row["model"], row["effort"]) != (commit, model, effort) for row in received):
         raise SystemExit(f"다른 커밋이나 모델, effort로 잰 파일이다: {resume}")
-    questions = [question for question in load_questions(EVAL / f"{name}.jsonl") if not ids or question.id in ids]
+    is_dialog = name.startswith(DIALOGS)
+    if is_dialog and methods != ["ir"]:
+        raise SystemExit("다중 턴은 IR 방식만 잰다")
+    ontology = load_ontology()
+    turn_rows = [row for set_, row in eval_rows(EVAL) if is_dialog and set_ == name]
+    questions = [turn_question(row, ontology) for row in turn_rows] or load_questions(EVAL / f"{name}.jsonl")
+    questions = [question for question in questions if not ids or question.id in ids]
     kept = read_rows(baselines)
     if only_new:
         questions = not_asked(questions, kept)
@@ -81,11 +92,12 @@ def main(
     }
     if kept:
         kept = kept_rows(kept, asked, methods)
-    ontology = load_ontology()
     con = duckdb.connect(str(DB_PATH), read_only=True, config={"enable_external_access": "false"})
     for question in questions:
         for sql in question.sql:
             run_select(con, sql)
+    chosen = {question.id for question in questions}
+    before = turns_before([row for row in turn_rows if row["id"] in chosen], lambda sql: run_select(con, sql), ontology)
     values = dimension_values(con, ontology)
     prompts = {
         "ir": system_prompt(ontology, values),
@@ -103,9 +115,9 @@ def main(
 
         def reply_of() -> Reply[Response] | Reply[SqlResponse]:
             if method == "ir":
-                return ask(sentence, prompts[method], llm, ontology)
+                return ask(sentence, prompts[method], llm, ontology, before.get(question.id, ()))
             check = sql_check(cursor, ontology if method == "sql" else None)
-            return ask_checked(sentence, prompts[method], llm, SQL_RESPONSE, check)
+            return ask_checked(dialog_messages(prompts[method], sentence, ()), llm, SQL_RESPONSE, check)
 
         reply, stopped = unless_stopped(reply_of, Reply([]))
         seconds = time.monotonic() - started
@@ -179,6 +191,22 @@ def main(
         print(summary([record for record in records + kept if record["id"] in ids_in_it]))
 
 
+def turn_question(row: Row, ontology: Ontology) -> Question:
+    """다중 턴의 턴 하나를 채점할 문항으로 옮긴다. 난이도 자리에는 몇 번째 질문인지를 적는다."""
+    return Question(
+        id=row["id"], sentences=[row["sentence"]], difficulty=f"{len(row['before']) + 1}번째 질문", kind=row["kind"],
+        ir=[gold_ir(raw, row["before"], ontology) for raw in row["ir"]], sql=row["sql"], terms=row.get("terms", []),
+    )
+
+
+def turns_before(rows: list[Row], run: Run, ontology: Ontology) -> dict[str, list[Turn]]:
+    """턴마다의 앞 대화. 정렬하지 않은 SQL은 실행할 때마다 행 순서가 달라, 같은 SQL은 한 번만 실행해 뒤 턴이 앞 턴의
+    캐시를 읽게 한다.
+    """
+    run_once = cache(run)
+    return {row["id"]: gold_turns(row["before"], run_once, ontology) for row in rows}
+
+
 def remaining(jobs: list[Job], received: list[Record]) -> list[Job]:
     """이미 받은 답을 뺀 나머지. 받은 답에 이번에 잴 것이 아닌 것이 있으면 멈춘다."""
     done = {(row["method"], row["round"], row["id"], row["sentence"]) for row in received}
@@ -196,10 +224,20 @@ def unless_stopped[R](reply_of: Callable[[], R], unfinished: R) -> tuple[R, str 
         return unfinished, f"{type(error).__name__}: {error}"
 
 
+def in_order(jobs: list[tuple[int, Job]]) -> list[list[tuple[int, Job]]]:
+    """차례로 물을 것끼리 묶는다. 한 대화의 턴은 회차까지 한 묶음이고, 단일 턴 문항은 저마다 한 묶음이다."""
+    groups: dict[tuple[str, str], list[tuple[int, Job]]] = defaultdict(list)
+    for i, job in jobs:
+        dialog, _, turn = job[2].id.partition("-")
+        groups[job[0], dialog if turn else str(i)].append((i, job))
+    return list(groups.values())
+
+
 def collect(answer: Callable[[Job], Record], jobs: list[Job]) -> tuple[list[Record], list[str]]:
     """문항마다 받은 답과, 한 번 더 물어도 받지 못한 문항과 그 오류.
 
     방식마다 첫 답을 받은 뒤 나머지를 함께 묻는다. 한꺼번에 물으면 지시문의 캐시가 생기기 전이라 저마다 새로 쓴다.
+    한 대화의 턴은 같은 까닭으로 앞의 것을 받은 뒤 묻고, 다른 대화와는 함께 묻는다.
     """
 
     def tried(job: Job) -> Record | str:
@@ -212,10 +250,12 @@ def collect(answer: Callable[[Job], Record], jobs: list[Job]) -> tuple[list[Reco
     with ThreadPoolExecutor(AT_ONCE) as pool:
         opening = {method: i for i, (method, *_) in reversed(list(enumerate(jobs)))}.values()
         got_at = dict(zip(opening, pool.map(tried, [jobs[i] for i in opening]), strict=True))
-        rest = [i for i in range(len(jobs)) if i not in got_at]
-        got_at |= zip(rest, pool.map(tried, [jobs[i] for i in rest]), strict=True)
+        rest = in_order([(i, job) for i, job in enumerate(jobs) if i not in got_at])
+        for answers in pool.map(lambda group: [(i, tried(job)) for i, job in group], rest):
+            got_at |= answers
         first = [got_at[i] for i in range(len(jobs))]
-        again = list(pool.map(tried, [job for job, got in zip(jobs, first, strict=True) if isinstance(got, str)]))
+        failed = in_order([(i, job) for i, job in enumerate(jobs) if isinstance(first[i], str)])
+        again = [got for answers in pool.map(lambda group: [tried(job) for _, job in group], failed) for got in answers]
     results = [got for got in first if not isinstance(got, str)] + again
     return [got for got in results if not isinstance(got, str)], [got for got in results if isinstance(got, str)]
 
@@ -228,6 +268,7 @@ def uncommitted() -> str:
     """점수에 영향을 주는 파일 가운데 커밋하지 않은 것. 없으면 빈 문자열."""
     return git(
         "status", "--porcelain", "src", "sql", "ontology", "scripts", *sorted(map(str, EVAL.glob("*.jsonl"))),
+        *sorted(map(str, EVAL.glob(f"{DIALOGS}*.jsonl"))),
     )
 
 
@@ -245,7 +286,7 @@ def right_at_first(reply: Reply[Any], is_right: Callable[[Any], bool]) -> bool:
 
 
 def cache_writes(calls: list[Usage], price: Price) -> str:
-    """캐시를 새로 쓴 호출의 수와 그 비용. 방식마다 한 번을 크게 넘으면 캐시를 다시 읽지 못한 것이다."""
+    """캐시를 새로 쓴 호출의 수와 그 비용. 다시 받은 답과 다중 턴은 뒤에 붙은 대화도 쓴다."""
     written = [usage.cache_write for usage in calls if usage.cache_write]
     return f"캐시 쓰기 {len(written)}/{len(calls)}번 ${sum(written) * price.cache_write / 1_000_000:.4f}"
 
@@ -374,7 +415,7 @@ def count(rows: list[Record], key: str) -> int:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--set", dest="name", choices=sorted(path.stem for path in EVAL.glob("*.jsonl")), default="dev")
+    parser.add_argument("--set", dest="name", choices=sorted({name for name, _ in eval_rows(EVAL)}), default="dev")
     parser.add_argument("--model", choices=PRICES, required=True)
     parser.add_argument("--effort", choices=("low", "medium", "high"), default="medium")
     parser.add_argument("--ids", nargs="*", default=[])

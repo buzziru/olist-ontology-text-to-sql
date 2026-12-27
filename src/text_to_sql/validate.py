@@ -17,6 +17,7 @@ from text_to_sql.ir import (
     EntityDimension,
     EntityMetric,
     Filter,
+    FromResult,
     Having,
     Measure,
     MetricFilter,
@@ -26,6 +27,7 @@ from text_to_sql.ir import (
     PairDimension,
     Per,
     PerEntity,
+    ResultFilter,
     ResultMetric,
     RunningTotal,
     SegmentFilter,
@@ -87,6 +89,8 @@ def validate(ir: IR, ontology: Ontology) -> Problems:
     """IR이 온톨로지와 맞는지 본다. 둘 다 비어 있는 IR만 컴파일한다."""
     if missing := missing_ids([ir], ontology):
         return Problems(sorted(missing), [])
+    if any(isinstance(item, FromResult) for item in ir.all_filters()):
+        return Problems([], ["from_result: 이어받을 앞 결과가 없다"])
     checks = [
         ir_params_problems, _dimension_problems, _pair_problems, ir_value_problems, ir_per_problems, ir_order_problems,
         ir_calc_problems, _top_problems, _spread_problems,
@@ -207,7 +211,10 @@ def _dimension_problems(ir: IR, ontology: Ontology) -> Iterator[str]:
     dimensions = {ref.ref: ref for ref in ir.dimensions if not isinstance(ref, PairDimension)}
     filters = list(ir.all_filters())
     conditions = [
-        *((item.dimension, item.op, item.value) for item in filters if isinstance(item, DimensionFilter)),
+        *(
+            (item.dimension, item.op, item.value)
+            for item in filters if isinstance(item, DimensionFilter) and not isinstance(item, ResultFilter)
+        ),
         *(
             (dimensions[item.dimension], item.op, item.value)
             for item in ir.having if isinstance(item, DimensionHaving)

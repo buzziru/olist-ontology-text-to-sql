@@ -3,8 +3,8 @@ id: same_state_shipping
 name: Same State Shipping
 
 aliases:
-  - 같은 주 판매 여부
-  - 같은 주 배송 여부
+  - 같은 주(State) 판매 여부
+  - 같은 주(State) 배송 여부
   - 고객과 판매자가 같은 주인지
 
 source:

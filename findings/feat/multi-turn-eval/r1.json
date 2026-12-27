@@ -1,0 +1,14 @@
+{"task": "feat/multi-turn-eval", "round": 1, "commit": "f383a78d0ebbd7973167391b5bc014b4e1cf890a", "date": "2026-12-27",
+ "evaluator": "code-evaluator", "rubric": ".claude/rubrics/code.md",
+ "inputs": ["eval/briefs/brief_dialogs.md", "eval/dialogs/dev.jsonl", "eval/dialogs/test.jsonl", "scripts/column_usage.py", "tests/eval_set.py", "tests/test_eval_set.py", "tests/unchanged.py"],
+ "findings": [
+  {"id": "F1", "item": "R4", "severity": "must", "file": "eval/dialogs/test.jsonl", "line": 7, "summary": "MT07-2와 MT07-3은 누적 비중의 분모로 판매자별 지연 주문 수의 합(SUM(late) OVER ())을 쓰는데, 사용자가 본 첫 결과 D52의 누적 비중은 중복 없이 센 전체 지연 주문 수(COUNT(DISTINCT order_id))로 나눈 값이라, 판매자가 여럿인 지연 주문이 있으면 앞 표에서 50%를 넘은 판매자가 '누적 비중 50% 이하'에 들 수 있다(IR의 cumulative_share도 같은 방향이다. 기준: 첫 질문과 그 줄로 정답이 정해진다)."},
+  {"id": "F2", "item": "R4", "severity": "must", "file": "eval/dialogs/test.jsonl", "line": 6, "summary": "MT06-3의 네 IR과 MT06-4의 IR이 앞 결과의 합계 행 이름 '합계'를 판매자 값으로 seller in 목록에 넣어, 10곳만 바르게 적은 IR이 정답 IR과 달라져 IR 일치에서 틀린 것이 된다(기준: 각 턴의 정답이 정해진다)."},
+  {"id": "F3", "item": "R4", "severity": "must", "file": "eval/dialogs/dev.jsonl", "line": 2, "summary": "MD02-2는 '등급별로 ... 배송 지연 비율도 보여줘'인데 정답에 첫 질문의 팔린 상품 종류 수와 상품 매출이 빠져, 같은 '도 보여줘'에서 앞의 두 값을 이어받은 MD08-2와 규칙이 다르고 앞 값을 이어받은 바른 IR이 IR 일치에서 틀린 것이 된다(기준: 각 턴의 정답이 정해진다)."},
+  {"id": "F4", "item": "new", "severity": "must", "file": "eval/CLAUDE.md", "line": 48, "summary": "앞 응답을 '정답 IR의 첫째 것'으로만 정해, 되물은 턴 뒤(MD05-2, MT02-2, MT06-4)에는 되묻기가 아니라 첫 해석의 답이 맥락으로 들어가고, IR이 빈 턴 뒤(MD01-3, MD01-4, MD09-3, MT02-4, MD10-3)에는 줄 앞 응답이 없다(기준: 한 줄과 첫 질문으로 각 턴에 줄 맥락이 정해진다)."},
+  {"id": "F5", "item": "R4", "severity": "should", "file": "eval/dialogs/dev.jsonl", "line": 3, "summary": "MD03-2 '주문이 100건 이상인 카테고리만 놓고 다시 보여줘'는 앞 결과의 10개 가운데 100건 이상만 남기라는 뜻으로도 읽히는데 정답은 전체에서 10개를 다시 뽑으므로, MT10-2의 '10개 다시 뽑아줘'처럼 다시 뽑는다고 문장에 적어야 한다."},
+  {"id": "F6", "item": "R4", "severity": "should", "file": "eval/dialogs/dev.jsonl", "line": 1, "summary": "MD01-3의 '얼마나 줄었는지'는 줄어든 금액으로도 읽히는데, IR 없는 문항은 정답 SQL의 모든 열을 견주므로 증감률 대신 감소액을 낸 답이 틀린 것이 된다. 문장에 증감률이라고 적어야 한다."},
+  {"id": "F7", "item": "R4", "severity": "should", "file": "eval/dialogs/test.jsonl", "line": 3, "summary": "MT03-2는 사진 조건이 지표에만 걸려 있어 상품 매출 순 limit 10을 다시 적으면 같은 10개 카테고리가 나오는데도 카테고리 값을 in으로 적어, 조건으로 적을 수 있으면 조건으로 적는다는 eval/CLAUDE.md 다중 턴 절의 순서를 어긴다."},
+  {"id": "F8", "item": "R2", "severity": "should", "file": "tests/test_eval_set.py", "line": 172, "summary": "test_questions_share_no_gold_ir가 단일 턴만 보게 되어, 개발용 대화와 테스트용 대화에 정답 IR이 같은 턴이 있어도 잡는 검사가 없다."},
+  {"id": "F9", "item": "new", "severity": "should", "file": "scripts/compiled_snapshot.py", "line": 39, "summary": "column_usage.py는 eval/dialogs를 읽게 고쳤지만 compiled_snapshot.py와 show_compiled.py(24줄)는 eval/*.jsonl만 읽어, 컴파일러를 바꾸기 전후 비교와 정답 확인에서 대화 턴이 빠진다."}
+ ]}

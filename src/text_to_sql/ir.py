@@ -26,6 +26,7 @@ from pydantic import (
     ConfigDict,
     Discriminator,
     Field,
+    InstanceOf,
     StrictFloat,
     StrictInt,
     Tag,
@@ -394,7 +395,12 @@ class HasGroup(_Model):
     """`dimension`의 어느 구간이나 등급에 든 개체에 이어진 것만 고른다. 컴파일러가 만들고 LLM은 적지 않는다."""
 
     kind: Literal["has_group"]
-    dimension: "EntityDimension"
+    entity: InstanceOf[Counted]
+
+    @property
+    def dimension(self) -> "EntityDimension":
+        assert isinstance(self.entity, EntityDimension)
+        return self.entity
 
 
 UNRESOLVED = "앞 결과를 찾아 붙이지 않은 from_result다. dialog.resolve를 먼저 부른다"
@@ -404,6 +410,7 @@ Filter = Annotated[
     | SkipJsonSchema[HasGroup],
     Field(discriminator="kind"),
 ]
+MetricFilter.model_rebuild()
 
 
 def _check_operand(minus: Subtrahend | None, divide: EntityOperand | None) -> None:
@@ -690,10 +697,6 @@ class EntityDimension(Counted):
     @property
     def ref(self) -> str:
         return self.name
-
-
-HasGroup.model_rebuild()
-MetricFilter.model_rebuild()
 
 
 class PairDimension(_Model):

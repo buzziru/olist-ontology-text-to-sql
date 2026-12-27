@@ -295,7 +295,7 @@ def left_out(
 def with_value(ref: DimensionRef | EntityDimension) -> DimensionFilter | HasGroup:
     """`ref`의 값이 있는 대상만 고르는 조건."""
     if isinstance(ref, EntityDimension):
-        return HasGroup(kind="has_group", dimension=ref)
+        return HasGroup(kind="has_group", entity=ref)
     return DimensionFilter(kind="dimension", dimension=ref.without_groups(), op=Op.IS_NOT_NULL)
 
 

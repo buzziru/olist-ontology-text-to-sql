@@ -1,0 +1,4 @@
+{"task": "feat/multi-turn", "round": 3, "commit": "e2e788e9689f49f4d02d80007d2cdf4c7d32a310", "date": "2026-12-27",
+ "evaluator": "code-evaluator", "rubric": ".claude/rubrics/code.md",
+ "inputs": ["src/text_to_sql/compiler.py", "tests/test_compiler_results_db.py"],
+ "findings": []}

@@ -250,15 +250,78 @@ def without_value(value: ValueAggregate | ValueDivisor, use: MetricUse, ontology
 
     여러 결과 행에 드는 개체도 한 번만 센다.
     """
+    scope, conditions = _narrowed(use, ontology)
+    conditions += [_value(ref, scope, ontology).is_(exp.null()) for ref in value_dimensions(value, ontology)[:1]]
+    count = _count_of(scope.base, scope, ontology)
+    return scope.rows().where(*conditions).select(count)
+
+
+def left_out(
+    ref: DimensionRef | EntityDimension, use: MetricUse, ontology: Ontology
+) -> list[tuple[str, str, exp.Select]]:
+    """`use`가 세는 행에서 `ref`의 값이 비는 까닭마다 그 이름, 셀 개념, 그 수를 한 행으로 내는 질의.
+
+    값이 빈 것은 그 값을 가질 개체를 센다. 그런 개체가 이어지지 않은 것은 `use`가 세는 개체를 센다. 한 행에 값이
+    여럿 이어지는 차원은 값이 있는 것이 하나도 없는 `use`의 개체를 센다.
+    """
+    if isinstance(ref, DimensionRef) and _fans_out(ref, use, ontology):
+        return [_without_any(ref, use, ontology)]
+    scope, conditions = _narrowed(replace(use, dimensions=[ref]), ontology)
+    states = _empty_states(ref, scope, ontology)
+    owner, unlinked = scope.base, 0
+    if isinstance(ref, EntityDimension):
+        [owner] = per_nodes(ref.per, ontology)[:1] or [owner]
+        unlinked = len(_unlinked_entities(ref, scope, ontology))
+    elif ref.id is not None:
+        owner = dimension_node(ref.id, ontology)
+        unlinked = len(scope.unlinked(owner, ontology))
+    else:
+        states = [(_value(ref, scope, ontology).is_(exp.null()), _NO_VALUE)]
+    counted = [scope.base if i < unlinked else owner for i in range(len(states))]
+    counts = [_count_of(node, scope, ontology) for node in counted]
+    values = _entity_values(ref, scope, ontology) if isinstance(ref, EntityDimension) else None
+    rows = scope.rows()
+    if values is not None:
+        rows = rows.join(values[0], on=values[1], join_type="left")
+    return [
+        (name, node.concept, rows.where(*conditions, test).select(count))
+        for (test, name), node, count in zip(states, counted, counts, strict=True)
+    ]
+
+
+def _fans_out(ref: DimensionRef, use: MetricUse, ontology: Ontology) -> bool:
+    split = replace(use, dimensions=[ref])
+    return not isinstance(
+        plan_joins(split.metric, split.dimensions, split.filters, ontology, split.per, split.params, split.orders),
+        JoinPlan,
+    )
+
+
+def _without_any(ref: DimensionRef, use: MetricUse, ontology: Ontology) -> tuple[str, str, exp.Select]:
+    has_value = DimensionFilter(kind="dimension", dimension=ref, op=Op.IS_NOT_NULL)
+    scope, conditions = _narrowed(use, ontology)
+    tests = [_exists(item, scope, ontology) for item in _plan_of(
+        replace(use, filters=[*use.filters, has_value]), ontology
+    ).exists_filters]
+    label = ontology.dimensions[ref.id].null_label if ref.id is not None else None
+    count = _count_of(scope.base, scope, ontology)
+    query = scope.rows().where(*conditions, exp.not_(exp.and_(*tests))).select(count)
+    return label or _NO_VALUE, scope.base.concept, query
+
+
+def _narrowed(use: MetricUse, ontology: Ontology) -> tuple[_Scope, list[exp.Expr]]:
+    """`use`가 세는 행의 테이블과 조건."""
     plan = _plan_of(use, ontology)
     scope = _Scope(plan.base, plan.joins)
     conditions = [_condition(condition, scope, ontology) for condition in plan.row_filters]
-    conditions += [_exists(item, scope, ontology) for item in plan.exists_filters]
-    conditions += [_value(ref, scope, ontology).is_(exp.null()) for ref in value_dimensions(value, ontology)[:1]]
-    keys: list[exp.Expr] = [scope.column(plan.base, name) for name in _identity(plan.base, ontology)]
+    return scope, conditions + [_exists(item, scope, ontology) for item in plan.exists_filters]
+
+
+def _count_of(node: Node, scope: _Scope, ontology: Ontology) -> exp.Expr:
+    """`node` 개체의 수."""
+    keys: list[exp.Expr] = [scope.column(node, name) for name in _identity(node, ontology)]
     entity = keys[0] if len(keys) == 1 else exp.Tuple(expressions=keys)
-    count = _AGGREGATES[Aggregation.COUNT_DISTINCT](entity)
-    return scope.rows().where(*conditions).select(count.as_(VALUE, quoted=True))
+    return _AGGREGATES[Aggregation.COUNT_DISTINCT](entity).as_(VALUE, quoted=True)
 
 
 def _identity(entity: Node, ontology: Ontology) -> tuple[str, ...]:

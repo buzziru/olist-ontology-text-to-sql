@@ -1725,6 +1725,78 @@ def test_values_that_are_never_empty_are_not_reported() -> None:
     assert compiled({"metrics": [counted("customer_city", "order")]}).without_values == []
 
 
+class LeftOutCase(NamedTuple):
+    label: str
+    ir: dict[str, Any]
+    found: list[tuple[str, str]]
+    sql: list[str]
+
+
+def _with_value(dimension: str) -> dict[str, Any]:
+    return {"kind": "dimension", "dimension": {"id": dimension}, "op": "is_not_null"}
+
+
+SLOWEST = {"per": "order", "metric": "average_delivery_days", "top_percent": [5], "name": "tier"}
+LEFT_OUT_CASES = [
+    LeftOutCase(
+        "비율은 분모가 세는 고객",
+        {
+            "metrics": [{"id": "repeat_rate_within", "params": {"days": 90}}],
+            "dimensions": [{"id": "first_purchase_late"}], "filters": [_with_value("first_purchase_late")],
+        },
+        [("고객", "배송 완료 주문 또는 배송일 없음")],
+        ["SELECT COUNT(*) FROM gold.dim_customers WHERE first_purchase_late IS NULL"
+         " AND CAST(first_purchase_at AS DATE) BETWEEN DATE '2017-01-01' AND DATE '2018-08-29' - 90"],
+    ),
+    LeftOutCase(
+        "주문 상품을 세는 지표도 값을 가질 상품을 센다",
+        {
+            "metrics": [{"id": "order_item_count"}],
+            "dimensions": [{"id": "product_weight", "bins": [500]}], "filters": [_with_value("product_weight")],
+        },
+        [("상품", "무게 기록 없음")],
+        ["SELECT COUNT(DISTINCT product_id) FROM silver.order_items JOIN silver.orders USING (order_id)"
+         " JOIN silver.products USING (product_id) WHERE product_weight_g IS NULL AND order_status = 'delivered'"],
+    ),
+    LeftOutCase(
+        "구간으로 나눈 개체는 having",
+        {
+            "metrics": [{"id": "order_count"}], "dimensions": [SLOWEST],
+            "having": [{"dimension": "tier", "op": "is_not_null"}],
+        },
+        [("주문", "값 없음")],
+        ["SELECT COUNT(*) FROM silver.orders WHERE order_status = 'delivered'"
+         " AND delivered_at IS NULL"],
+    ),
+    LeftOutCase(
+        "주문 하나에 여럿인 값은 하나도 없는 주문을 센다",
+        {"metrics": [{"id": "order_count", "orders": "all"}], "filters": [_with_value("payment_type")]},
+        [("주문", "결제 기록 없음")],
+        ["SELECT COUNT(*) FROM silver.orders WHERE order_id NOT IN (SELECT order_id FROM silver.order_payments)"],
+    ),
+]
+
+
+@pytest.mark.parametrize("case", LEFT_OUT_CASES, ids=lambda case: case.label)
+def test_entities_left_out_for_an_empty_value_are_counted(case: LeftOutCase, con: duckdb.DuckDBPyConnection) -> None:
+    found = compiled(case.ir).left_out
+    counts = [con.sql(item.query.sql(dialect="duckdb")).fetchall() for item in found]
+    expected = [con.sql(query).fetchall() for query in case.sql]
+    nonzero = [(item, rows) for item, rows in zip(found, counts, strict=True) if rows != [(0,)]]
+    assert [rows for _, rows in nonzero] == expected
+    assert [(item.per, item.label) for item, _ in nonzero] == case.found
+
+
+def test_empty_groups_that_stay_in_the_result_are_not_reported() -> None:
+    raw = {"metrics": [{"id": "order_item_count"}], "dimensions": [{"id": "product_weight", "bins": [500]}]}
+    assert compiled(raw).left_out == []
+
+
+def test_left_out_caption_names_the_count_and_the_reason() -> None:
+    [item] = compiled({**LEFT_OUT_CASES[0].ir}).left_out
+    assert item.caption(1234) == "제외한 고객 수: 1,234 (배송 완료 주문 또는 배송일 없음)"
+
+
 ALL_ORDERS = {"id": "order_count", "orders": "all"}
 DELIVERED_ORDERS = {"id": "order_count", "name": "delivered"}
 CANCELED = {"kind": "dimension", "dimension": {"id": "order_status"}, "op": "=", "value": "canceled"}

@@ -17,6 +17,7 @@ from text_to_sql.aggregate import (
     empty_names,
     grouped_time,
     is_text,
+    left_out,
     listed,
     named_numbers,
     ordered_names,
@@ -97,6 +98,23 @@ class WithoutValue:
 
 
 @dataclass(frozen=True)
+class LeftOut:
+    """IR의 `filters`나 `having`에 `is_not_null`을 적어 결과에서 뺀 대상. `query`는 그 수를 한 행으로 낸다.
+
+    `column`은 그 수를 센 지표 열이다. 지표마다 조건이 달라 수가 다르면 지표마다 하나씩 있다.
+    """
+
+    column: str
+    label: str
+    per: str
+    query: exp.Select
+
+    def caption(self, count: int) -> str:
+        """결과 표 아래에 보일 문장. 0이면 보이지 않는다."""
+        return f"제외한 {self.per} 수: {count:,} ({self.label})"
+
+
+@dataclass(frozen=True)
 class SpreadColumn:
     """열로 놓을 차원의 결과 열 위치, 빈 값의 이름, 집계할 행이 없는 칸의 값.
 
@@ -118,7 +136,7 @@ class Compiled:
     `basis`는 어떤 상태의 주문을 세었는지이고, `conditions`는 IR에 적힌 조건을 말로
     옮긴 것이다. 둘 다 결과마다 보인다. `notes`는 그 결과에서만 조심할 점을 알리는 안내다.
     `without_values`는 가짓수를 센 값마다 결과와 함께 알릴 빈 값의 수이고, 0이면
-    알리지 않는다.
+    알리지 않는다. `left_out`은 값이 비어 결과에서 뺀 대상이고 마찬가지로 0이면 알리지 않는다.
     `spread`가 있으면 `query`는 열로 펼치기 전의 행을 내고 마지막 열이 열의 순서다. 이 값이 NULL인 행은 열을
     만들지 않고 행만 남긴다. `shown`으로 펼친다.
     """
@@ -132,6 +150,7 @@ class Compiled:
     conditions: list[str]
     notes: list[str]
     without_values: list[WithoutValue]
+    left_out: list[LeftOut]
     spread: SpreadColumn | None = None
 
     def shown(self, rows: Sequence[tuple[object, ...]]) -> tuple[list[str], list[tuple[object, ...]]]:
@@ -250,8 +269,33 @@ def compile_ir(ir: IR, ontology: Ontology, widened_from: date | None = None) -> 
         conditions=conditions_of(ir, ontology),
         notes=notes_of(ir, ontology),
         without_values=[replace(item, query=_with_results(item.query, before)) for item in table.without_values],
+        left_out=[replace(item, query=_with_results(item.query, before)) for item in _left_out(ir, ontology)],
         spread=table.spread_column(),
     )
+
+
+def _left_out(ir: IR, ontology: Ontology) -> list[LeftOut]:
+    """비율 지표는 분모가 세는 행에서 뺀 수를 낸다. 여러 지표에서 뺀 것이 같으면 하나만 낸다."""
+    dropped: list[tuple[DimensionRef | EntityDimension, list[Filter]]] = [
+        (item.dimension, [other for other in ir.filters if other is not item])
+        for item in ir.filters
+        if isinstance(item, DimensionFilter) and item.op is Op.IS_NOT_NULL
+    ]
+    by_name = {ref.ref: ref for ref in ir.dimensions}
+    for having in ir.having:
+        if isinstance(having, DimensionHaving) and having.op is Op.IS_NOT_NULL:
+            ref = by_name[having.dimension]
+            if isinstance(ref, DimensionRef | EntityDimension):
+                dropped.append((ref, ir.filters))
+    found: dict[tuple[str, str], LeftOut] = {}
+    for ref, filters in dropped:
+        for metric in ir.shown_metrics:
+            source = metric if isinstance(metric, ValueAggregate) else ontology.base_metrics(metric.id)[-1].id
+            use = MetricUse(VALUE, source, metric.params, metric.orders, [], [*filters, *metric.filters])
+            for label, concept, query in left_out(ref, use, ontology):
+                per = next(iter(ontology.concepts[concept].aliases), concept)
+                found.setdefault((label, query.sql(dialect=DIALECT)), LeftOut(metric.ref, label, per, query))
+    return list(found.values())
 
 
 def _results_before(ir: IR, ontology: Ontology) -> dict[int, exp.Select]:

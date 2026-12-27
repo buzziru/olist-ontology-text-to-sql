@@ -8,6 +8,7 @@ from typing import get_args
 
 import duckdb
 
+from text_to_sql.aggregate import DIALECT
 from text_to_sql.ask import ask
 from text_to_sql.catalog import dimension_values, system_prompt
 from text_to_sql.compiler import compile_ir
@@ -40,6 +41,10 @@ def main(question: str, model: str, effort: Effort) -> None:
             print("기준:", ", ".join(compiled.basis))
             print("조건:", " / ".join(compiled.conditions))
             print("안내:", " / ".join(compiled.notes))
+            for item in compiled.left_out:
+                [(count,)] = con.execute(item.query.sql(dialect=DIALECT)).fetchall()
+                if count:
+                    print(f"{item.column}: {item.caption(count)}")
     for usage in llm.calls:
         print(f"{usage} ${usage.cost(PRICES[model]):.4f}")
 

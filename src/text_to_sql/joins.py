@@ -17,6 +17,7 @@ from text_to_sql.ir import (
     EntityDimension,
     Filter,
     FromResult,
+    HasGroup,
     MetricFilter,
     OrderScope,
     PairDimension,
@@ -508,3 +509,5 @@ def filter_nodes(condition: Filter, ontology: Ontology) -> list[Node]:
             return _rule_nodes(condition.rule, ontology)
         case MetricFilter():
             return per_nodes(condition.per, ontology)
+        case HasGroup():
+            return per_nodes(condition.dimension.per, ontology)

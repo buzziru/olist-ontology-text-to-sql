@@ -254,7 +254,8 @@ def collect(answer: Callable[[Job], Record], jobs: list[Job]) -> tuple[list[Reco
         for answers in pool.map(lambda group: [(i, tried(job)) for i, job in group], rest):
             got_at |= answers
         first = [got_at[i] for i in range(len(jobs))]
-        again = list(pool.map(tried, [job for job, got in zip(jobs, first, strict=True) if isinstance(got, str)]))
+        failed = in_order([(i, job) for i, job in enumerate(jobs) if isinstance(first[i], str)])
+        again = [got for answers in pool.map(lambda group: [tried(job) for _, job in group], failed) for got in answers]
     results = [got for got in first if not isinstance(got, str)] + again
     return [got for got in results if not isinstance(got, str)], [got for got in results if isinstance(got, str)]
 

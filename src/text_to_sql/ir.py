@@ -186,6 +186,10 @@ class DimensionRef(_Model):
             raise ValueError(_WITHOUT_GROUPS)
         return self
 
+    def without_groups(self) -> "DimensionRef":
+        """구간으로 묶지 않은 값. 조건에 쓴다."""
+        return self.model_copy(update={"bins": None, "labels": [], "with_empty": False})
+
     @property
     def leaves_out_empty(self) -> bool:
         """값이 빈 대상을 결과에서 빼는지. 구간은 묶음을 모두 정하므로 질문이 남기라고 하지 않으면 뺀다."""
@@ -386,13 +390,20 @@ class FromResult(_Model):
     column: str
 
 
+class HasGroup(_Model):
+    """`dimension`의 어느 구간이나 등급에 든 개체에 이어진 것만 고른다. 컴파일러가 만들고 LLM은 적지 않는다."""
+
+    kind: Literal["has_group"]
+    dimension: "EntityDimension"
+
+
 UNRESOLVED = "앞 결과를 찾아 붙이지 않은 from_result다. dialog.resolve를 먼저 부른다"
 
 Filter = Annotated[
-    DimensionFilter | TimeRangeFilter | SegmentFilter | MetricFilter | SkipJsonSchema[FromResult],
+    DimensionFilter | TimeRangeFilter | SegmentFilter | MetricFilter | SkipJsonSchema[FromResult]
+    | SkipJsonSchema[HasGroup],
     Field(discriminator="kind"),
 ]
-MetricFilter.model_rebuild()
 
 
 def _check_operand(minus: Subtrahend | None, divide: EntityOperand | None) -> None:
@@ -679,6 +690,10 @@ class EntityDimension(Counted):
     @property
     def ref(self) -> str:
         return self.name
+
+
+HasGroup.model_rebuild()
+MetricFilter.model_rebuild()
 
 
 class PairDimension(_Model):

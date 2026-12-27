@@ -171,7 +171,7 @@ def ir_key(model: IR) -> str:
         return {k: v for k, v in item.items() if k != "name"}
 
     def dump(node: BaseModel) -> _Item:
-        return json.loads(node.model_dump_json(), object_hook=comparable)
+        return json.loads(node.model_dump_json(serialize_as_any=True), object_hook=comparable)
 
     dimensions = {d.ref: dump(d) for d in model.dimensions}
     for dimension in dimensions.values():

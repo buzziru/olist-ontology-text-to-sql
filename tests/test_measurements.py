@@ -224,6 +224,31 @@ def test_turns_of_one_dialog_are_asked_in_order_and_dialogs_together() -> None:
     assert any(len(at_once) == 2 for at_once in together)
 
 
+def test_turns_asked_once_more_also_go_in_order() -> None:
+    [base] = load_questions(EVAL / "dev.jsonl")[:1]
+    ids = ["MD01-2", "MD01-3", "MD01-4"]
+    asked: list[str] = []
+    running: set[str] = set()
+    together: list[int] = []
+
+    def answer(job: Job) -> Record:
+        id_ = job[2].id
+        asked.append(id_)
+        running.add(id_)
+        together.append(len(running))
+        time.sleep(0.02)
+        running.discard(id_)
+        if asked.count(id_) == 1:
+            raise KeyError("끊김")
+        return row("ir", id_, 1, True)
+
+    records, missed = collect(answer, [("ir", 1, base.model_copy(update={"id": id_}), "질문") for id_ in ids])
+    assert [record["id"] for record in records] == ids
+    assert not missed
+    assert asked == ids * 2
+    assert set(together) == {1}
+
+
 def test_unanswered_questions_are_asked_once_more_and_reported() -> None:
     questions = load_questions(EVAL / "dev.jsonl")[:3]
     asked: list[str] = []

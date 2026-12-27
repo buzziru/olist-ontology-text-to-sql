@@ -23,6 +23,7 @@ from text_to_sql.aggregate import (
     ordered_names,
     ratio,
     turn_table,
+    with_value,
     without_value,
 )
 from text_to_sql.conditions import conditions_of
@@ -42,6 +43,7 @@ from text_to_sql.ir import (
     Each,
     EntityDimension,
     Filter,
+    HasGroup,
     Having,
     Measure,
     MetricRef,
@@ -194,7 +196,7 @@ def _without_needless_total(ir: IR, ontology: Ontology) -> IR:
 
 
 def _same_value(one: DimensionRef, other: DimensionRef) -> bool:
-    return (one.id, one.elapsed) == (other.id, other.elapsed)
+    return (one.id, one.grain, one.elapsed) == (other.id, other.grain, other.elapsed)
 
 
 def _picks_empty(item: DimensionFilter) -> bool:
@@ -203,20 +205,57 @@ def _picks_empty(item: DimensionFilter) -> bool:
     return item.op is Op.IS_NULL or (named and not item.op.is_negative)
 
 
+def _drops_empty(item: Filter, ref: DimensionRef | EntityDimension) -> bool:
+    return (
+        isinstance(item, DimensionFilter) and isinstance(ref, DimensionRef)
+        and item.op is Op.IS_NOT_NULL and _same_value(item.dimension, ref)
+    )
+
+
+def _names_empty(item: Filter | Having | ColumnHaving | DimensionHaving, ref: DimensionRef | EntityDimension) -> bool:
+    """질문이 `ref`의 빈 값을 골랐는지. 구간이나 등급의 이름이 아닌 값은 빈 값의 이름이다."""
+    if isinstance(item, DimensionHaving) and item.dimension == ref.ref:
+        others = {value for value in listed(item.value) if value not in ordered_names(ref)}
+        return item.op is Op.IS_NULL or (bool(others) and not item.op.is_negative)
+    return (
+        isinstance(item, DimensionFilter) and isinstance(ref, DimensionRef)
+        and _same_value(item.dimension, ref) and _picks_empty(item)
+    )
+
+
+def _with_values_of_targets[M: Measure](measure: M, dropped: Sequence[DimensionRef]) -> M:
+    """`dropped` 대신 `split_by`의 차원으로 나누는 집계에서는 그 차원의 값이 빈 대상을 뺀다."""
+    targets = [ref for ref in measure.split(list(dropped)) if isinstance(ref, DimensionRef) and ref not in dropped]
+    return measure.model_copy(update={"filters": [*measure.filters, *map(with_value, targets)]})
+
+
 def _without_blank_groups(ir: IR) -> IR:
-    """구간으로 나눈 차원에서 값이 빈 행을 뺀다. 결과의 차원 값에 건 조건이 있거나 빈 값을 골랐으면 그대로 둔다."""
-    asked = {having.dimension for having in ir.having if isinstance(having, DimensionHaving)}
-    asked |= {
-        ref.ref for ref in ir.dimensions if isinstance(ref, DimensionRef) and any(
-            isinstance(item, DimensionFilter) and _same_value(item.dimension, ref) and _picks_empty(item)
-            for item in ir.filters
-        )
-    }
+    """구간이나 등급으로 나눈 차원의 값이 빈 대상을 질문 전체에서 뺀다. 질문이 그 대상을 골랐으면 빼지 않는다.
+
+    집계하기 전에 빼므로 합계, 비중의 분모, 순위에도 들지 않는다.
+    """
     dropped = [
-        DimensionHaving(dimension=ref.ref, op=Op.IS_NOT_NULL) for ref in ir.dimensions
-        if isinstance(ref, DimensionRef | EntityDimension) and ref.leaves_out_empty and ref.ref not in asked
+        ref for ref in ir.dimensions
+        if isinstance(ref, DimensionRef | EntityDimension) and ref.leaves_out_empty
+        and not any(_names_empty(item, ref) for item in (*ir.filters, *ir.having))
     ]
-    return ir.model_copy(update={"having": [*ir.having, *dropped]})
+    names = {ref.ref for ref in dropped}
+    refs = [ref for ref in dropped if isinstance(ref, DimensionRef)]
+    kept = [item for item in ir.filters if not any(_drops_empty(item, ref) for ref in dropped)]
+    return ir.model_copy(update={
+        "filters": [*kept, *(with_value(ref) for ref in dropped)],
+        "metrics": [
+            _with_values_of_targets(metric, refs).model_copy(update={"calc": [
+                _with_values_of_targets(calc, refs) if isinstance(calc, Divide | Minus) else calc
+                for calc in metric.calc
+            ]})
+            for metric in ir.metrics
+        ] if refs else ir.metrics,
+        "having": [
+            item for item in ir.having
+            if not (isinstance(item, DimensionHaving) and item.op is Op.IS_NOT_NULL and item.dimension in names)
+        ],
+    })
 
 
 def compile_ir(ir: IR, ontology: Ontology, widened_from: date | None = None) -> Compiled:
@@ -297,17 +336,20 @@ def compile_ir(ir: IR, ontology: Ontology, widened_from: date | None = None) -> 
         conditions=conditions_of(asked, ontology),
         notes=notes_of(ir, ontology),
         without_values=[replace(item, query=_with_results(item.query, before)) for item in table.without_values],
-        left_out=[replace(item, query=_with_results(item.query, before)) for item in _left_out(ir, ontology)],
+        left_out=[replace(item, query=_with_results(item.query, before)) for item in _left_out(ir, asked, ontology)],
         spread=table.spread_column(),
     )
 
 
-def _left_out(ir: IR, ontology: Ontology) -> list[LeftOut]:
-    """비율 지표는 분모가 세는 행에서 뺀 수를 낸다. 여러 지표에서 뺀 것이 같으면 하나만 낸다."""
+def _left_out(ir: IR, asked: IR, ontology: Ontology) -> list[LeftOut]:
+    """비율 지표는 분모가 세는 행에서 뺀 수를 낸다. 여러 지표에서 뺀 것이 같으면 하나만 낸다.
+
+    `asked`는 빈 묶음을 빼는 조건을 넣기 전의 `ir`이다. 지표에만 넣은 조건으로 뺀 것은 그 지표에서만 센다.
+    """
     dropped: list[tuple[DimensionRef | EntityDimension, list[Filter]]] = [
         (item.dimension, [other for other in ir.filters if other is not item])
         for item in ir.filters
-        if isinstance(item, DimensionFilter) and item.op is Op.IS_NOT_NULL
+        if isinstance(item, HasGroup) or (isinstance(item, DimensionFilter) and item.op is Op.IS_NOT_NULL)
     ]
     by_name = {ref.ref: ref for ref in ir.dimensions}
     for having in ir.having:
@@ -316,12 +358,17 @@ def _left_out(ir: IR, ontology: Ontology) -> list[LeftOut]:
             if isinstance(ref, DimensionRef | EntityDimension):
                 dropped.append((ref, ir.filters))
     found: dict[tuple[str, str], LeftOut] = {}
-    for ref, filters in dropped:
-        for metric in ir.shown_metrics:
+    for before, metric in zip(asked.shown_metrics, ir.shown_metrics, strict=True):
+        targets = [
+            (item.dimension, ir.filters) for item in metric.filters
+            if isinstance(item, DimensionFilter) and item not in before.filters
+        ]
+        for ref, filters in [*dropped, *targets]:
             source = metric if isinstance(metric, ValueAggregate) else ontology.base_metrics(metric.id)[-1].id
-            use = MetricUse(VALUE, source, metric.params, metric.orders, [], [*filters, *metric.filters])
-            for label, concept, query in left_out(ref, use, ontology):
-                per = next(iter(ontology.concepts[concept].aliases), concept)
+            use = MetricUse(VALUE, source, metric.params, metric.orders, [], [*filters, *before.filters])
+            for label, concepts, query in left_out(ref, use, ontology):
+                names = [next(iter(ontology.concepts[item].aliases), item) for item in concepts]
+                per = names[0] if len(names) == 1 else f"{'·'.join(names)} 조합"
                 found.setdefault((label, query.sql(dialect=DIALECT)), LeftOut(metric.ref, label, per, query))
     return list(found.values())
 

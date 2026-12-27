@@ -1,3 +1,4 @@
+import json
 import math
 import re
 from collections import Counter, defaultdict
@@ -182,6 +183,15 @@ def test_dialog_sets_share_no_gold_ir() -> None:
     ]
     assert len(keys) == 2
     assert not keys[0] & keys[1]
+
+
+def test_match_key_tells_which_earlier_result_is_meant() -> None:
+    [row] = [item for item in turns(DIALOGS["dev"], QUESTIONS) if item["id"] == "MD09-3"]
+    [gold] = row["ir"]
+    swapped = json.loads(json.dumps(gold).replace('"turn": 2', '"turn": 1'))
+    assert swapped != gold
+    keys = {ir_key(gold_ir(ir, row["before"], ONTOLOGY)) for ir in (gold, swapped)}
+    assert len(keys) == 2
 
 
 def test_match_key_ignores_names() -> None:

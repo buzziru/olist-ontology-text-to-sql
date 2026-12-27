@@ -16,6 +16,7 @@ from text_to_sql.ir import (
     EntityMetric,
     Filter,
     FromResult,
+    HasGroup,
     MetricFilter,
     MetricRef,
     MetricUse,
@@ -151,7 +152,7 @@ def _filter(item: Filter, ontology: Ontology) -> str:
             return f"{label_of(ontology.dimensions[item.dimension])}: {_range(item, ontology)}"
         case ResultFilter():
             return f"{_dimension(item.dimension, ontology)}: 질문 {item.turn}의 결과에 나온 것 모두"
-        case FromResult():
+        case FromResult() | HasGroup():
             raise ValueError(UNRESOLVED)
         case DimensionFilter():
             return f"{_dimension(item.dimension, ontology)}: {_compared(item.op, item.value, item.dimension, ontology)}"

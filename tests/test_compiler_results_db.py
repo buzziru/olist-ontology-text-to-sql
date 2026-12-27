@@ -1819,6 +1819,90 @@ def test_groups_leave_out_the_empty_value_unless_it_is_asked_for(con: duckdb.Duc
     assert names({}, [empty]) == {"무게 기록 없음"}
 
 
+WEIGHED = (
+    "FROM gold.fact_order_items i JOIN gold.dim_products p USING (product_id)"
+    " WHERE i.order_status = 'delivered' AND p.product_weight_g"
+)
+
+
+def test_what_groups_leave_out_is_in_no_share_rank_or_total(con: duckdb.DuckDBPyConnection) -> None:
+    grouped = {"dimensions": [{"id": "product_weight", "bins": [500]}], "order_by": [{"by": "product_weight"}]}
+    shares = {**grouped, "metrics": [
+        {"id": "order_item_count"}, {"id": "order_item_count", "name": "share", "calc": [SHARE]},
+        {"id": "average_review_score", "name": "place", "calc": [{"type": "rank"}]},
+    ]}
+    rows = con.sql(compiled(shares).sql()).fetchall()
+    assert sum(row[2] for row in rows) == pytest.approx(1)
+    assert sorted(row[3] for row in rows) == [1, 2]
+    [(weighed,)] = con.sql(f"SELECT COUNT(*) {WEIGHED} IS NOT NULL").fetchall()
+    [(unweighed,)] = con.sql(f"SELECT COUNT(*) {WEIGHED} IS NULL").fetchall()
+    total = con.sql(compiled({**grouped, "metrics": [{"id": "order_item_count"}], "totals": "all"}).sql()).fetchall()
+    assert unweighed > 0
+    assert total[-1] == ("합계", weighed)
+
+
+@pytest.mark.parametrize("test", [
+    {"op": "!=", "value": "나머지"}, {"op": "not_in", "value": ["나머지"]}, {"op": "is_not_null"},
+], ids=lambda test: test["op"])
+def test_condition_on_other_grades_does_not_bring_back_the_empty_value(
+    test: dict[str, Any], con: duckdb.DuckDBPyConnection
+) -> None:
+    result = compiled({
+        "metrics": [{"id": "order_count"}], "dimensions": [SLOWEST], "having": [{"dimension": SLOWEST["name"], **test}],
+    })
+    assert "값 없음" not in {row[0] for row in con.sql(result.sql()).fetchall()}
+    counts = [con.sql(item.query.sql(dialect="duckdb")).fetchall() for item in result.left_out]
+    assert counts == [con.sql(
+        "SELECT COUNT(*) FROM gold.fact_orders WHERE order_status = 'delivered' AND delivered_at IS NULL"
+    ).fetchall()]
+
+
+def test_written_condition_does_not_hide_the_count(con: duckdb.DuckDBPyConnection) -> None:
+    raw = {"metrics": [{"id": "order_item_count"}], "dimensions": [{"id": "product_weight", "bins": [500]}]}
+    [item] = compiled({**raw, "filters": [_with_value("product_weight")]}).left_out
+    [same] = compiled(raw).left_out
+    assert con.sql(item.query.sql(dialect="duckdb")).fetchall() == con.sql(same.query.sql(dialect="duckdb")).fetchall()
+
+
+def test_metric_not_split_by_the_groups_counts_the_same_orders(con: duckdb.DuckDBPyConnection) -> None:
+    result = compiled({
+        "metrics": [{"id": "order_item_count"}, {"id": "payment_amount", "split_by": {"product_weight": None}}],
+        "dimensions": [{"id": "product_weight", "bins": [500]}],
+    })
+    [paid] = con.sql(
+        "SELECT SUM(payment_value) FROM gold.fact_payments JOIN gold.fact_orders o USING (order_id)"
+        f" WHERE o.order_status = 'delivered' AND EXISTS (SELECT 1 {WEIGHED} IS NOT NULL AND i.order_id = o.order_id)"
+    ).fetchall()
+    assert {row[2:] for row in con.sql(result.sql()).fetchall()} == {paid}
+    assert result.left_out
+
+
+def test_metric_split_by_another_dimension_leaves_out_its_empty_value(con: duckdb.DuckDBPyConnection) -> None:
+    result = compiled({
+        "metrics": [
+            {"id": "order_item_count"},
+            {"id": "order_item_count", "name": "by_photos", "split_by": {"product_weight": "product_photo_count"}},
+        ],
+        "dimensions": [{"id": "product_weight", "bins": [3]}],
+    })
+    assert {row[0] for row in con.sql(result.sql()).fetchall()} == {"3 미만", "3 이상"}
+    counts = [con.sql(item.query.sql(dialect="duckdb")).fetchall() for item in result.left_out]
+    assert len(counts) == 2
+    assert [(0,)] not in counts
+
+
+def test_groups_of_entity_pairs_count_the_pairs_left_out(con: duckdb.DuckDBPyConnection) -> None:
+    pairs = {"per": ["customer", "seller"], "metric": "average_review_score", "bins": [3], "name": "score"}
+    result = compiled({"metrics": [{"id": "order_count"}], "dimensions": [pairs]})
+    [found] = [item for item in result.left_out if item.label == "값 없음"]
+    assert found.per == "고객·판매자 조합"
+    assert con.sql(found.query.sql(dialect="duckdb")).fetchall() == con.sql(
+        "SELECT COUNT(*) FROM (SELECT o.customer_unique_id, i.seller_id FROM gold.fact_orders o"
+        " JOIN gold.fact_order_items i USING (order_id) LEFT JOIN gold.fact_reviews r USING (order_id)"
+        " WHERE o.order_status = 'delivered' GROUP BY ALL HAVING COUNT(r.review_score) = 0)"
+    ).fetchall()
+
+
 @pytest.mark.parametrize("dimension", [
     {"id": "product_category", "with_empty": True},
     {"metric": "order_count", "per": "seller", "name": "group", "with_empty": True},
@@ -2378,8 +2462,7 @@ def test_rows_keep_the_order_of_a_hidden_metric(con: duckdb.DuckDBPyConnection) 
 
 def test_month_without_orders_stays_when_split_by_entity_groups(con: duckdb.DuckDBPyConnection) -> None:
     raw = {"metrics": [{"id": "order_count"}], "filters": [during("2016-09-01", "2017-02-01")],
-           "dimensions": [{"id": "purchase_date", "grain": "month"}, per_seller("product_amount", {"ntile": 2,
-               "with_empty": True})]}
+           "dimensions": [{"id": "purchase_date", "grain": "month"}, per_seller("product_amount", {"ntile": 2})]}
     rows = con.sql(compiled(raw).sql()).fetchall()
     november = date(2016, 11, 1)
     assert con.sql("SELECT COUNT(*) FROM gold.fact_orders WHERE order_status = 'delivered' "

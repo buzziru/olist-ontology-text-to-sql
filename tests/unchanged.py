@@ -10,7 +10,7 @@ COMMON = (CONFTEST, "tests/startup/*.py", "pyproject.toml", "uv.lock")
 SQL = "sql/**/*.sql"
 READ_BY = {
     "src/text_to_sql/ontology.py": ("ontology/**/*.yaml",),
-    "tests/eval_set.py": ("eval/*.jsonl",),
+    "tests/eval_set.py": ("eval/*.jsonl", "eval/dialogs/*.jsonl"),
     "tests/ir_checks.py": ("docs/ir_questions.md",),
     ".claude/harness/open_pr.py": (".claude/harness/scripts/*.mjs",),
     "tests/test_agent_reads.py": (

@@ -27,7 +27,7 @@ def texts(root: Path) -> dict[str, dict[str, str]]:
         "SQL": read("sql/**/*.sql"),
         "평가셋": {
             json.loads(line)["id"]: line
-            for path in sorted(root.glob("eval/*.jsonl"))
+            for path in sorted([*root.glob("eval/*.jsonl"), *root.glob("eval/dialogs/*.jsonl")])
             for line in path.read_text(encoding="utf-8").splitlines()
         },
         "테스트": read("tests/*.py"),

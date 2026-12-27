@@ -218,10 +218,20 @@ def unless_stopped[R](reply_of: Callable[[], R], unfinished: R) -> tuple[R, str 
         return unfinished, f"{type(error).__name__}: {error}"
 
 
+def in_order(jobs: list[tuple[int, Job]]) -> list[list[tuple[int, Job]]]:
+    """차례로 물을 것끼리 묶는다. 한 대화의 턴은 회차까지 한 묶음이고, 단일 턴 문항은 저마다 한 묶음이다."""
+    groups: dict[tuple[str, str], list[tuple[int, Job]]] = defaultdict(list)
+    for i, job in jobs:
+        dialog, _, turn = job[2].id.partition("-")
+        groups[job[0], dialog if turn else str(i)].append((i, job))
+    return list(groups.values())
+
+
 def collect(answer: Callable[[Job], Record], jobs: list[Job]) -> tuple[list[Record], list[str]]:
     """문항마다 받은 답과, 한 번 더 물어도 받지 못한 문항과 그 오류.
 
     방식마다 첫 답을 받은 뒤 나머지를 함께 묻는다. 한꺼번에 물으면 지시문의 캐시가 생기기 전이라 저마다 새로 쓴다.
+    한 대화의 턴은 같은 까닭으로 앞의 것을 받은 뒤 묻고, 다른 대화와는 함께 묻는다.
     """
 
     def tried(job: Job) -> Record | str:
@@ -234,8 +244,9 @@ def collect(answer: Callable[[Job], Record], jobs: list[Job]) -> tuple[list[Reco
     with ThreadPoolExecutor(AT_ONCE) as pool:
         opening = {method: i for i, (method, *_) in reversed(list(enumerate(jobs)))}.values()
         got_at = dict(zip(opening, pool.map(tried, [jobs[i] for i in opening]), strict=True))
-        rest = [i for i in range(len(jobs)) if i not in got_at]
-        got_at |= zip(rest, pool.map(tried, [jobs[i] for i in rest]), strict=True)
+        rest = in_order([(i, job) for i, job in enumerate(jobs) if i not in got_at])
+        for answers in pool.map(lambda group: [(i, tried(job)) for i, job in group], rest):
+            got_at |= answers
         first = [got_at[i] for i in range(len(jobs))]
         again = list(pool.map(tried, [job for job, got in zip(jobs, first, strict=True) if isinstance(got, str)]))
     results = [got for got in first if not isinstance(got, str)] + again
@@ -268,7 +279,7 @@ def right_at_first(reply: Reply[Any], is_right: Callable[[Any], bool]) -> bool:
 
 
 def cache_writes(calls: list[Usage], price: Price) -> str:
-    """캐시를 새로 쓴 호출의 수와 그 비용. 방식마다 한 번을 크게 넘으면 캐시를 다시 읽지 못한 것이다."""
+    """캐시를 새로 쓴 호출의 수와 그 비용. 다시 받은 답과 다중 턴은 뒤에 붙은 대화도 쓴다."""
     written = [usage.cache_write for usage in calls if usage.cache_write]
     return f"캐시 쓰기 {len(written)}/{len(calls)}번 ${sum(written) * price.cache_write / 1_000_000:.4f}"
 

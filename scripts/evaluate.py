@@ -18,6 +18,7 @@ from collections.abc import Callable, Collection
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict
 from datetime import UTC, datetime
+from functools import cache
 from pathlib import Path
 from typing import Any
 
@@ -28,7 +29,7 @@ from text_to_sql.ask import Reply, ask, ask_checked
 from text_to_sql.baseline import SQL_RESPONSE, SqlAnswer, SqlResponse, run_select, sql_check, table_definitions
 from text_to_sql.catalog import dimension_values, schema_prompt, sql_prompt, system_prompt
 from text_to_sql.config import DB_PATH
-from text_to_sql.dialog import dialog_messages
+from text_to_sql.dialog import Turn, dialog_messages
 from text_to_sql.evaluate import Grade, Question, Run, confidence, grade, load_questions
 from text_to_sql.ir_forms import ir_forms
 from text_to_sql.llm import (
@@ -96,10 +97,7 @@ def main(
         for sql in question.sql:
             run_select(con, sql)
     chosen = {question.id for question in questions}
-    before = {
-        row["id"]: gold_turns(row["before"], lambda sql: run_select(con, sql), ontology)
-        for row in turn_rows if row["id"] in chosen
-    }
+    before = turns_before([row for row in turn_rows if row["id"] in chosen], lambda sql: run_select(con, sql), ontology)
     values = dimension_values(con, ontology)
     prompts = {
         "ir": system_prompt(ontology, values),
@@ -199,6 +197,14 @@ def turn_question(row: Row, ontology: Ontology) -> Question:
         id=row["id"], sentences=[row["sentence"]], difficulty=f"{len(row['before']) + 1}번째 질문", kind=row["kind"],
         ir=[gold_ir(raw, row["before"], ontology) for raw in row["ir"]], sql=row["sql"], terms=row.get("terms", []),
     )
+
+
+def turns_before(rows: list[Row], run: Run, ontology: Ontology) -> dict[str, list[Turn]]:
+    """턴마다의 앞 대화. 정렬하지 않은 SQL은 실행할 때마다 행 순서가 달라, 같은 SQL은 한 번만 실행해 뒤 턴이 앞 턴의
+    캐시를 읽게 한다.
+    """
+    run_once = cache(run)
+    return {row["id"]: gold_turns(row["before"], run_once, ontology) for row in rows}
 
 
 def remaining(jobs: list[Job], received: list[Record]) -> list[Job]:

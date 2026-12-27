@@ -5,11 +5,12 @@ import duckdb
 import pytest
 from eval_rows import eval_rows, gold_turns
 from eval_set import EVAL
+from evaluate import turns_before
 from rule_sql import LOADED as ONTOLOGY
 
 from text_to_sql.compiler import Compiled, compile_ir
 from text_to_sql.config import DB_PATH
-from text_to_sql.dialog import resolve
+from text_to_sql.dialog import dialog_messages, resolve
 from text_to_sql.ir import IR
 from text_to_sql.validate import Problems, validate
 
@@ -131,3 +132,19 @@ def test_every_dialog_turn_gets_its_earlier_dialog(con: duckdb.DuckDBPyConnectio
             assert (turn.result is None) == (earlier["kind"] == "ambiguous")
             if earlier["kind"] == "ambiguous":
                 assert '"ir"' not in turn.text
+
+
+def test_messages_of_a_turn_begin_those_of_the_next(con: duckdb.DuckDBPyConnection) -> None:
+    calls: list[str] = []
+
+    def shuffled(sql: str) -> Rows:
+        calls.append(sql)
+        return con.sql(sql).fetchall()[:: -1 if len(calls) % 2 else 1]
+
+    rows = [row for name, row in eval_rows(EVAL) if name == "dialogs/dev"]
+    before = turns_before(rows, shuffled, ONTOLOGY)
+    sent = {row["id"]: dialog_messages("지시문", row["sentence"], before[row["id"]]) for row in rows}
+    pairs = [(id_, f"{id_.partition('-')[0]}-{int(id_.partition('-')[2]) + 1}") for id_ in sent]
+    followed = [(id_, after) for id_, after in pairs if after in sent]
+    assert followed
+    assert [after for id_, after in followed if sent[after][: len(sent[id_])] != sent[id_]] == []

@@ -13,6 +13,7 @@ class Entry(NamedTuple):
     name: str
     summary: str
     body: str
+    fields: dict[str, str] = {}
 
 
 def numbered(lines: list[str], start: int, end: int) -> str:
@@ -78,12 +79,13 @@ def jsonl_entries(path: Path) -> Iterator[Entry]:
         if not line:
             continue
         row = json.loads(line)
-        body = "\n".join(
-            f"{key}: {value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)}"
+        fields = {
+            key: f"{key}: {value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)}"
             for key, value in row.items()
-        )
+        }
         summary = row.get("sentence") or next(iter(row.get("sentences", ())), line)
-        yield Entry(f"{path.as_posix()}:{number}", str(row.get("id", number)), summary, body)
+        name, body = str(row.get("id", number)), "\n".join(fields.values())
+        yield Entry(f"{path.as_posix()}:{number}", name, summary, body, fields)
 
 
 READERS = {".py": python_entries, ".yaml": yaml_entries, ".ipynb": notebook_entries, ".jsonl": jsonl_entries}
@@ -96,10 +98,13 @@ def entries(paths: list[Path]) -> Iterator[Entry]:
                 yield from READERS[file.suffix](file)
 
 
-def look(paths: list[Path], find: str | None, show: list[str]) -> list[str]:
+def look(paths: list[Path], find: str | None, show: list[str], field: list[str]) -> list[str]:
     found = list(entries(paths))
     if show:
-        return [f"== {e.place}\n{e.body}" for e in found if e.name in show]
+        shown = [e for e in found if e.name in show]
+        if field:
+            return ["\n".join([f"== {e.place}", *(e.fields.get(key, f"{key}: 없음") for key in field)]) for e in shown]
+        return [f"== {e.place}\n{e.body}" for e in shown]
     if find:
         pattern = re.compile(find, re.I)
         found = [e for e in found if pattern.search(e.name) or pattern.search(e.body)]
@@ -111,6 +116,9 @@ if __name__ == "__main__":
     parser.add_argument("paths", nargs="+", type=Path, help="파일이나 폴더(.py, .yaml, .ipynb, .jsonl)")
     parser.add_argument("--find", help="이름이나 본문에서 찾을 정규식")
     parser.add_argument("--show", nargs="+", default=[], help="본문을 볼 이름(메서드는 클래스.메서드), id, 셀 번호")
+    parser.add_argument("--field", nargs="+", default=[], help="--show로 고른 문항(.jsonl)에서 볼 칸. 없으면 모두")
     args = parser.parse_args()
-    text = "\n".join(look(args.paths, args.find, args.show)) or "찾은 것 없음"
+    if args.field and not args.show:
+        parser.error("--field는 --show와 함께 쓴다")
+    text = "\n".join(look(args.paths, args.find, args.show, args.field)) or "찾은 것 없음"
     sys.stdout.buffer.write(f"{text}\n".encode())

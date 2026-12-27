@@ -212,11 +212,8 @@ def _drops_empty(item: Filter, ref: DimensionRef | EntityDimension) -> bool:
     )
 
 
-def _names_empty(item: Filter | Having | ColumnHaving | DimensionHaving, ref: DimensionRef | EntityDimension) -> bool:
-    """질문이 `ref`의 빈 값을 골랐는지. 구간이나 등급의 이름이 아닌 값은 빈 값의 이름이다."""
-    if isinstance(item, DimensionHaving) and item.dimension == ref.ref:
-        others = {value for value in listed(item.value) if value not in ordered_names(ref)}
-        return item.op is Op.IS_NULL or (bool(others) and not item.op.is_negative)
+def _names_empty(item: Filter, ref: DimensionRef | EntityDimension) -> bool:
+    """질문이 조건으로 `ref`의 빈 값을 골랐는지."""
     return (
         isinstance(item, DimensionFilter) and isinstance(ref, DimensionRef)
         and _same_value(item.dimension, ref) and _picks_empty(item)
@@ -230,14 +227,14 @@ def _with_values_of_targets[M: Measure](measure: M, dropped: Sequence[DimensionR
 
 
 def _without_blank_groups(ir: IR) -> IR:
-    """구간이나 등급으로 나눈 차원의 값이 빈 대상을 질문 전체에서 뺀다. 질문이 그 대상을 골랐으면 빼지 않는다.
+    """구간이나 등급으로 나눈 차원의 값이 빈 대상을 질문 전체에서 뺀다. `filters`가 그 대상을 골랐으면 빼지 않는다.
 
     집계하기 전에 빼므로 합계, 비중의 분모, 순위에도 들지 않는다.
     """
     dropped = [
         ref for ref in ir.dimensions
         if isinstance(ref, DimensionRef | EntityDimension) and ref.leaves_out_empty
-        and not any(_names_empty(item, ref) for item in (*ir.filters, *ir.having))
+        and not any(_names_empty(item, ref) for item in ir.filters)
     ]
     names = {ref.ref for ref in dropped}
     refs = [ref for ref in dropped if isinstance(ref, DimensionRef)]

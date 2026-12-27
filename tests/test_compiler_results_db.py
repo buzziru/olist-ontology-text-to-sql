@@ -1857,6 +1857,43 @@ def test_condition_on_other_grades_does_not_bring_back_the_empty_value(
     ).fetchall()]
 
 
+class GradeCase(NamedTuple):
+    label: str
+    groups: dict[str, Any]
+    chosen: int | str | bool
+
+
+GRADE_CASES = [
+    GradeCase("번호", {"ntile": 4}, 1),
+    GradeCase("붙인 이름", {"ntile": 4, "labels": ["가", "나", "다", "라"]}, "가"),
+    GradeCase("참거짓", {"top_percent": 10}, True),
+    GradeCase("퍼센트 경계 여럿", {"top_percent": [10, 20]}, "상위 10%"),
+]
+
+
+@pytest.mark.parametrize("case", GRADE_CASES, ids=lambda case: case.label)
+@pytest.mark.parametrize("op", ["=", "in"])
+def test_choosing_a_grade_keeps_its_share_and_the_count_left_out(
+    case: GradeCase, op: str, con: duckdb.DuckDBPyConnection
+) -> None:
+    def run(having: list[dict[str, Any]]) -> tuple[dict[object, float], list[str]]:
+        result = compiled({
+            "metrics": [{"id": "order_count", "name": "share", "calc": [SHARE]}], "having": having,
+            "dimensions": [{"per": "order", "metric": "average_delivery_days", "name": "tier", **case.groups}],
+        })
+        captions = [
+            item.caption(count) for item in result.left_out
+            for (count,) in con.sql(item.query.sql(dialect="duckdb")).fetchall()
+        ]
+        return dict(con.sql(result.sql()).fetchall()), captions
+
+    shares, captions = run([])
+    value = [case.chosen] if op == "in" else case.chosen
+    found = run([{"dimension": "tier", "op": op, "value": value}])
+    assert found == ({case.chosen: shares[case.chosen]}, captions)
+    assert captions == ["제외한 주문 수: 8 (값 없음)"]
+
+
 def test_written_condition_does_not_hide_the_count(con: duckdb.DuckDBPyConnection) -> None:
     raw = {"metrics": [{"id": "order_item_count"}], "dimensions": [{"id": "product_weight", "bins": [500]}]}
     [item] = compiled({**raw, "filters": [_with_value("product_weight")]}).left_out

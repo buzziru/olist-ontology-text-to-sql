@@ -46,7 +46,7 @@ def test_every_item_is_in_the_prompt() -> None:
 def test_names_of_blank_values_are_shown() -> None:
     shown = section(system_prompt(ONTOLOGY, {}), "차원")
     assert isinstance(shown, list)
-    assert {item["id"]: set(item["null_labels"]) for item in shown} == {
+    assert {item["id"]: set(item.get("null_labels", [])) for item in shown} == {
         id_: ONTOLOGY.null_labels(id_) for id_ in ONTOLOGY.dimensions
     }
 
@@ -70,3 +70,8 @@ def test_values_of_dimensions_with_few_values_are_listed(con: duckdb.DuckDBPyCon
     assert isinstance(shown, dict)
     assert {id_: shown[id_] for id_ in values} == values
     assert "customer_city" in shown
+
+
+def test_rule_is_described_only_once() -> None:
+    prompt = system_prompt(ONTOLOGY, {})
+    assert [rule.id for rule in ONTOLOGY.rules.values() if prompt.count(rule.description.strip()) != 1] == []

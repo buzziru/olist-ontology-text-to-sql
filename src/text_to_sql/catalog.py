@@ -12,6 +12,7 @@ type Source = tuple[str, str | None]
 type Values = Mapping[str, list[str]]
 
 MOST_VALUES = 100
+_IN_RULES = "\"업무 규칙\"에 적었다"
 
 _INSTRUCTIONS = """\
 브라질 이커머스 Olist의 데이터에 대한 한국어 질문을 받아 JSON 하나로 응답한다. SQL은 쓰지 않는다.
@@ -177,10 +178,10 @@ def _definitions(ontology: Ontology, values: Values) -> dict[str, object]:
             _with_blanks(id_, _with_sources(item, ontology), ontology) for id_, item in ontology.dimensions.items()
         ],
         "차원의 값": dict(values) | {id_: "값이 많아 목록을 뺐다" for id_ in _listable(ontology) if id_ not in values},
-        "업무 규칙": [_plain(item, "condition", "scope") for item in ontology.rules.values()],
-        "개체": [_plain(item, "identity", "attributes") for item in ontology.concepts.values()],
-        "파라미터": [_plain(item) for item in ontology.parameters.values()],
-        "기준일": [_plain(item) for item in ontology.reference_dates.values()],
+        "업무 규칙": [_plain(item, "name", "condition", "scope") for item in ontology.rules.values()],
+        "개체": [_plain(item, "name", "identity", "attributes") for item in ontology.concepts.values()],
+        "파라미터": [_plain(item, "name") for item in ontology.parameters.values()],
+        "기준일": [_plain(item, "name") for item in ontology.reference_dates.values()],
         "되물을 말": [_plain(item) for item in ontology.ambiguous_terms.values()],
         "뜻을 정한 말": [_plain(item) for item in ontology.defined_terms.values()],
         "질문에 말이 없어도 늘 적용하는 계산 규칙": [_plain(item) for item in ontology.calculation_rules.values()],
@@ -192,12 +193,17 @@ def _join(parts: list[str], sections: Mapping[str, object]) -> str:
 
 
 def _with_blanks(id_: str, item: dict[str, object], ontology: Ontology) -> dict[str, object]:
-    return item | {"null_labels": sorted(ontology.null_labels(id_))}
+    labels = sorted(ontology.null_labels(id_))
+    return item | {"null_labels": labels} if labels else item
 
 
 def _with_sources(item: Dimension | BaseMetric | RatioMetric, ontology: Ontology) -> dict[str, object]:
-    refers_to = {name: (text or "").strip() for name, text in sources(item, ontology)}
-    return _plain(item, "source", "null_label") | {"refers_to": refers_to}
+    refers_to = {
+        name: _IN_RULES if name in ontology.rules else (text or "").strip()
+        for name, text in sources(item, ontology)
+        if name not in ontology.rules or not isinstance(item, BaseMetric)
+    }
+    return _plain(item, "name", "source", "null_label", "result_notes") | {"refers_to": refers_to}
 
 
 def _plain(item: BaseModel, *without: str) -> dict[str, object]:

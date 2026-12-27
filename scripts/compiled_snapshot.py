@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any, TypedDict
 
 import duckdb
+from eval_rows import eval_rows
 from sqlglot import exp
 
 from text_to_sql.compiler import compile_ir
@@ -36,7 +37,10 @@ type Snapshot = dict[str, Taken]
 
 
 def irs() -> Iterator[tuple[str, dict[str, Any]]]:
-    for path in sorted([*(ROOT / "eval").glob("*.jsonl"), *(ROOT / "docs/question_checks").glob("*/judgements.jsonl")]):
+    for name, row in eval_rows(ROOT / "eval"):
+        for n, raw in enumerate(row["ir"]):
+            yield f"eval/{name}/{row['id']}/{n}", raw
+    for path in sorted((ROOT / "docs/question_checks").glob("*/judgements.jsonl")):
         for line in path.read_text(encoding="utf-8").splitlines():
             row = json.loads(line)
             raws = row.get("ir") or []

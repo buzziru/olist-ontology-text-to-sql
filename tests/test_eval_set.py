@@ -6,7 +6,8 @@ from typing import NamedTuple
 
 import duckdb
 import pytest
-from eval_set import PAIRS, ROWS, SETS, Item, Pair, Rows
+from eval_rows import turns
+from eval_set import DIALOGS, PAIRS, QUESTIONS, ROWS, SETS, Item, Pair, Rows
 from ir_checks import NO_MISMATCH, listed_forms, month_end_ranges, needs_mismatch
 from pydantic import BaseModel, create_model
 from rule_sql import LOADED as ONTOLOGY
@@ -57,6 +58,9 @@ def shown_dimensions(ir: IR) -> list[Dimension]:
     return [ref for ref in found if ir.spread is None or ref.ref != ir.spread.dimension]
 
 
+OPEN_READING = "되묻는다"
+
+
 def body(ir: IR, rows: Rows) -> Rows:
     return rows[:-1] if ir.totals else rows
 
@@ -71,6 +75,9 @@ def test_gold_matches_kind(row: Item) -> None:
     assert ("terms" in row) == (row["kind"] == "ambiguous")
     assert ("reason" in row) == (row["kind"] == "reject")
     if row["kind"] == "reject":
+        assert not row["ir"] and not row["sql"] and "ir_pending" not in row
+        return
+    if row["kind"] == "ambiguous" and all(OPEN_READING in reading for reading in row["readings"]):
         assert not row["ir"] and not row["sql"] and "ir_pending" not in row
         return
     assert row["sql"]
@@ -165,9 +172,16 @@ def test_shares_add_up_to_one(pair: Pair, con: duckdb.DuckDBPyConnection) -> Non
 
 def test_questions_share_no_gold_ir() -> None:
     owners: dict[str, set[str]] = defaultdict(set)
-    for pair in PAIRS:
-        owners[match_key(pair.ir)].add(pair.id)
+    for row in QUESTIONS:
+        for ir in row["ir"]:
+            owners[match_key(ir)].add(row["id"])
     assert [ids for ids in owners.values() if len(ids) > 1] == []
+
+
+def test_dialog_sets_share_no_gold_ir() -> None:
+    keys = [{match_key(ir) for turn in turns(dialogs) for ir in turn["ir"]} for dialogs in DIALOGS.values()]
+    assert len(keys) == 2
+    assert not keys[0] & keys[1]
 
 
 def test_match_key_ignores_names() -> None:
@@ -354,3 +368,64 @@ def test_gold_ir_fits_ontology(pair: Pair) -> None:
     if problems.missing:
         pytest.skip("온톨로지에 없는 id를 쓴다")
     assert problems.rejected == []
+
+
+LINKS = {"조건", "기간", "차원", "지표", "앞 대상", "앞 묶음"}
+
+
+def dialog_problems(dialogs: list[Item]) -> list[str]:
+    questions = {row["id"]: row for row in QUESTIONS}
+    firsts = Counter(dialog["first"] for dialog in dialogs)
+    problems = [f"{first}에서 대화가 둘 이상 시작한다" for first, n in firsts.items() if n > 1]
+    for dialog in dialogs:
+        if dialog["first"] not in questions:
+            problems.append(f"{dialog['id']}: 첫 질문이 평가셋에 없다")
+            continue
+        before = questions[dialog["first"]]
+        for number, turn in enumerate(dialog["turns"], start=2):
+            choices = range(len(before.get("readings", [])))
+            if ("chosen" in turn) != bool(choices) or turn.get("chosen", 0) not in (choices or [0]):
+                problems.append(f"{dialog['id']}-{number}: 되물은 뜻을 고르지 않았거나 고를 뜻이 없다")
+            before = turn
+        if any(row["kind"] == "reject" for row in [questions[dialog["first"]], *dialog["turns"][:-1]]):
+            problems.append(f"{dialog['id']}: 거절한 뒤에 이어진다")
+        if before["kind"] == "ambiguous":
+            problems.append(f"{dialog['id']}: 되묻고 끝난다")
+    return problems
+
+
+ALL_DIALOGS = [dialog for dialogs in DIALOGS.values() for dialog in dialogs]
+
+
+def test_dialogs_are_connected() -> None:
+    assert dialog_problems(ALL_DIALOGS) == []
+
+
+ASK: Item = {"kind": "ambiguous", "readings": ["건수", "금액"]}
+ANSWER: Item = {"kind": "normal"}
+BROKEN_TURNS: dict[str, list[Item]] = {
+    "asks_without_an_answer": [ASK],
+    "answer_does_not_choose": [ASK, ANSWER],
+    "choice_out_of_range": [ASK, {**ANSWER, "chosen": 2}],
+    "goes_on_after_a_reject": [{"kind": "reject"}, ANSWER],
+    "nothing_to_choose": [{**ANSWER, "chosen": 0}],
+}
+
+
+@pytest.mark.parametrize("turns", BROKEN_TURNS.values(), ids=BROKEN_TURNS)
+def test_broken_turns_are_found(turns: list[Item]) -> None:
+    assert len(dialog_problems([{"id": "M", "first": "D02", "turns": turns}])) == 1
+
+
+def test_broken_first_questions_are_found() -> None:
+    assert len(dialog_problems([{"id": "M", "first": "없는 문항", "turns": []}])) == 1
+    assert len(dialog_problems([{"id": "M", "first": "D02", "turns": []}] * 2)) == 1
+    rejected = next(row["id"] for row in QUESTIONS if row["kind"] == "reject")
+    assert len(dialog_problems([{"id": "M", "first": rejected, "turns": [ANSWER]}])) == 1
+
+
+@pytest.mark.parametrize("name", DIALOGS)
+def test_each_dialog_set_covers_every_link_and_kind(name: str) -> None:
+    turns = [turn for dialog in DIALOGS[name] for turn in dialog["turns"]]
+    assert {link for turn in turns for link in turn["links"]} == LINKS
+    assert {turn["kind"] for turn in turns} == {"normal", "ambiguous", "reject"}

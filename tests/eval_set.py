@@ -1,6 +1,7 @@
-import json
 from pathlib import Path
 from typing import Any, NamedTuple
+
+from eval_rows import eval_rows, read_sets
 
 type Item = dict[str, Any]
 type Rows = list[tuple[Any, ...]]
@@ -14,9 +15,8 @@ class Pair(NamedTuple):
 
 
 EVAL = Path(__file__).resolve().parent.parent / "eval"
-SETS = {
-    path.stem: [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
-    for path in sorted(EVAL.glob("*.jsonl"))
-}
-ROWS = [row for rows in SETS.values() for row in rows]
+SETS = read_sets(EVAL)
+DIALOGS = read_sets(EVAL / "dialogs")
+QUESTIONS = [row for rows in SETS.values() for row in rows]
+ROWS = [row for _, row in eval_rows(EVAL)]
 PAIRS = [Pair(row["id"], i, ir, row["sql"][i]) for row in ROWS for i, ir in enumerate(row["ir"])]

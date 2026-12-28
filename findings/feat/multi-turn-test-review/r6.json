@@ -1,0 +1,7 @@
+{"task": "feat/multi-turn-test-review", "round": 6, "commit": "9f827a37677ddb8e9065e770f4e1bbde98461332", "date": "2026-12-28",
+ "evaluator": "code-evaluator", "rubric": ".claude/rubrics/code.md",
+ "inputs": ["src/text_to_sql/ir.py", "src/text_to_sql/validate.py", "tests/test_purchase_gap_db.py", "tests/test_validate.py"],
+ "findings": [
+  {"id": "F1", "item": "R4", "severity": "must", "file": "src/text_to_sql/ir.py", "line": 1425, "summary": "열로 두는 때를 '열이나 교차표를 말했거나 묶음마다 재는 값을 따로 말했을 때'로만 닫아, 두 기간을 부르고 재는 값은 한 번만 말하며 차이나 증감률을 묻는 D18과 D17(MD01의 둘째 질문도 같은 꼴)을 그대로 따르면 연도가 행이 되어, 두 기간의 값과 차이를 change로 한 행에 놓은 정답과 행 수가 달라진다."},
+  {"id": "F2", "item": "R4", "severity": "must", "file": "src/text_to_sql/ir.py", "line": 1424, "summary": "T42의 둘째 문장('5점짜리와 1점짜리가 각각 몇 퍼센트인지')은 두 묶음을 부르고 재는 값을 한 번만 말해 이 원칙으로는 점수가 행이 되지만(카테고리마다 두 행), 정답은 5점 비율과 1점 비율을 두 열로 둔 카테고리마다 한 행이라 어긋난다."}
+ ]}

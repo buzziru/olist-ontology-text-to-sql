@@ -662,6 +662,22 @@ CALC_CASES = [
         SELECT a.c, a.s, a.mon, a.n, (SELECT SUM(b.n) FROM t b WHERE b.mon <= a.mon {{}}) FROM m a""",
         "", "AND b.mon IN (SELECT mon FROM m x WHERE x.c = a.c AND x.s = a.s)",
     ),
+    *(Case(
+        f"total_leaves_{calc['type']}_of_all_states_empty",
+        {"metrics": [{"id": "order_count"},
+                     {"id": "order_count", "name": "together", "split_by": {"customer_state": None}, "calc": [calc]}],
+         "dimensions": [STATE, MONTH], "filters": [HALF], "totals": "all"},
+        f"""
+        , t AS (SELECT mon, COUNT(*) AS n FROM d GROUP BY 1),
+        m AS (SELECT customer_state AS s, mon, COUNT(*) AS n FROM d WHERE {IN_HALF} GROUP BY 1, 2)
+        SELECT m.s, m.mon, m.n, (SELECT {together} AND m.mon) FROM m
+        UNION ALL SELECT '합계', NULL, (SELECT SUM(n) FROM m), {{}}""",
+        "NULL", "(SELECT SUM(n) FROM m)",
+    ) for calc, together in [
+        (RUNNING, "SUM(t.n) FROM t WHERE t.mon BETWEEN '2018-01-01'"),
+        ({"type": "moving_average", "along": "purchase_date", "n": 3},
+         "AVG(t.n) FROM t WHERE t.mon BETWEEN m.mon - INTERVAL 2 MONTH"),
+    ]),
     Case(
         "moving_average_of_sellers_grouped_by_their_orders",
         {"metrics": [{"id": "order_count", "calc": [{"type": "moving_average", "along": "purchase_date", "n": 3}]}],

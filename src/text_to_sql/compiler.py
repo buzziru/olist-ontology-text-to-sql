@@ -475,7 +475,8 @@ class _Table:
     def metric(self, metric: ResultMetric) -> exp.Expr:
         """지표 열의 식. 가짓수를 셌으면 `without_values`에 그 열의 빈 값을 더한다."""
         undivided = {ref for ref, target in metric.split_by.items() if target is None}
-        if undivided and any(isinstance(calc, (RunningTotal, MovingAverage, Step)) for calc in metric.calc):
+        follows_rows = any(isinstance(calc, (RunningTotal, MovingAverage, Step)) for calc in metric.calc)
+        if undivided and follows_rows and not self._is_total:
             return self._without_dimensions(metric, undivided)
         source = metric if isinstance(metric, ValueAggregate) else metric.id
         self._counts.clear()

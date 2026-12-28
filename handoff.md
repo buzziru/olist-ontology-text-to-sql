@@ -14,7 +14,8 @@
 
 1. **콜드 스타트 없이 백엔드와 DB를 쓸 수 있는 방식을 조사한다**(사용자 결정, 2026-12-28). 사용자가 앞에서 준 선택지(Databricks, ZeroGPU, Render, MotherDuck)가 좁았을 수 있다고 했으므로 그 안에서만 고르지 않는다.
    - 이미 정해진 조건: 질문에 답할 때 LLM API를 부른다. DB는 읽기만 하고 작다. 프런트엔드는 Vercel의 Next.js다. 방문자는 인사 담당자와 면접관이다(`docs/plan.md`).
-   - 시작할 때 사용자에게 물을 것: 달마다 쓸 수 있는 비용(0원이어야 하는지), Databricks를 쓰는 것 자체가 포트폴리오의 목적인지. 답에 따라 후보가 크게 달라진다.
+   - 사용자가 정한 우선순위(2026-12-28): (1) 무료로 되는 방식이 먼저다. (2) Databricks는 보여 줄 수 있으면 좋지만 억지로 쓰지 않는다. (3) 돈이 든다면 다른 데모 앱도 함께 올릴 수 있을 때만 고려한다. 사용자의 데모 앱들이 이미 Hugging Face Space에 있어, 유료라면 Hugging Face가 유력하다.
+   - Hugging Face PRO를 볼 때: 무료 계정은 CPU Basic Space를 새로 만들 수 없고 PRO는 되는 것으로 보인다. 그러면 이 백엔드는 GPU 함수가 필요한 ZeroGPU 대신 CPU Basic의 Docker Space에 FastAPI로 올릴 수 있다. 48시간 동안 쓰지 않으면 잠들므로 하루 한 번 깨우면 되는지 본다. 확인할 것: PRO의 지금 가격, 이미 있는 무료 Space를 그대로 쓰거나 고쳐 쓸 수 있는지, 이미 있는 데모 앱의 하드웨어.
    - 방식마다 볼 것: 쓰지 않다가 처음 부를 때 걸리는 시간(백엔드와 DB를 나눠서), 늘 켜 두는 비용, 무료 한도와 넘었을 때의 동작, FastAPI와 DuckDB가 도는지, 메모리 한도.
    - 후보의 갈래: 늘 켜진 서버, 콜드 스타트가 짧은 서버리스, DB를 따로 두지 않고 백엔드에 DuckDB 파일을 함께 두기, 백엔드를 Vercel 함수로 두기, 브라우저에서 DuckDB를 돌리기. 조사하며 더 찾는다.
    - 앞 조사는 `_workspace/reads/main/deploy_hosts.md`에 있다. Databricks와 ZeroGPU만 보았고, `docs.databricks.com`과 `huggingface.co`가 네트워크 허용 목록에 없어 원문은 열지 못했다. 조사를 맡기기 전에 후보의 문서 사이트가 열리는지 먼저 본다.

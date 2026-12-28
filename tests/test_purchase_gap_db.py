@@ -69,6 +69,11 @@ CASES = [
     Case("as_filter", {"metrics": [{"id": "order_count"}],
                        "filters": [{"kind": "dimension", "dimension": gap("next"), "op": "<=", "value": 30}]},
          "SELECT COUNT(*) FROM o WHERE next <= 30"),
+    Case("inside_a_customer_filter",
+         {"metrics": [{"id": "customer_count"}],
+          "filters": [{"kind": "metric", "metric": "order_count", "per": "customer", "op": ">=", "value": 1,
+                       "filters": [{"kind": "dimension", "dimension": gap("next"), "op": "<=", "value": 30}]}]},
+         "SELECT COUNT(DISTINCT c) FROM p WHERE next <= 30"),
 ]
 
 
@@ -83,13 +88,22 @@ def test_gap_matches_window_function(case: Case, con: duckdb.DuckDBPyConnection)
     assert SAME_DAY_NOTE in compiled.notes
 
 
+def test_first_gap_matches_the_metric(con: duckdb.DuckDBPyConnection) -> None:
+    first = {"kind": "dimension", "dimension": {"id": NUMBER}, "op": "=", "value": 1}
+    metrics = [mean("next", "median"), {"id": "median_days_to_second_purchase"}]
+    ir = IR.model_validate({"metrics": metrics, "dimensions": [], "filters": [first]})
+    [(gap_median, metric)] = con.sql(compile_ir(ir, ONTOLOGY).sql()).fetchall()
+    assert gap_median == metric
+
+
 def test_same_day_orders_are_one_purchase(con: duckdb.DuckDBPyConnection) -> None:
     per_order, per_purchase = (con.sql(GAPS + f"SELECT AVG(next) FROM {table}").fetchall() for table in ("o", "p"))
     assert not same_result(per_purchase, per_order, 0)
 
 
 def test_condition_says_which_purchases() -> None:
-    ir = IR.model_validate({"dimensions": [], **CASES[-1].ir})
+    within = {"kind": "dimension", "dimension": gap("next"), "op": "<=", "value": 30}
+    ir = IR.model_validate({"metrics": [{"id": "order_count"}], "dimensions": [], "filters": [within]})
     assert any("이 구매부터 다음 구매까지" in text for text in conditions_of(ir, ONTOLOGY))
 
 

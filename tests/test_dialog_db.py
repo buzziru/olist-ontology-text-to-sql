@@ -17,6 +17,7 @@ from text_to_sql.validate import Problems, validate
 ORDERS = {"id": "order_count"}
 JULY = {"kind": "time_range", "dimension": "purchase_date", "start": "2018-07-01", "end": "2018-08-01"}
 AUGUST = {"kind": "time_range", "dimension": "purchase_date", "start": "2018-08-01", "end": "2018-09-01"}
+GAP = {"start": "purchase_date", "end": "purchase_date", "unit": "day", "neighbor": "previous"}
 DAYS = {"start": "purchase_date", "end": "delivered_date", "unit": "day"}
 
 type Rows = list[tuple[Any, ...]]
@@ -52,6 +53,7 @@ FIRST: dict[str, dict[str, Any]] = {
     "weekday": {"dimensions": [{"id": "purchase_date", "grain": "day_of_week"}]},
     "hour": {"dimensions": [{"id": "purchase_date", "grain": "hour"}]},
     "days_in_bins": {"dimensions": [{"name": "days", "elapsed": DAYS, "bins": [5, 10]}]},
+    "days_since_the_previous_purchase": {"dimensions": [{"name": "gap", "elapsed": GAP, "bins": [30, 90]}]},
 }
 
 

@@ -1,0 +1,4 @@
+{"task": "feat/multi-turn-test-review", "round": 2, "commit": "b02ee84fef774ab5652ed194bf9327c2d2e4f32f", "date": "2026-12-28",
+ "evaluator": "code-evaluator", "rubric": ".claude/rubrics/code.md",
+ "inputs": ["eval/dialogs/test.jsonl", "eval/dialogs/test_correction.jsonl", "scripts/show_answers.py", "scripts/show_compiled.py", "tests/test_show_answers.py", "tests/test_show_compiled.py", "tests/test_signals.py"],
+ "findings": []}

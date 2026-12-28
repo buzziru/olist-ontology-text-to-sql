@@ -9,7 +9,7 @@ from rule_sql import LOADED
 from text_to_sql.compiler import NO_DATA
 from text_to_sql.config import DB_PATH
 from text_to_sql.ontology import CategoryDimension
-from text_to_sql.screen import MAX_BARS, MAX_HEATMAP, MAX_STEPS, TONES, messages
+from text_to_sql.screen import MAX_BARS, MAX_HEATMAP, MAX_STEPS, MAX_TRENDS, TONES, messages
 from text_to_sql.service import (
     Across,
     Answered,
@@ -288,6 +288,25 @@ def test_many_periods_or_ranges_are_not_a_waterfall() -> None:
     parts = drawn(answered([ranges, SALES], rows, total=[None, count]))
     assert "BarChart" in parts
     assert "Waterfall" not in parts
+
+
+def test_many_alike_metrics_by_month_are_a_heatmap() -> None:
+    columns = [Column(title=f"{i}개월 내 재구매율", kind="metric", is_ratio=True) for i in range(1, 13)]
+    rows: list[list[Cell]] = [[f"2017-{month:02}-01", *(i / 100 for i in range(1, 13))] for month in (1, 2, 3)]
+    parts = drawn(answered([MONTH, *columns], rows))
+    assert "Sparkline" not in parts
+    chart = parts["Heatmap"]
+    assert (chart["title"], chart["ys"]) == ("재구매율 (%)", ["2017-01", "2017-02", "2017-03"])
+    assert chart["xs"] == [f"{i}개월 내" for i in range(1, 13)]
+    assert chart["values"][0] == list(range(1, 13))
+
+
+def test_many_unlike_metrics_by_month_are_a_few_trends() -> None:
+    columns = [Column(title=f"지표{i}(단위: 건)", kind="metric") for i in range(MAX_TRENDS + 2)]
+    rows: list[list[Cell]] = [[f"2017-0{month}-01", *range(1, MAX_TRENDS + 3)] for month in (1, 2)]
+    parts = drawn(answered([MONTH, *columns], rows))
+    assert "Heatmap" not in parts
+    assert len(parts["Grid"]["children"]) == MAX_TRENDS
 
 
 def test_dimension_with_one_value_is_left_out_of_the_picture() -> None:

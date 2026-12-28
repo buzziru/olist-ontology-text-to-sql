@@ -16,6 +16,7 @@ CATALOG = "https://github.com/buzziru/olist-ontology-text-to-sql/web/catalog/v1"
 MAX_LINES = 6
 MAX_BARS = 20
 MAX_STEPS = 6
+MAX_TRENDS = 6
 MAX_HEATMAP = (31, 24)
 
 type Component = dict[str, Any]
@@ -128,6 +129,10 @@ def _picture(table: Table) -> Iterator[Component]:
     match keys:
         case [time] if time.grain in _ORDERED:
             rows = _in_time(table.rows, 0)
+            heatmap = _alike(table, time)
+            if heatmap is not None:
+                yield heatmap
+                return
             if len(table.columns) > 2 and len(rows) > 1:
                 yield from _trends(table, [*rows])
             yield from _line(table.columns[metric], time, {"": [(row[0], row[metric]) for row in rows]})
@@ -172,7 +177,9 @@ def _crossed(one: Column, other: Column, metric: Column, rows: list[Row]) -> Ite
         yield heatmap
 
 
-def _heatmap(one: Column, other: Column, metric: Column, rows: list[list[Any]]) -> Component | None:
+def _heatmap(
+    one: Column, other: Column, metric: Column, rows: list[list[Any]], *, is_turnable: bool = True,
+) -> Component | None:
     """경과 기간, 날짜, 값이 많은 차원 순으로 가로에 둔다. 절반 넘게 빈 표는 그리지 않는다."""
     if not _is_number(rows, 2):
         return None
@@ -180,7 +187,7 @@ def _heatmap(one: Column, other: Column, metric: Column, rows: list[list[Any]]) 
     sizes = [len({row[place] for row in rows}) for place in (0, 1)]
     ranks = [(bool(column.elapsed), column.grain in _ORDERED, size)
              for column, size in zip((one, other), sizes, strict=True)]
-    if ranks[0] > ranks[1]:
+    if is_turnable and ranks[0] > ranks[1]:
         one, other, rows = other, one, [[row[1], row[0], row[2]] for row in rows]
     ys, xs = (_values(rows, place, column) for place, column in ((0, one), (1, other)))
     if min(len(ys), len(xs)) < 2 or len(ys) > MAX_HEATMAP[0] or len(xs) > MAX_HEATMAP[1]:
@@ -247,11 +254,24 @@ def _observed(found: dict[tuple[Cell, Cell], Any]) -> dict[tuple[Cell, Cell], An
     return {cell: None if (at := month(cell)) is not None and at > last else value for cell, value in found.items()}
 
 
+def _alike(table: Table, time: Column) -> Component | None:
+    """이름의 마지막 낱말과 단위가 같은 지표가 많으면(n개월 내 재구매율) 기간을 세로에, 지표를 가로에 둔 히트맵으로 모은다."""
+    names, units = zip(*(_named(column) for column in table.columns[1:]), strict=True)
+    labels, lasts = zip(*(name.rpartition(" ")[::2] for name in names), strict=True)
+    if len(names) <= MAX_TRENDS or not all(labels) or len(set(lasts)) > 1 or len(set(units)) > 1:
+        return None
+    metric = table.columns[1].model_copy(update={"title": f"{lasts[0]}(단위: {units[0]})" if units[0] else lasts[0]})
+    rows = [
+        [row[0], label, value] for row in table.rows for label, value in zip(labels, row[1:], strict=True)
+    ]
+    return _heatmap(time, Column(title="지표", kind="dimension"), metric, rows, is_turnable=False)
+
+
 def _trends(table: Table, rows: list[list[Any]]) -> Iterator[Component]:
     """지표마다의 작은 추이와 마지막 기간의 값."""
     time = table.columns[0]
     sparks = []
-    for place, column in enumerate(table.columns[1:], start=1):
+    for place, column in enumerate(table.columns[1:MAX_TRENDS + 1], start=1):
         values = [row[place] for row in rows]
         if not _is_number(rows, place) or values[-1] is None:
             continue

@@ -192,11 +192,13 @@ def test_defined_sql_sees_tables_and_the_same_definitions(con: duckdb.DuckDBPyCo
     assert [id_ for id_ in ids if f"id: {id_}\n" not in prompt] == []
 
 
-def test_schema_baseline_gets_nothing_from_the_ontology(con: duckdb.DuckDBPyConnection) -> None:
+def test_schema_baseline_gets_only_the_table_shape_from_the_ontology(con: duckdb.DuckDBPyConnection) -> None:
     prompt = schema_prompt(ONTOLOGY, table_definitions(con))
     assert "CREATE TABLE gold.fact_orders" in prompt
     fields = ["null_labels", "group_with", "default_filters", "delivered'"]
     terms = [*ONTOLOGY.ambiguous_terms, *ONTOLOGY.defined_terms, *fields]
+    for rule in ONTOLOGY.table_shape.values():
+        prompt = prompt.replace(f"- {rule.name}: {rule.description}\n", "")
     assert [term for term in terms if term in prompt] == []
     assert sql_check(con)(clarification("없는 말")) == []
 

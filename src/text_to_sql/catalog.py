@@ -159,7 +159,7 @@ def system_prompt(ontology: Ontology, values: Values) -> str:
 
 
 def _table_shape(ontology: Ontology) -> str:
-    return "".join(f"- {rule.description}\n" for rule in ontology.table_shape.values())
+    return "".join(f"- {rule.name}: {rule.description}\n" for rule in ontology.table_shape.values())
 
 
 def schema_prompt(ontology: Ontology, tables: Sequence[str]) -> str:

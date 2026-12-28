@@ -14,7 +14,7 @@ concurrency: deploy
 
 env:
   PROJECT: olist-ontology
-  PROJECT_NUMBER: "0"
+  PROJECT_NUMBER: "845319709726"
   REGION: us-central1
 
 jobs:

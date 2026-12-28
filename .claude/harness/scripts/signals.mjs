@@ -5,26 +5,35 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { projectRoot, queuePath, findingsDir, readQueue, parseArgs, normPath } from './lib.mjs';
 
-// 3-6 회고 알림: 마지막 retro 뒤의 작업 PR(harness false)을 작업마다 한 번 센다.
+// 작업마다 앞 PR 뒤부터 이 PR까지의 라운드를 묶는다. 브랜치 이름을 다시 쓴 작업도 PR마다 나뉜다.
+// 라운드 없이 다시 연 pr 줄은 앞 줄을 대신한다.
+function prsOf(es) {
+  const open = new Map();
+  const last = new Map();
+  const prs = [];
+  for (const e of es) {
+    if (!e.at) continue;
+    if (e.kind === 'round') {
+      if (!open.has(e.task)) open.set(e.task, new Map());
+      open.get(e.task).set(e.n, e);
+    } else if (e.kind === 'pr') {
+      const rounds = open.get(e.task);
+      if (!rounds && last.has(e.task)) { Object.assign(last.get(e.task), { at: e.at, harness: e.harness }); continue; }
+      const pr = { task: e.task, at: e.at, harness: e.harness, rounds: [...(rounds?.values() ?? [])].sort((x, y) => x.n - y.n) };
+      prs.push(pr);
+      last.set(e.task, pr);
+      open.delete(e.task);
+    }
+  }
+  return prs;
+}
+// 3-6 회고 알림: 마지막 retro 뒤의 작업 PR(harness false)을 센다.
 const RETRO_EVERY = 5;
 function retroDue(es) {
-  const i = es.findLastIndex((e) => e.kind === 'retro');
-  const tasks = new Set(es.slice(i + 1).filter((e) => e.kind === 'pr' && e.at && e.harness === false).map((e) => e.task));
-  return tasks.size >= RETRO_EVERY ? tasks.size : 0;
+  const since = es.findLast((e) => e.kind === 'retro')?.at ?? '';
+  const n = prsOf(es).filter((p) => p.at > since && p.harness === false).length;
+  return n >= RETRO_EVERY ? n : 0;
 }
-// 3-3 라운드: 작업마다 라운드 번호 순으로, 같은 라운드는 마지막 줄.
-function roundsOf(es) {
-  const by = new Map();
-  for (const e of es) if (e.kind === 'round' && e.at) {
-    if (!by.has(e.task)) by.set(e.task, new Map());
-    by.get(e.task).set(e.n, e);
-  }
-  return new Map([...by].map(([t, m]) => [t, [...m.values()].sort((x, y) => x.n - y.n)]));
-}
-// 3-6: 이 이름의 eval-start는 PR 전 검토 호출이다.
-const REVIEWER = 'pr-reviewer';
-const EVALUATOR = 'code-evaluator';
-const minutes = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 60000);
 
 const a = parseArgs(process.argv.slice(2));
 const cmd = a._[0];
@@ -39,31 +48,15 @@ if (cmd === 'session') {
   let ctx = principles + 'solo-harness 스크립트 폴더: ' + scriptsDir + '. findings 폴더: ' + normPath(findingsDir(root)) + '.';
   try {
     const due = retroDue(entries());
-    if (due) ctx += '\n\n## solo-harness 회고 시점\n\n마지막 회고 뒤 작업 PR이 ' + due + '개 쌓였다. 사용자에게 회고 시점임을 알리고, signals.mjs time 결과를 보인다. 회고를 마치면 node "' + scriptsDir + '/record.mjs" retro --ref "<회고를 남긴 곳>"으로 남긴다.';
+    if (due) ctx += '\n\n## solo-harness 회고 시점\n\n마지막 회고 뒤 작업 PR이 ' + due + '개 쌓였다. 사용자에게 회고 시점임을 알리고, signals.mjs prs 결과를 보인다. 회고를 마치면 node "' + scriptsDir + '/record.mjs" retro --ref "<회고를 남긴 곳>"으로 남긴다.';
   } catch { /* 대기 목록을 못 읽어도 경로 안내는 낸다 */ }
   console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: ctx } }));
-} else if (cmd === 'rounds') {
-  for (const [task, rs] of roundsOf(entries())) console.log(task + '\t' + rs.map((e) => (e.counts ? e.counts[0] + e.counts[1] : '?')).join(','));
-} else if (cmd === 'time') {
-  // 작업 시간: 그 작업의 마지막 줄 at - 마지막 pr의 start. 평가 시간: code-evaluator의 첫 eval-start부터 마지막 round까지.
-  // 검토 횟수: pr-reviewer eval-start 수(3-6). 모르면 -.
-  const es = entries().filter((e) => e.at);
-  const rounds = roundsOf(es);
-  const prs = new Map();
-  for (const e of es) if (e.kind === 'pr') prs.set(e.task, e);
-  console.log('task\twork_min\teval_min\trounds\treviews\tharness');
-  for (const [task, p] of prs) {
-    const rs = rounds.get(task) || [];
-    const mine = es.filter((e) => e.task === task);
-    const st = mine.find((e) => e.kind === 'eval-start' && e.agent === EVALUATOR);
-    const reviews = mine.filter((e) => e.kind === 'eval-start' && e.agent === REVIEWER).length;
-    const end = mine.reduce((m, e) => (['pr', 'eval-start', 'round'].includes(e.kind) && e.at > m ? e.at : m), '');
-    const lastRound = rs.reduce((m, e) => (e.at > m ? e.at : m), '');
-    const work = p.start ? minutes(p.start, end) : '-';
-    const ev = st && lastRound ? minutes(st.at, lastRound) : '-';
-    console.log([task, work, ev, rs.length, reviews, p.harness ?? '-'].join('\t'));
-  }
+} else if (cmd === 'prs') {
+  // 라운드마다의 must와 should 수. 기록이 없으면 -.
+  const counts = (rounds, k) => rounds.map((r) => r.counts?.[k] ?? '?').join(',') || '-';
+  console.log('date\ttask\tmust\tshould');
+  for (const p of prsOf(entries())) console.log([p.at.slice(0, 10), p.task, counts(p.rounds, 0), counts(p.rounds, 1)].join('\t'));
 } else {
-  process.stderr.write('사용법: signals.mjs session | rounds | time\n');
+  process.stderr.write('사용법: signals.mjs session | prs\n');
   process.exit(1);
 }

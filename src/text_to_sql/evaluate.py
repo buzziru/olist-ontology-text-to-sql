@@ -133,8 +133,8 @@ def _by_display(compiled: Compiled, rows: Sequence[Row]) -> list[tuple[Display |
 
 
 def _is_shown_as(asked: Display, given: Display | None) -> bool:
-    """정답이 비워 둔 자릿수는 보지 않는다."""
-    return given is not None and given.unit == asked.unit and asked.decimals in (None, given.decimals)
+    """정답이 비워 둔 자릿수는 보지 않는다. 답이 비워 둔 percent의 자릿수는 1이다."""
+    return given is not None and given.unit == asked.unit and asked.decimals in (None, given.rounds_to)
 
 
 def _names_ranges(ref: Dimension) -> bool:

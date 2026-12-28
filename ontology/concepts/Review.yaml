@@ -13,6 +13,8 @@ aliases:
   - 고객 리뷰
   - 상품 리뷰
 
+count_unit: 건
+
 identity:
   attribute:
     - review_id
@@ -46,6 +48,7 @@ attributes:
       table: gold.fact_reviews
       column: review_score
     data_type: number
+    unit: 점
 
   - id: review_comment_title
     name: Review Comment Title

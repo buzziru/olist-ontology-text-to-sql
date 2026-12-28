@@ -71,6 +71,7 @@ from text_to_sql.joins import aggregation_of, row_concept
 from text_to_sql.notes import basis_of, notes_of
 from text_to_sql.ontology import ANALYSIS_START_DATE, CategoryDimension, Ontology, RatioMetric
 from text_to_sql.periods import moved_back, period_start, time_bounds
+from text_to_sql.units import Unit, unit_of
 from text_to_sql.values import Grain, Op, Scalar
 
 _KEYS = "keys"
@@ -144,7 +145,8 @@ class Compiled:
     알리지 않는다. `left_out`은 값이 비어 결과에서 뺀 대상이고 마찬가지로 0이면 알리지 않는다.
     `spread`가 있으면 `query`는 열로 펼치기 전의 행을 내고 마지막 열이 열의 순서다. 이 값이 NULL인 행은 열을
     만들지 않고 행만 남긴다. `shown`으로 펼친다.
-    `displays`는 지표 열마다 질문이 정한 단위와 반올림이다. `shown`의 값은 바꾸지 않은 것이고 `displayed`가 바꾼다.
+    `units`는 지표 열마다 값을 재는 단위이고, `displays`는 질문이 정한 단위와 반올림이다.
+    `shown`의 값은 바꾸지 않은 것이고 `displayed`가 바꾼다.
     """
 
     query: exp.Select
@@ -158,14 +160,18 @@ class Compiled:
     without_values: list[WithoutValue]
     left_out: list[LeftOut]
     displays: list[Display | None]
+    units: list[Unit]
     spread: SpreadColumn | None = None
 
     def displayed(self, rows: Sequence[tuple[object, ...]]) -> tuple[list[str], list[tuple[object, ...]]]:
         """`query`를 실행한 행을 질문이 정한 단위와 자릿수로 바꾼, 사용자에게 보일 열 이름과 행."""
         names, shown = self.shown(rows)
         metrics = self.column_displays(len(names))
-        displays = [*[None] * (len(names) - len(metrics)), *metrics]
-        return [display_name(name, item) for name, item in zip(names, displays, strict=True)], [
+        keys = len(names) - len(metrics)
+        displays = [*[None] * keys, *metrics]
+        units = self.units * (len(metrics) // len(self.units))
+        titles = [display_name(*column) for column in zip(names[keys:], units, metrics, strict=True)]
+        return [*names[:keys], *titles], [
             tuple(display_value(value, item) for value, item in zip(row, displays, strict=True)) for row in shown
         ]
 
@@ -352,6 +358,7 @@ def compile_ir(ir: IR, ontology: Ontology, widened_from: date | None = None) -> 
         without_values=[replace(item, query=_with_results(item.query, before)) for item in table.without_values],
         left_out=[replace(item, query=_with_results(item.query, before)) for item in _left_out(ir, asked, ontology)],
         displays=[metric.display for metric in ir.shown_metrics],
+        units=[unit_of(metric, ontology) for metric in ir.shown_metrics],
         spread=table.spread_column(),
     )
 

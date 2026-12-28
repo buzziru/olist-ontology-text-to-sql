@@ -6,7 +6,7 @@ import duckdb
 import yaml
 from pydantic import BaseModel
 
-from text_to_sql.ontology import BaseMetric, Column, Dimension, Ontology, RatioMetric, RuleRef
+from text_to_sql.ontology import BaseMetric, Column, Dimension, NumberDimension, Ontology, RatioMetric, RuleRef
 
 type Source = tuple[str, str | None]
 type Values = Mapping[str, list[str]]
@@ -41,7 +41,8 @@ _RULES = """\
 - `labels`가 있는 차원의 값은 이름이 아니라 `true`나 `false`로 적는다.
 - 값이 비어 있는 행은 차원의 `null_labels`에 있는 이름을 값으로 적어 고른다.
 - 질문이 차원의 값을 모두 짚어 견주면 그 차원을 `filters`에 `is_not_null`로 적어 값이 빈 대상을 뺀다. 차원으로
-  나누라고만 했으면 빼지 않는다.
+  나누라고만 했으면 적지 않는다. 구간이나 등급으로 나누면 적지 않아도 빠진다.
+- 수치 차원의 값과 구간의 경계는 그 차원의 `unit`으로 적는다. 질문의 단위가 다르면 바꿔 적는다.
 - JSON 말고 다른 글은 쓰지 않는다.
 """
 
@@ -183,7 +184,7 @@ def _definitions(ontology: Ontology, values: Values) -> dict[str, object]:
         ],
         "차원의 값": dict(values) | {id_: "값이 많아 목록을 뺐다" for id_ in _listable(ontology) if id_ not in values},
         "업무 규칙": [_plain(item, "name", "condition", "scope") for item in ontology.rules.values()],
-        "개체": [_plain(item, "name", "identity", "attributes") for item in ontology.concepts.values()],
+        "개체": [_plain(item, "name", "count_unit", "identity", "attributes") for item in ontology.concepts.values()],
         "파라미터": [_plain(item, "name") for item in ontology.parameters.values()],
         "기준일": [_plain(item, "name") for item in ontology.reference_dates.values()],
         "되물을 말": [_plain(item) for item in ontology.ambiguous_terms.values()],
@@ -202,12 +203,15 @@ def _with_blanks(id_: str, item: dict[str, object], ontology: Ontology) -> dict[
 
 
 def _with_sources(item: Dimension | BaseMetric | RatioMetric, ontology: Ontology) -> dict[str, object]:
+    if isinstance(item, RatioMetric):
+        return _plain(item, "name", "source")
     refers_to = {
         name: _IN_RULES if name in ontology.rules else (text or "").strip()
         for name, text in sources(item, ontology)
         if name not in ontology.rules or not isinstance(item, BaseMetric)
     }
-    return _plain(item, "name", "source", "null_label", "result_notes") | {"refers_to": refers_to}
+    unit = {"unit": ontology.dimension_unit(item.id)} if isinstance(item, NumberDimension) else {}
+    return _plain(item, "name", "source", "null_label", "result_notes") | unit | {"refers_to": refers_to}
 
 
 def _plain(item: BaseModel, *without: str) -> dict[str, object]:

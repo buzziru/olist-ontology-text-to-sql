@@ -129,7 +129,7 @@ def test_only_optional_keys_can_be_removed() -> None:
 
 FREE_TEXT = {
     "id", "name", "description", "aliases", "data_type", "text", "null_label", "labels", "unknown_when",
-    "category", "related_terms", "term", "question", "label", "reason",
+    "category", "related_terms", "term", "question", "label", "reason", "unit", "count_unit",
 }
 CHECKED_ELSEWHERE = {
     "table", "column", "condition", "value", "operator", "type", "aggregation", "operation", "time_grains", "grain",

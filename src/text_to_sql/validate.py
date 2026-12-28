@@ -68,6 +68,7 @@ from text_to_sql.ontology import (
     TimeDimension,
     params_problems,
 )
+from text_to_sql.units import unit_of
 from text_to_sql.values import Op, Scalar, is_number
 
 type Reference = tuple[str, str]
@@ -96,7 +97,9 @@ def validate(ir: IR, ontology: Ontology) -> Problems:
         ir_calc_problems, _top_problems, _spread_problems,
     ]
     rejected = [problem for check in checks for problem in check(ir, ontology)]
-    return Problems([], list(dict.fromkeys(rejected or _join_problems(ir, ontology))))
+    if not rejected:
+        rejected = [*_join_problems(ir, ontology), *_display_problems(ir, ontology)]
+    return Problems([], list(dict.fromkeys(rejected)))
 
 
 def referenced_ids(ir: IR) -> set[Reference]:
@@ -508,6 +511,16 @@ def ir_calc_problems(ir: IR, ontology: Ontology) -> Iterator[str]:
         blank = metric.hidden or any(isinstance(calc, BLANK_IN_TOTALS) for calc in metric.calc)
         if ir.totals == "shown" and not blank:
             yield from _shown_total_problems(metric, ontology)
+
+
+def _display_problems(ir: IR, ontology: Ontology) -> Iterator[str]:
+    """단위는 집계할 수 있는 값에서만 구하므로, 다른 검사를 통과한 IR에만 쓴다."""
+    for metric in ir.shown_metrics:
+        if metric.display and metric.display.unit == "percent" and not (unit := unit_of(metric, ontology)).is_ratio:
+            yield (
+                f"{metric.ref}: 비율이 아니라 {unit.name} 단위의 값이라 percent로 보이지 못한다. "
+                "비중이나 비율을 물었으면 그 계산을 적는다"
+            )
 
 
 def _is_ratio(metric: str, ontology: Ontology) -> bool:

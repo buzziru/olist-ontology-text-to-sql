@@ -12,7 +12,7 @@
 
 | 폴더 | 내용 | 키의 뜻 |
 | --- | --- | --- |
-| `concepts/` | 개념(엔티티) | |
+| `concepts/` | 개념(엔티티) | `count_unit`은 개체를 셀 때의 단위(명, 건)다. 속성의 `unit`은 값을 재는 단위(헤알, km)이고 `data_type`이 `number`인 속성에 모두 적는다. 단위는 설명에 되풀이하지 않는다. 지표의 단위는 `src/text_to_sql/units.py`가 원천 속성, 두 컬럼의 계산(`source.operation`), 센 개체, 분자와 분모에서 구하므로 적지 않는다 |
 | `relationships/` | 개념 사이 관계. 파일 하나에 관계 하나 | `null_label`은 이어진 행이 없을 때 그 너머의 값을 부르는 이름이다. `mapping`과 `type`은 아래에 적는다 |
 | `metrics/` | 지표 | 아래에 적는다 |
 | `dimensions/` | 차원(IR의 `dimensions`가 가리키는 값). `<개념 id>/<차원 id>.yaml`에 두며, 개념은 `source.concept`이고 `source.rule`이면 그 규칙의 `scope.concept`다 | 규칙의 판정을 값으로 쓰는 차원은 `source.rule`을 쓴다. `time_grains`는 그 시간 차원으로 결과를 나누거나 필터를 걸 때 쓸 수 있는 단위다. `labels`는 참·거짓을 결과에 보일 말이다. 나머지는 아래에 적는다 |

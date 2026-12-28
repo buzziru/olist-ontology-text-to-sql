@@ -10,6 +10,8 @@ aliases:
   - 상품
   - 제품
 
+count_unit: 개
+
 identity:
   attribute:
     - product_id
@@ -50,6 +52,7 @@ attributes:
       table: silver.products
       column: product_name_length
     data_type: number
+    unit: 자
 
   - id: product_description_length
     name: Product Description Length
@@ -61,6 +64,7 @@ attributes:
       table: silver.products
       column: product_description_length
     data_type: number
+    unit: 자
 
   - id: product_photos_qty
     name: Number of Product Photos
@@ -69,43 +73,48 @@ attributes:
       table: gold.dim_products
       column: product_photos_qty
     data_type: number
+    unit: 장
 
   - id: product_weight_g
     name: Product Weight
-    description: 상품의 무게를 그램(g) 단위로 측정한 값
+    description: 상품의 무게
     source:
       table: gold.dim_products
       column: product_weight_g
     data_type: number
+    unit: g
 
   - id: product_length_cm
     name: Product Length
     aliases:
       - 상품 길이
       - 상품 기장
-    description: 상품의 길이를 센티미터(cm) 단위로 측정한 값
+    description: 상품의 길이
     source:
       table: silver.products
       column: product_length_cm
     data_type: number
+    unit: cm
 
   - id: product_height_cm
     name: Product Height
     aliases:
       - 상품 높이
-    description: 상품의 높이를 센티미터(cm) 단위로 측정한 값
+    description: 상품의 높이
     source:
       table: silver.products
       column: product_height_cm
     data_type: number
+    unit: cm
 
   - id: product_width_cm
     name: Product Width
     aliases:
       - 상품 너비
       - 상품 폭
-    description: 상품의 너비를 센티미터(cm) 단위로 측정한 값
+    description: 상품의 너비
     source:
       table: silver.products
       column: product_width_cm
     data_type: number
+    unit: cm

@@ -1,0 +1,6 @@
+{"task": "feat/table-shape", "round": 6, "commit": "4f91cace49fb72c3eea9b9fc64c6f88eef987f2d", "date": "2026-12-28",
+ "evaluator": "code-evaluator", "rubric": ".claude/rubrics/code.md",
+ "inputs": ["src/text_to_sql/ir.py", "tests/test_ir.py"],
+ "findings": [
+  {"id": "F1", "item": "new", "severity": "should", "file": "src/text_to_sql/ir.py", "line": 1707, "summary": "거절 문구가 차원 이름만 적고 조건의 종류(기간, 요일, 시간대, 연중 월)를 버려, 나누어질 지표에 purchase_date의 시간대 조건이 이미 있고 기간만 빠졌을 때도 'purchase_date'에 조건을 걸라고만 알려 무엇이 빠졌는지 드러나지 않는다."}
+ ]}

@@ -651,6 +651,48 @@ CALC_CASES = [
         "DATE '2017-01-01'", "DATE '2018-01-01'",
     ),
     Case(
+        "running_total_of_all_categories_does_not_miss_months_without_a_category",
+        {"metrics": [{"id": "order_count"},
+                     {"id": "order_count", "name": "together", "split_by": {"seller_city": None}, "calc": [RUNNING]}],
+         "dimensions": [{"id": "seller_city"}, MONTH], "filters": [HALF]},
+        f"""
+        , m AS (SELECT seller_city AS c, seller_state AS s, mon, COUNT(DISTINCT order_id) AS n FROM i
+                WHERE {IN_HALF} GROUP BY 1, 2, 3),
+        t AS (SELECT mon, COUNT(*) AS n FROM d WHERE {IN_HALF} GROUP BY 1)
+        SELECT a.c, a.s, a.mon, a.n, (SELECT SUM(b.n) FROM t b WHERE b.mon <= a.mon {{}}) FROM m a""",
+        "", "AND b.mon IN (SELECT mon FROM m x WHERE x.c = a.c AND x.s = a.s)",
+    ),
+    *(Case(
+        f"total_leaves_{calc['type']}_of_all_states_empty",
+        {"metrics": [{"id": "order_count"},
+                     {"id": "order_count", "name": "together", "split_by": {"customer_state": None}, "calc": [calc]}],
+         "dimensions": [STATE, MONTH], "filters": [HALF], "totals": "all"},
+        f"""
+        , t AS (SELECT mon, COUNT(*) AS n FROM d GROUP BY 1),
+        m AS (SELECT customer_state AS s, mon, COUNT(*) AS n FROM d WHERE {IN_HALF} GROUP BY 1, 2)
+        SELECT m.s, m.mon, m.n, (SELECT {together} AND m.mon) FROM m
+        UNION ALL SELECT '합계', NULL, (SELECT SUM(n) FROM m), {{}}""",
+        "NULL", "(SELECT SUM(n) FROM m)",
+    ) for calc, together in [
+        (RUNNING, "SUM(t.n) FROM t WHERE t.mon BETWEEN '2018-01-01'"),
+        ({"type": "moving_average", "along": "purchase_date", "n": 3},
+         "AVG(t.n) FROM t WHERE t.mon BETWEEN m.mon - INTERVAL 2 MONTH"),
+    ]),
+    Case(
+        "moving_average_of_sellers_grouped_by_their_orders",
+        {"metrics": [{"id": "order_count", "calc": [{"type": "moving_average", "along": "purchase_date", "n": 3}]}],
+         "dimensions": [MONTH, {"per": "seller", "metric": "order_count", "bins": [10], "name": "size", "filters": []}],
+         "filters": [HALF]},
+        """
+        , g AS (SELECT seller_id, IF(COUNT(DISTINCT order_id) < 10, '10 미만', '10 이상') AS size FROM i GROUP BY 1),
+        m AS (SELECT mon, size, COUNT(DISTINCT order_id) AS n FROM i JOIN g USING (seller_id)
+              WHERE purchased_at >= '{}' AND purchased_at < '2018-07-01' GROUP BY 1, 2)
+        SELECT a.mon, a.size, (SELECT IF(COUNT(*) = 3, AVG(b.n), NULL) FROM m b
+                               WHERE b.size = a.size AND b.mon BETWEEN a.mon - INTERVAL 2 MONTH AND a.mon)
+        FROM m a WHERE a.mon >= '2018-01-01'""",
+        "2017-11-01", "2018-01-01",
+    ),
+    Case(
         "moving_average_by_another_date_starts_before_the_range_of_its_own_date",
         {"metrics": [{"id": "order_count", "filters": [HALF]},
                      {**ARRIVED_IN_HALF, "calc": [{"type": "moving_average", "along": "purchase_date", "n": 3}]}],
@@ -731,8 +773,7 @@ CALC_CASES = [
         "moving_average_is_blank_outside_the_year_of_its_own_metric",
         {"metrics": [{"id": "order_count"},
                      {"id": "order_count", "name": "average",
-                      "filters": [{"kind": "dimension", "op": "=", "value": "2017-01-01",
-                                   "dimension": {"id": "purchase_date", "grain": "year"}}],
+                      "filters": [during("2017-01-01", "2018-01-01")],
                       "calc": [{"type": "moving_average", "along": "purchase_date", "n": 3}]}],
          "dimensions": [MONTH]},
         """
@@ -2384,6 +2425,8 @@ def by_review(*scores: str | None) -> str:
 @pytest.mark.parametrize("case", [
     SpreadCase({**ORDERS_BY_MONTH, "spread": {"dimension": "customer_state", "n": 2}}, TOP_STATES,
                ["purchase_date", "SP", "RJ"]),
+    SpreadCase({**ORDERS_BY_MONTH, "spread": {"dimension": "customer_state", "n": 2, "smallest_first": True}},
+               TOP_STATES.replace("'SP'", "'RR'").replace("'RJ'", "'AC'"), ["purchase_date", "RR", "AC"]),
     SpreadCase(
         {**ORDERS_BY_MONTH, "metrics": [{"id": "order_count", "calc": [{**SHARE, "within": ["purchase_date"]}]}],
          "spread": {"dimension": "customer_state", "n": 2}},
@@ -2438,7 +2481,7 @@ def by_review(*scores: str | None) -> str:
                by_review("1", "2", "3", "4", "5", None),
                ["customer_state", "1.0", "2.0", "3.0", "4.0", "5.0", "리뷰 없음"]),
 ], ids=[
-    "top_values", "share_before_choosing_columns", "every_value", "cells_cut_by_a_condition_are_blank",
+    "top_values", "smallest_values", "share_before_choosing_columns", "every_value", "cells_cut_by_a_condition_are_blank",
     "columns_are_chosen_after_a_condition_on_them", "periods_without_rows",
     "share_is_zero_when_only_other_columns_have_rows", "ratio_is_zero_without_the_value",
     "blank_is_never_chosen", "blank_has_its_name",

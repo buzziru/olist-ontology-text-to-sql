@@ -18,7 +18,7 @@ _RESPONSE: TypeAdapter[Response] = TypeAdapter(Response)
 @dataclass(frozen=True)
 class Attempt[T]:
     """한 번 받은 응답. `response`가 없으면 형식이 틀린 것이고, `problems`가 비면 검증을 통과한 것이다.
-    `doubts`는 다시 받으며 되짚게 한 점이고, `raw`는 LLM이 적은 그대로의 글이다. `text`는 다시 받을 때 보내는 글이다."""
+    `doubts`는 다시 받으며 되짚게 한 점이고, `raw`는 LLM이 적은 그대로의 글이다. `text`는 기본값을 뺀 응답이다. 다시 받을 때는 `raw`를 보낸다."""
 
     text: str
     response: T | None
@@ -113,7 +113,7 @@ def ask_checked[T](
         if not last.problems and not doubts:
             return Reply(attempts)
         attempts[-1] = replace(last, doubts=doubts)
-        turns = [Message("assistant", last.text)] if last.text else []
+        turns = [Message("assistant", last.raw)] if last.raw else []
         messages = [*messages, *turns, Message("user", _again(last.problems, doubts))]
         try:
             again = _attempt(messages, llm, schema, check)

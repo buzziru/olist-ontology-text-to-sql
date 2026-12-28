@@ -7,6 +7,7 @@ from rule_sql import LOADED as ONTOLOGY
 from text_to_sql.confirm import points_to_confirm
 from text_to_sql.ir import IR
 from text_to_sql.response import Answer
+from text_to_sql.validate import Problems, validate
 
 YEAR = {"kind": "time_range", "dimension": "purchase_date", "start": "2017-01-01", "end": "2018-01-01"}
 TOP = {"metric": "product_amount", "per": "seller", "top_percent": 10, "name": "top"}
@@ -178,6 +179,12 @@ CASES = {
     "구매 월을 먼저 적은 코호트": Asked({"metrics": CUSTOMERS, "dimensions": [*MONTHS, COHORT]}, 1),
     "이름을 붙인 코호트와 지난 기간": Asked(
         {"metrics": CUSTOMERS, "dimensions": [{**COHORT, "name": "cohort"}, MONTHS_LATER]}, 1),
+    "코호트 하나만 남긴 기간": Asked({"metrics": CUSTOMERS, "dimensions": [COHORT, MONTHS_LATER], "filters": [
+        {**YEAR, "dimension": "first_purchase_date", "end": "2017-02-01"}]}, 0),
+    "코호트 하나를 고른 값": Asked({"metrics": CUSTOMERS, "dimensions": [COHORT, *MONTHS], "filters": [
+        {"kind": "dimension", "dimension": COHORT, "op": "=", "value": "2017-01-01"}]}, 0),
+    "코호트 여럿을 남긴 기간": Asked({"metrics": CUSTOMERS, "dimensions": [COHORT, MONTHS_LATER], "filters": [
+        {**YEAR, "dimension": "first_purchase_date"}]}, 1),
     "판매자 코호트": Asked({"metrics": PRODUCTS, "dimensions": [SELLER_COHORT, *MONTHS]}, 1),
     "구매 월을 열로 편 코호트": Asked(
         {"metrics": CUSTOMERS, "dimensions": [COHORT, *MONTHS], "spread": {"dimension": "purchase_date"}}, 0),
@@ -202,6 +209,35 @@ CASES = {
 def test_choices_left_out_are_found(case: Asked) -> None:
     answer = Answer(kind="answer", ir=IR.model_validate(case.ir))
     assert len(points_to_confirm(answer, ONTOLOGY)) == case.points
+
+
+class Advised(NamedTuple):
+    dimensions: list[dict[str, Any]]
+    column: str
+    ordered: list[str]
+
+
+@pytest.mark.parametrize("case", [
+    Advised([COHORT, *MONTHS], "purchase_date", ["first_purchase_date", "purchase_date"]),
+    Advised([COHORT, *MONTHS], "purchase_date", []),
+    Advised([{"id": "customer_state"}, {"id": "review_score", "bins": [2, 4]}], "review_score", ["review_score"]),
+])
+def test_advised_table_shape_is_accepted(case: Advised) -> None:
+    dimensions, column, ordered = case
+    raw = {"metrics": CUSTOMERS, "dimensions": dimensions, "order_by": [{"by": by} for by in ordered]}
+    [point] = points_to_confirm(Answer(kind="answer", ir=IR.model_validate(raw)), ONTOLOGY)
+    assert f"{column}를 spread에 적고" in point
+    assert (f"order_by에서 {column}를 지우고" in point) == (column in ordered)
+    kept = [order for order in raw["order_by"] if order["by"] != column]
+    advised = IR.model_validate({**raw, "order_by": kept, "spread": {"dimension": column}})
+    assert validate(advised, ONTOLOGY) == Problems([], [])
+    assert points_to_confirm(Answer(kind="answer", ir=advised), ONTOLOGY) == []
+
+
+@pytest.mark.parametrize("more", [{"totals": "all"}, {"order_by": [{"by": "customer_count", "direction": "desc"}]}])
+def test_tables_that_cannot_be_spread_are_not_asked_to(more: dict[str, Any]) -> None:
+    ir = IR.model_validate({"metrics": CUSTOMERS, "dimensions": [COHORT, *MONTHS], **more})
+    assert points_to_confirm(Answer(kind="answer", ir=ir), ONTOLOGY) == []
 
 
 def test_no_gold_ir_is_asked_to_change_its_table_shape() -> None:

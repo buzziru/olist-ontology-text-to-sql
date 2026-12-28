@@ -92,6 +92,45 @@ def test_only_columns_that_were_shown_are_members(con: duckdb.DuckDBPyConnection
     assert {row[0] for row in found} == set(shown[1:])
 
 
+AMOUNT = {"id": "product_amount"}
+MONTH = {"id": "purchase_date", "grain": "month"}
+YEAR_2018 = {"kind": "time_range", "dimension": "purchase_date", "start": "2018-01-01", "end": "2019-01-01"}
+BEST_MONTHS = {
+    "metrics": [AMOUNT], "dimensions": [MONTH], "filters": [YEAR_2018],
+    "order_by": [{"by": "product_amount", "direction": "desc"}], "limit": {"n": 3}}
+
+
+@pytest.mark.parametrize("calc", [
+    {"type": "change", "time_dimension": "purchase_date", "shift": 1, "unit": "month", "output": "difference"},
+    {"type": "moving_average", "along": "purchase_date", "n": 3},
+])
+def test_periods_of_an_earlier_result_are_chosen_after_looking_back(
+    con: duckdb.DuckDBPyConnection, calc: dict[str, Any]
+) -> None:
+    first, _, best = run(BEST_MONTHS, [], con)
+    asked = {"metrics": [{**AMOUNT, "calc": [calc]}], "dimensions": [MONTH]}
+    narrowed, problems = resolve(IR.model_validate({**asked, "filters": [from_result("purchase_date")]}), [first], ONTOLOGY)
+    assert problems == []
+    [reason] = validate(narrowed, ONTOLOGY).rejected
+    assert "having" in reason
+
+    months = [str(month) for month, _ in best]
+    chosen = {**asked, "filters": [YEAR_2018], "having": [{"dimension": "purchase_date", "op": "in", "value": months}]}
+    _, _, found = run(chosen, [first], con)
+    _, _, every = run({**asked, "filters": [YEAR_2018]}, [], con)
+    assert sorted(found) == sorted(row for row in every if str(row[0]) in months)
+    assert len(found) == len(months)
+
+
+def test_rows_of_a_spread_result_are_members_without_a_value_in_the_columns(con: duckdb.DuckDBPyConnection) -> None:
+    raw = {"metrics": [ORDERS], "dimensions": [{"id": "seller"}, {"id": "customer_state"}],
+           "spread": {"dimension": "customer_state", "n": 3}}
+    first, compiled, rows = run(raw, [], con)
+    _, shown = compiled.shown(rows)
+    _, _, found = run({"metrics": [{"id": "seller_count"}], "filters": [from_result("seller")]}, [first], con)
+    assert found == [(len(shown),)]
+
+
 def test_results_of_two_turns_meet_in_a_third(con: duckdb.DuckDBPyConnection) -> None:
     by_seller = {"metrics": [ORDERS], "dimensions": [{"id": "seller"}]}
     first, _, july = run(by_seller | {"filters": [JULY]}, [], con)

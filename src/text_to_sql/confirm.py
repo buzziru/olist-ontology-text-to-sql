@@ -1,6 +1,7 @@
 """형식은 맞지만 LLM이 빠뜨렸을 수 있는 선택을 찾아 되짚게 한다."""
 
 from collections.abc import Iterator
+from datetime import timedelta
 
 from text_to_sql.compare import ir_key
 from text_to_sql.ir import (
@@ -20,6 +21,7 @@ from text_to_sql.ir import (
     MovingAverage,
     Per,
     PerEntity,
+    PeriodUnit,
     Rank,
     RunningTotal,
     Share,
@@ -28,6 +30,7 @@ from text_to_sql.ir import (
 )
 from text_to_sql.joins import dimension_nodes, groups_by_value, per_nodes
 from text_to_sql.ontology import CUSTOMER, FIRST_PURCHASE_DATE, ORDER_CUSTOMER, PURCHASE_NUMBER, Ontology, TimeDimension
+from text_to_sql.periods import period_start, time_bounds
 from text_to_sql.response import Answer, Response
 
 _LEAST_PERCENT = 5
@@ -131,7 +134,9 @@ def _wholes_left_out(ir: IR) -> Iterator[str]:
 
 
 def _values_left_out(ir: IR) -> Iterator[str]:
-    """비중, 누적, 이동평균을 구한 값이나, 나눌 값은 있는데 나누어질 값의 열이 없는 지표."""
+    """비중, 누적, 이동평균을 구한 값이나, 나눌 값은 있는데 나누어질 값의 열이 없는 지표. 교차표에는 열을 더하지 못한다."""
+    if ir.spread is not None:
+        return
     shown = [metric for metric in ir.shown_metrics if isinstance(metric, MetricRef)]
     plain = {metric.id for metric in shown if not metric.calc}
     asked: dict[str, None] = {}
@@ -145,7 +150,7 @@ def _values_left_out(ir: IR) -> Iterator[str]:
             asked[metric.id] = None
     for id_ in asked:
         yield (
-            f"{id_}: 계산한 값만 결과에 나오고 {id_} 값은 나오지 않는다. 질문이 값도 물었으면 calc 없는 "
+            f"{id_}: 계산한 값만 결과에 나오고 {id_} 값은 나오지 않는다. 질문이 값도 물었으면 같은 조건에 calc만 없는 "
             f"{id_}를 metrics에 더하고, 누적 비중과 비중을 함께 물었으면 열을 따로 적는다. 묻지 않았으면 그대로 답한다"
         )
 
@@ -207,12 +212,27 @@ def _top_not_chosen(ir: IR) -> Iterator[str]:
             )
 
 
+def _fits_spread(ir: IR) -> bool:
+    """두 기준과 값 하나의 표라 한 기준을 열로 옮길 수 있는지. 합계 행이 있거나 값으로 정렬한 표는 옮기지 못한다."""
+    names = {ref.ref for ref in ir.dimensions}
+    return (
+        ir.spread is None and ir.limit is None and ir.totals is None
+        and len(ir.shown_metrics) == 1 and len(ir.dimensions) == 2
+        and all(order.by in names for order in ir.order_by)
+    )
+
+
+def _moved_to_spread(ir: IR, name: str) -> str:
+    ordered = any(order.by == name for order in ir.order_by)
+    return f"{name}를 spread에 적고" + (f" order_by에서 {name}를 지우고" if ordered else "")
+
+
 def _ranges_in_rows(ir: IR, ontology: Ontology) -> Iterator[str]:
     """두 기준으로 나누면서, 질문이 구간을 짚은 기준을 열로 두지 않은 것.
 
     다른 차원의 대상마다 하나로 정해지는 구간(판매자마다 매긴 등급)은 보지 않는다.
     """
-    if ir.spread is not None or ir.limit is not None or len(ir.shown_metrics) != 1 or len(ir.dimensions) != 2:
+    if not _fits_spread(ir):
         return
     first, second = ir.dimensions
     ranged = [
@@ -221,21 +241,21 @@ def _ranges_in_rows(ir: IR, ontology: Ontology) -> Iterator[str]:
     ]
     if ranged:
         yield (
-            f"{ranged[-1].ref}: 구간이 행으로 나온다. 결과 표의 모양에 따라 열로 둘 기준이면 spread에 적고, 질문이 "
+            f"{ranged[-1].ref}: 구간이 행으로 나온다. 결과 표의 모양에 따라 열로 둘 기준이면 {_moved_to_spread(ir, ranged[-1].ref)}, 질문이 "
             "행이나 다른 모양을 말했으면 그대로 답한다"
         )
 
 
 def _cohort_times_in_rows(ir: IR, ontology: Ontology) -> Iterator[str]:
-    """고객이나 판매자의 시작 시점으로 묶은 표에서, 날짜나 지난 기간을 열로 두지 않은 것."""
-    if ir.spread is not None or ir.limit is not None or len(ir.shown_metrics) != 1 or len(ir.dimensions) != 2:
+    """고객이나 판매자의 시작 시점으로 묶은 표에서, 날짜나 지난 기간을 열로 두지 않은 것. 묶음이 하나면 보지 않는다."""
+    if not _fits_spread(ir):
         return
     first, second = ir.dimensions
     for start, time in ((first, second), (second, first)):
-        if _is_start(start, ontology) and _is_passing_time(time, ontology):
+        if _is_start(start, ontology) and _is_passing_time(time, ontology) and not _is_one_group(start, ir, ontology):
             yield (
                 f"{start.ref}: 시작 시점으로 묶은 코호트 표인데 {time.ref}도 행으로 나온다. 코호트 표의 양식대로 "
-                f"{time.ref}를 spread에 적고, 질문이 행이나 다른 모양을 말했으면 그대로 답한다"
+                f"{_moved_to_spread(ir, time.ref)}, 질문이 행이나 다른 모양을 말했으면 그대로 답한다"
             )
 
 
@@ -249,6 +269,20 @@ def _time_dimension(ref: Dimension, ontology: Ontology) -> TimeDimension | None:
 def _is_start(ref: Dimension, ontology: Ontology) -> bool:
     dimension = _time_dimension(ref, ontology)
     return dimension is not None and dimension.is_start
+
+
+def _is_one_group(start: Dimension, ir: IR, ontology: Ontology) -> bool:
+    """조건이 시작 시점의 묶음을 하나만 남기는지 본다(2017년 1월에 처음 산 고객)."""
+    assert isinstance(start, DimensionRef)
+    unit = PeriodUnit(start.grain or "day")
+    for condition in ir.filters:
+        if isinstance(condition, DimensionFilter) and condition.op == "=" and condition.dimension == start:
+            return True
+        if isinstance(condition, TimeRangeFilter) and condition.dimension == start.id:
+            first, end = time_bounds(condition, ontology)
+            if first and end and period_start(first, unit) == period_start(end - timedelta(days=1), unit):
+                return True
+    return False
 
 
 def _is_passing_time(ref: Dimension, ontology: Ontology) -> bool:

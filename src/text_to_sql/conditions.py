@@ -136,7 +136,7 @@ def _row_conditions(ir: IR, ontology: Ontology) -> Iterator[str]:
             yield f"결과 행: {label_of(ontology.metrics[item.metric])} {value}{_in_brackets(extra)}"
     if ir.spread is not None:
         name = named.get(ir.spread.dimension, ir.spread.dimension)
-        yield f"결과 열: {name}" + (f" 가운데 전체 값이 큰 {ir.spread.n}개" if ir.spread.n else "")
+        yield f"결과 열: {name}" + (f" 가운데 전체 값이 {'작은' if ir.spread.smallest_first else '큰'} {ir.spread.n}개" if ir.spread.n else "")
     if ir.limit is not None:
         order = ", ".join(
             f"{named.get(item.by, item.by)} {'내림차순' if item.direction == 'desc' else '오름차순'}"

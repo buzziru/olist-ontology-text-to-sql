@@ -6,7 +6,7 @@ import pytest
 from rule_sql import LOADED
 
 from text_to_sql.ir import IR
-from text_to_sql.roles import is_change, makes_whole, role_of
+from text_to_sql.roles import is_change, is_signed, makes_whole, role_of
 
 SALES = {"id": "product_amount"}
 CHANGE = {"type": "change", "time_dimension": "purchase_date", "shift": 1, "unit": "month"}
@@ -28,6 +28,12 @@ def test_other_conditions_are_another_metric() -> None:
     change = {**SALES, "name": "change", "calc": [{**CHANGE, "output": "difference"}]}
     ir = by("product_category", {**SALES, "name": "sp", "filters": ONLY_SP}, change)
     assert role_of(ir, 1) is None
+
+
+@pytest.mark.parametrize("output", ["difference", "pct_change", "previous"])
+def test_difference_and_growth_rate_are_signed(output: str) -> None:
+    ir = by("product_category", SALES, {**SALES, "name": "change", "calc": [{**CHANGE, "output": output}]})
+    assert (is_signed(ir, 0), is_signed(ir, 1)) == (False, output != "previous")
 
 
 def test_growth_rate_has_no_role() -> None:

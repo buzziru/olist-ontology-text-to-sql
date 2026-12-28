@@ -24,7 +24,7 @@ from text_to_sql.llm import LLM, InvalidResponse, StoppedEarly, parse
 from text_to_sql.llm_http import APIFailed
 from text_to_sql.ontology import Ontology
 from text_to_sql.response import RESPONSE, Answer, Clarification, GlossaryTerm, Rejection, Response, response_problems
-from text_to_sql.roles import Role, is_change, makes_whole, role_of
+from text_to_sql.roles import Role, is_change, is_signed, makes_whole, role_of
 from text_to_sql.signed import InvalidDialog, Said, read_signed, sign
 from text_to_sql.values import Grain
 
@@ -43,7 +43,8 @@ class Column(BaseModel):
     `grain`은 날짜를 묶은 단위이고 시간 차원에만 있다. `elapsed`는 경과 기간을 센 단위이고 경과 기간 차원에만 있다.
     `dimension`은 온톨로지의 차원 id다. `is_ratio`면 값이 1을 전체로 본 비율이다. `role`은 이 열이 지표 열 `of`의
     비교 기간 값, 증감, 누적이라는 뜻이다. `of`는 `columns`에서의 위치다. `makes_whole`이면 모든 행을 더한 값이 전체의
-    값이고, `is_change`면 그 값이 비교 기간보다 늘거나 준 양이다.
+    값이고, `is_change`면 그 값이 비교 기간보다 늘거나 준 양이다. `is_signed`는
+    증감률까지 넣어, 부호가 늘고 준 것을 나타낸다는 뜻이다.
     """
 
     title: str
@@ -57,6 +58,7 @@ class Column(BaseModel):
     of: int | None = None
     makes_whole: bool = False
     is_change: bool = False
+    is_signed: bool = False
 
 
 class Across(BaseModel):
@@ -247,6 +249,7 @@ def _metric(place: int, compiled: Compiled, ir: IR, ontology: Ontology) -> Colum
         is_ratio=unit.is_ratio and (display is None or display.unit is None),
         makes_whole=makes_whole(ir, place, ontology),
         is_change=is_change(ir, place),
+        is_signed=is_signed(ir, place),
     )
     related = role_of(ir, place)
     if related is not None:

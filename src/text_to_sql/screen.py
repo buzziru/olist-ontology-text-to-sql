@@ -106,8 +106,10 @@ def _picture(table: Table) -> Iterator[Component]:
     """
     keys = _keys(table)
     if not keys and len(table.rows) == 1:
-        figures = [(*_named(column), value) for column, value in zip(table.columns, table.rows[0], strict=True)]
-        items = [{"label": name, "unit": unit, "value": value} for name, unit, value in figures]
+        items = [
+            {"label": _named(column)[0], "unit": _named(column)[1], "value": value, "signed": column.is_signed}
+            for column, value in zip(table.columns, table.rows[0], strict=True)
+        ]
         yield {"component": "StatGroup", "items": items}
         return
     if table.row_count > len(table.rows) or len(table.rows) < 2:
@@ -282,8 +284,9 @@ def _trends(table: Table, rows: list[list[Any]]) -> Iterator[Component]:
         sparks.append({
             "id": f"trend_{place}", "component": "Sparkline",
             "label": f"{name} · {_label(rows[-1][0], time)}", "unit": unit, "value": values[-1],
+            "signed": column.is_signed,
             "values": [value for value in values if value is not None],
-            "delta": _delta(values[-2], values[-1], unit), "deltaUnit": "%p" if unit == "%" else "%",
+            "delta": None if column.is_signed else _delta(values[-2], values[-1], unit), "deltaUnit": "%p" if unit == "%" else "%",
             "against": f"{_BEFORE[time.grain]} 대비" if time.grain else "",
         })
     if len(sparks) > 1:

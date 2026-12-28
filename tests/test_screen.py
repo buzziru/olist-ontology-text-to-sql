@@ -62,7 +62,7 @@ def points(chart: dict[str, Any]) -> list[tuple[str, str, Cell]]:
 
 def test_one_number_is_a_figure() -> None:
     parts = drawn(answered([ORDERS], [[7]]))
-    assert parts["StatGroup"]["items"] == [{"label": "주문 수", "unit": "건", "value": 7}]
+    assert parts["StatGroup"]["items"] == [{"label": "주문 수", "unit": "건", "value": 7, "signed": False}]
     assert "DataTable" not in parts
 
 
@@ -206,6 +206,16 @@ def test_several_metrics_over_time_have_small_trends() -> None:
         [100, 90], -10.0, "%", "전월 대비")
     assert (late["value"], late["delta"], late["deltaUnit"]) == (12, 2, "%p")
     assert parts[0]["children"][1:3] == ["trends", "part_4"]
+
+
+def test_growth_is_marked_with_its_direction_instead_of_a_second_change() -> None:
+    growth = Column(title="증감률", kind="metric", is_ratio=True, is_signed=True)
+    [message] = messages(answered([MONTH, ORDERS, growth], [["2017-01-01", 100, 0.2], ["2017-02-01", 90, -0.1]]), "s")
+    orders, shown = [part for part in message["createSurface"]["components"] if part["component"] == "Sparkline"]
+    assert (orders["signed"], orders["delta"]) == (False, -10.0)
+    assert (shown["signed"], shown["value"], shown["delta"]) == (True, -10, None)
+    [figure] = drawn(answered([growth], [[-0.1]]))["StatGroup"]["items"]
+    assert (figure["value"], figure["signed"]) == (-10, True)
 
 
 def test_change_from_the_previous_period_is_a_waterfall() -> None:

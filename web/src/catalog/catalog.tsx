@@ -88,6 +88,7 @@ const kit = [
         label: z.string(),
         unit: z.string(),
         value: z.number(),
+        signed: z.boolean(),
         values: z.array(z.number()),
         delta: z.number().nullable(),
         deltaUnit: z.string(),
@@ -117,7 +118,9 @@ const kit = [
   createComponentImplementation(
     {
       name: 'StatGroup',
-      schema: z.object({items: z.array(z.object({label: z.string(), value: cell, unit: z.string()}))}),
+      schema: z.object({
+        items: z.array(z.object({label: z.string(), value: cell, unit: z.string(), signed: z.boolean()})),
+      }),
     },
     ({props}) => <StatGroup {...props} />,
   ),

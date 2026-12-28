@@ -10,6 +10,7 @@ import { scaleLinear } from "@tanstack/charts/scales/linear";
 import { scalePoint } from "@tanstack/charts/scales/point";
 import { tooltip } from "@tanstack/charts/tooltip";
 import { Chart } from "@tanstack/react-charts";
+import { Figure } from "./change";
 import { formatNumber, formatTick } from "./format";
 import { cn } from "./utils";
 
@@ -438,13 +439,14 @@ type SparklineProps = {
   label: string;
   unit: string;
   value: number;
+  signed: boolean;
   values: number[];
   delta: number | null;
   deltaUnit: string;
   against: string;
 };
 
-export function Sparkline({ label, unit, value, values, delta, deltaUnit, against }: SparklineProps) {
+export function Sparkline({ label, unit, value, signed, values, delta, deltaUnit, against }: SparklineProps) {
   const definition = useMemo(() => {
     const rows = values.map((v, i) => ({ i, v }));
     const low = Math.min(...values);
@@ -477,13 +479,14 @@ export function Sparkline({ label, unit, value, values, delta, deltaUnit, agains
       <div className="truncate text-[12.5px] text-muted-foreground">{label}</div>
       <div className="flex flex-col gap-0.5">
         <span className="text-[20px] font-semibold tracking-tight">
-          {formatNumber(value)}
-          <span className="ml-0.5 text-[13px] font-medium">{unit}</span>
+          <Figure value={value} signed={signed}>
+            <span className="ml-0.5 text-[13px] font-medium">{unit}</span>
+          </Figure>
         </span>
         {delta === null ? null : (
           <span className="text-[12px] tabular-nums text-muted-foreground">
-            {against} {delta > 0 ? "+" : ""}
-            {formatNumber(delta)}
+            {against} {delta > 0 ? "▲ " : delta < 0 ? "▼ " : ""}
+            {formatNumber(Math.abs(delta))}
             {deltaUnit}
           </span>
         )}

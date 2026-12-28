@@ -4,11 +4,11 @@ import { useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { AlertTriangle, Check, Copy, Info } from "lucide-react";
 import { highlight } from "sugar-high";
-import { formatNumber } from "./format";
+import { Figure } from "./change";
 import { Accordion as UIAccordion, AccordionContent, AccordionItem, AccordionTrigger } from "./ui/accordion";
 import { cn } from "./utils";
 
-export function StatGroup({ items }: { items: { label: string; value: unknown; unit: string }[] }) {
+export function StatGroup({ items }: { items: { label: string; value: unknown; unit: string; signed: boolean }[] }) {
   return (
     <div className="a2-card w-full min-w-0 overflow-hidden">
       <div className="grid grid-cols-[repeat(auto-fit,minmax(180px,1fr))] gap-px bg-(--a2-line)">
@@ -16,8 +16,9 @@ export function StatGroup({ items }: { items: { label: string; value: unknown; u
           <div key={it.label} className="flex min-w-0 flex-col gap-1.5 bg-(--a2-surface) px-4 py-3.5">
             <span className="text-[13px] font-medium text-muted-foreground">{it.label}</span>
             <span className="text-[30px] leading-[1.15] font-semibold tracking-tight">
-              {formatNumber(it.value)}
-              <span className="ml-1 text-[16px] font-medium tracking-normal">{it.unit}</span>
+              <Figure value={it.value} signed={it.signed}>
+                <span className="ml-1 text-[16px] font-medium tracking-normal">{it.unit}</span>
+              </Figure>
             </span>
           </div>
         ))}

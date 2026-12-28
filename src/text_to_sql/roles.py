@@ -50,6 +50,14 @@ def is_change(ir: IR, place: int) -> bool:
             return False
 
 
+def is_signed(ir: IR, place: int) -> bool:
+    match ir.shown_metrics[place].calc:
+        case [*_, Change(output="difference" | "pct_change")]:
+            return True
+        case _:
+            return False
+
+
 def _keeps_sum(calc: Calc) -> bool:
     return (isinstance(calc, Share) and not calc.within) or (isinstance(calc, Change) and calc.output == "difference")
 

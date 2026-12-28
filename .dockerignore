@@ -1,0 +1,10 @@
+*
+!pyproject.toml
+!uv.lock
+!src
+!ontology
+!sql
+!data/served.duckdb
+**/__pycache__
+**/*.egg-info
+**/CLAUDE.md

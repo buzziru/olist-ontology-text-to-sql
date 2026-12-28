@@ -1003,3 +1003,5 @@
 {"kind":"eval-start","date":"2026-12-28","at":"2026-12-28T01:49:52.293Z","task":"feat/multi-turn-finish","agent":"code-evaluator","commit":"2934e522acf5b8652674c4e8d7cc2ccd4a77834e"}
 {"kind":"round","date":"2026-12-28","at":"2026-12-28T01:50:54.612Z","task":"feat/multi-turn-finish","n":2,"counts":[1,2]}
 {"kind":"eval-start","date":"2026-12-28","at":"2026-12-28T01:55:33.255Z","task":"feat/multi-turn-finish","agent":"code-evaluator","commit":"9041a47ee00cbf9505e9ecc0cc6dfd38a5a25424"}
+{"kind":"round","date":"2026-12-28","at":"2026-12-28T01:55:46.022Z","task":"feat/multi-turn-finish","n":3,"counts":[0,0]}
+{"kind":"pr","date":"2026-12-28","at":"2026-12-28T01:56:29.319Z","task":"feat/multi-turn-finish","start":"2026-12-28T00:46:44.000Z","harness":false}

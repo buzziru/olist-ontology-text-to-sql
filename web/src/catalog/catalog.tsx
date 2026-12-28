@@ -135,6 +135,8 @@ const kit = [
         ),
         rows: z.array(z.record(cell)),
         total: z.record(cell).nullable(),
+        title: z.string(),
+        whole: z.number().nullable(),
       }),
     },
     ({props}) => <DataTable {...props} />,

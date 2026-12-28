@@ -9,7 +9,7 @@ from math import isclose
 from typing import Any
 
 from text_to_sql.compiler import NO_DATA
-from text_to_sql.service import Answered, Cell, Clarified, Column, Failed, Reaction, Rejected, Table
+from text_to_sql.service import Across, Answered, Cell, Clarified, Column, Failed, Reaction, Rejected, Table
 from text_to_sql.values import Grain
 
 CATALOG = "https://github.com/buzziru/olist-ontology-text-to-sql/web/catalog/v1"
@@ -17,6 +17,8 @@ MAX_LINES = 6
 MAX_BARS = 20
 MAX_STEPS = 6
 MAX_TRENDS = 6
+MAX_COLUMNS = 12
+MAX_WIDE = 3
 MAX_HEATMAP = (31, 24)
 
 type Component = dict[str, Any]
@@ -71,13 +73,14 @@ def _parts(reaction: Reaction) -> Iterator[Component]:
 
 def _answer(reply: Answered) -> Iterator[Component]:
     table = _in_percent(reply.table)
-    if not (reply.ir.get("order_by") or reply.ir.get("limit")) and table.row_count == len(table.rows):
+    is_ordered = bool(reply.ir.get("order_by") or reply.ir.get("limit"))
+    if not is_ordered and table.row_count == len(table.rows):
         table = _sorted(table)
     yield {"component": "Scope", "basis": reply.basis, "conditions": reply.conditions}
     if table.rows:
         yield from _picture(table)
         if len(table.rows) > 1 or _keys(table):
-            yield _shown_table(table)
+            yield from _wide_tables(table) or [_shown_table(table)]
     else:
         yield _alert("info", "결과가 없습니다", "조건에 맞는 데이터가 없습니다.")
     if reply.notes:
@@ -439,14 +442,54 @@ def _chart(component: str, metric: Column, data: list[Component]) -> Component:
     return {"component": component, "title": _headed(metric), "unit": _named(metric)[1], "data": data}
 
 
-def _shown_table(table: Table) -> Component:
+def _wide_tables(table: Table) -> list[Component]:
+    """차원 둘로 나눈 결과를 지표마다 가로세로 표로 만든다. 맞지 않으면 비어 있고, 이때는 조회한 모양대로 보인다.
+
+    기간은 행에, 경과 기간과 값이 적은 쪽은 열에 둔다. 그래서 열이 너무 많으면 둘을 바꾼다.
+    """
+    keys = _keys(table)
+    metrics = range(len(keys), len(table.columns))
+    if len(keys) != 2 or table.across or table.row_count > len(table.rows) or len(metrics) > MAX_WIDE:
+        return []
+    found = {(row[0], row[1]): row for row in table.rows}
+    values = [[value for value in _values(table.rows, place, key) if value != NO_DATA] for place, key in enumerate(keys)]
+    ranks = [(bool(key.elapsed), key.grain not in _ORDERED, -len(own)) for key, own in zip(keys, values, strict=True)]
+    side = 0 if ranks[0] > ranks[1] else 1
+    if len(values[side]) > (MAX_HEATMAP[1] if keys[side].elapsed else MAX_COLUMNS):
+        side = 1 - side
+    down, across = values[1 - side], values[side]
+    if len(found) < len(table.rows) or not 2 <= len(across) <= MAX_HEATMAP[1] or len(down) < 2:
+        return []
+    if len(across) > MAX_COLUMNS and not keys[side].elapsed or 2 * len(found) < len(down) * len(across):
+        return []
+
+    def cell(y: Cell, x: Cell, place: int) -> Cell:
+        row = found.get((x, y) if side == 0 else (y, x))
+        return row[place] if row else None
+
+    headings = [Column(title=_label(x, keys[side]), kind="metric") for x in across]
+    return [
+        _shown_table(Table(
+            columns=[keys[1 - side], *headings],
+            rows=[[y, *(cell(y, x, place) for x in across)] for y in down],
+            row_count=len(down), total=None,
+            across=Across(by=Column(title=keys[side].title, kind="dimension"), metric=table.columns[place]),
+        ), total=table.total[place] if table.total else None)
+        for place in metrics
+    ]
+
+
+def _shown_table(table: Table, total: Cell = None) -> Component:
+    """`total`은 열로 펼친 표에서 행이 아니라 제목 옆에 보이는 전체 값이다."""
     by = table.across.by if table.across else None
     return {
         "component": "DataTable",
+        "title": f"{_headed(table.across.metric)} · {_named(table.across.by)[0]}별" if table.across else "",
+        "whole": total,
         "columns": [
             {
                 "key": f"c{place}",
-                "label": _headed(column, by if column.kind == "metric" else None),
+                "label": _label(_named(column)[0], by) if by and column.kind == "metric" else _headed(column),
                 "format": "number" if column.kind == "metric" else "badge" if column.dimension in TONES else "text",
                 "tones": TONES.get(column.dimension or "", {}),
             }
@@ -458,21 +501,31 @@ def _shown_table(table: Table) -> Component:
 
 
 def _sorted(table: Table) -> Table:
-    """질문이 순서를 정하지 않은 결과. 기간, 요일, 시간대는 시간순이고, 하나뿐인 범주는 첫 지표가 큰 순이다. 다른 차원은
-    처음 나온 순서로 모은다.
+    """질문이 순서를 정하지 않은 결과. 기간, 요일, 시간대, 수는 작은 것부터, 범주는 첫 지표를 더한 값이 큰 것부터 놓는다.
+    구간은 처음 나온 순서로 둔다.
     """
     keys = _keys(table)
-    if len(keys) == 1 and keys[0].dimension and not (keys[0].grain or keys[0].elapsed) and _is_number(table.rows, 1):
-        named = _is_named(keys[0], table.rows)
-        rows: list[list[Any]] = [*table.rows]
-        rows.sort(key=lambda row: (row[1] is None, -(row[1] or 0)) if named else (row[0] is None, float(row[0] or 0)))
-        return table.model_copy(update={"rows": rows})
+    if len(keys) == len(table.columns) or not _is_number(table.rows, len(keys)):
+        return table
     orders = [
-        {value: rank for rank, value in enumerate(_values(table.rows, place, column))}
+        {value: rank for rank, value in enumerate(_ranked(table.rows, place, column, len(keys)))}
         for place, column in enumerate(keys)
     ]
     rows = sorted(table.rows, key=lambda row: [order[value] for order, value in zip(orders, row, strict=False)])
     return table.model_copy(update={"rows": rows})
+
+
+def _ranked(rows: list[list[Cell]], place: int, column: Column, metric: int) -> list[Cell]:
+    values = _values(rows, place, column)
+    if not column.dimension or column.grain or column.elapsed:
+        return values
+    if not _is_named(column, [[value] for value in values]):
+        return sorted(values, key=lambda value: (value is None, float(str(value)) if value is not None else 0))
+    sums: dict[Cell, float] = {}
+    for row in rows:
+        sums[row[place]] = sums.get(row[place], 0) + float(row[metric] or 0)
+    known = {row[place] for row in rows if row[metric] is not None}
+    return sorted(values, key=lambda value: (value not in known, -sums[value]))
 
 
 def _labelled(row: Row, columns: Sequence[Column], *, total: bool = False) -> dict[str, Cell]:
@@ -505,10 +558,8 @@ def _named(column: Column) -> tuple[str, str]:
     return (found[1], found[2]) if found else (column.title, "")
 
 
-def _headed(column: Column, by: Column | None = None) -> str:
-    """`by`는 열로 펼친 차원이고, 이때 열 이름은 그 차원의 값이다."""
+def _headed(column: Column) -> str:
     name, unit = _named(column)
-    name = _label(name, by) if by else name
     return f"{name} ({unit})" if unit else name
 
 

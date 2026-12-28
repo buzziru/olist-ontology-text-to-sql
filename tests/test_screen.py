@@ -192,7 +192,7 @@ def test_cohort_is_shaded_without_its_first_month() -> None:
     assert (chart["title"], chart["xs"], chart["ys"]) == (
         "리텐션 (%)", ["0개월", "1개월", "2개월"], ["2018-06", "2018-07", "2018-08"])
     assert [column["label"] for column in drawn(reply)["DataTable"]["columns"]] == [
-        "구매 월", "0개월 (%)", "1개월 (%)", "2개월 (%)"]
+        "구매 월", "0개월", "1개월", "2개월"]
     assert chart["values"] == [[100, 0.4, 0.2], [100, 0.3, None], [100, None, None]]
     assert (chart["low"], chart["high"], chart["clipped"]) == (0.2, 0.4, True)
 
@@ -313,3 +313,45 @@ def test_dimension_with_one_value_is_left_out_of_the_picture() -> None:
     parts = drawn(answered([MONTH, STATE, ORDERS], [["2017-01-01", "SP", 2], ["2017-01-01", "RJ", 1]]))
     assert parts["BarChart"]["data"] == [{"x": "SP", "y": 2}, {"x": "RJ", "y": 1}]
     assert len(parts["DataTable"]["columns"]) == 3
+
+
+def tables(reaction: Reaction) -> list[dict[str, Any]]:
+    [message] = messages(reaction, "s")
+    return [part for part in message["createSurface"]["components"] if part["component"] == "DataTable"]
+
+
+PAYMENT = Column(title="결제 수단", kind="dimension", dimension="payment.type")
+PAID = Column(title="결제 금액(단위: 헤알)", kind="metric")
+BY_PAYMENT: list[list[Cell]] = [
+    ["boleto", "2017-01-01", 3], ["boleto", "2017-02-01", 4],
+    ["credit_card", "2017-02-01", 9], ["credit_card", "2017-01-01", 8],
+    ["voucher", "2017-02-01", 1],
+]
+
+
+def test_months_go_down_and_categories_across() -> None:
+    [table] = tables(answered([PAYMENT, MONTH, ORDERS], BY_PAYMENT, total=[None, None, 25]))
+    assert [column["label"] for column in table["columns"]] == ["구매 월", "credit_card", "boleto", "voucher"]
+    assert [list(row.values()) for row in table["rows"]] == [["2017-01", 8, 3, None], ["2017-02", 9, 4, 1]]
+    assert (table["title"], table["whole"], table["total"]) == ("주문 수 (건) · 결제 수단별", 25, None)
+
+
+def test_each_metric_has_its_own_wide_table() -> None:
+    rows: list[list[Cell]] = [[*row, 10] for row in BY_PAYMENT]
+    shown = tables(answered([PAYMENT, MONTH, ORDERS, PAID], rows))
+    assert [table["title"] for table in shown] == ["주문 수 (건) · 결제 수단별", "결제 금액 (헤알) · 결제 수단별"]
+
+
+def test_too_many_categories_go_down_instead() -> None:
+    many: list[list[Cell]] = [[f"c{n:02}", month, 100 - n] for n in range(13) for month in ("2017-01-01", "2017-02-01")]
+    [table] = tables(answered([PAYMENT, MONTH, ORDERS], many))
+    assert [column["label"] for column in table["columns"]] == ["결제 수단", "2017-01", "2017-02"]
+    assert len(table["rows"]) == 13
+
+
+def test_result_stays_long_when_widening_would_lose_something() -> None:
+    cut = answered([PAYMENT, MONTH, ORDERS], BY_PAYMENT, row_count=2000)
+    sparse = answered([PAYMENT, MONTH, ORDERS], [[f"c{n}", f"2017-0{n}-01", n] for n in range(1, 7)])
+    for reaction in (cut, sparse):
+        [table] = tables(reaction)
+        assert len(table["columns"]) == 3

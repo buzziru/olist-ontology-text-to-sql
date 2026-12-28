@@ -41,6 +41,9 @@ const tableFeats = tableFeatures({
 
 const PAGE = 10;
 
+/** Keeps the row names in sight while a wide table scrolls sideways. */
+const STUCK = "sticky left-0 z-10 bg-(--a2-surface)";
+
 const TONE: Record<Tone, string> = {
   positive:
     "bg-[color-mix(in_oklch,var(--a2-positive)_13%,transparent)] text-(--a2-positive) border-[color-mix(in_oklch,var(--a2-positive)_24%,transparent)]",
@@ -57,7 +60,16 @@ function Badge({ tone, children }: { tone: Tone; children: string }) {
   );
 }
 
-export function DataTable({ columns, rows, total }: { columns: Col[]; rows: Row[]; total: Total }) {
+type Props = {
+  columns: Col[];
+  rows: Row[];
+  total: Total;
+  title: string;
+  /** The value over the whole result, for a table whose cells do not sit under one metric column. */
+  whole: number | null;
+};
+
+export function DataTable({ columns, rows, total, title, whole }: Props) {
   const fixed = useMemo(
     () => new Set(columns.filter((c) => hasFraction(rows.map((r) => r[c.key]))).map((c) => c.key)),
     [columns, rows],
@@ -98,8 +110,12 @@ export function DataTable({ columns, rows, total }: { columns: Col[]; rows: Row[
 
   return (
     <div className="a2-card flex w-full min-w-0 flex-col overflow-hidden">
-      {showPager ? (
-        <label className="relative m-3 mb-2.5 w-56 max-w-[calc(100%-1.5rem)] self-end">
+      {title || showPager ? (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5">
+          {title ? <h3 className="text-[13px] font-semibold">{title}</h3> : null}
+          {whole !== null ? <span className="text-[13px] text-muted-foreground">합계 {formatNumber(whole)}</span> : null}
+          {showPager ? (
+        <label className="relative -mr-1 ml-auto w-56 max-w-full">
           <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
           <input
             type="search"
@@ -110,6 +126,8 @@ export function DataTable({ columns, rows, total }: { columns: Col[]; rows: Row[
             className="h-8 w-full rounded-lg border border-(--a2-line) bg-transparent pr-2 pl-8 text-[13px] outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
           />
         </label>
+          ) : null}
+        </div>
       ) : null}
       <div className="min-w-0">
         <Table className="text-[14px]">
@@ -126,8 +144,9 @@ export function DataTable({ columns, rows, total }: { columns: Col[]; rows: Row[
                     <TableHead
                       key={header.id}
                       className={cn(
-                        "h-9 bg-black/[0.015] dark:bg-white/[0.015] px-4 text-[12.5px] font-medium text-muted-foreground",
+                        "h-9 px-4 text-[12.5px] font-medium text-muted-foreground",
                         right && "text-right",
+                        col === columns[0] && STUCK,
                       )}
                     >
                       <button
@@ -157,7 +176,7 @@ export function DataTable({ columns, rows, total }: { columns: Col[]; rows: Row[
             {table.getRowModel().rows.map((row) => (
               <TableRow
                 key={row.id}
-                className="border-(--a2-line) hover:bg-black/[0.025] dark:hover:bg-white/[0.025]"
+                className="group/row border-(--a2-line) hover:bg-[color-mix(in_srgb,var(--a2-surface),var(--foreground)_3%)]"
               >
                 {row.getAllCells().map((cell) => {
                   const col = columns.find((c) => c.key === cell.column.id);
@@ -168,7 +187,7 @@ export function DataTable({ columns, rows, total }: { columns: Col[]; rows: Row[
                       className={cn(
                         "h-10 px-4 py-2 tabular-nums",
                         right ? "text-right" : "text-foreground/90",
-                        col === columns[0] && "font-medium text-foreground",
+                        col === columns[0] && cn("font-medium text-foreground", STUCK, "group-hover/row:bg-[color-mix(in_srgb,var(--a2-surface),var(--foreground)_3%)]"),
                       )}
                     >
                       <table.FlexRender cell={cell} />

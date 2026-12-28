@@ -4,35 +4,38 @@
 
 ## 지금 상태
 
-- PR 80까지 병합됐다. `main`은 `01c21aa`이고 작업 브랜치와 열린 PR은 없다. 다중 턴까지 마쳐 `docs/plan.md` 5단계의 완료 조건이 찼다.
-- 다중 턴 테스트용은 한 번 쟀고 다시 재지 않는다. 결과와 틀린 까닭은 `docs/evaluation_notes.md`의 마지막 절에 있다.
-- 저장소 이름은 `buzziru/olist-ontology-text-to-sql`이다. 이 작업을 한 클라우드 세션은 옛 이름으로 열려 `gh api`에 `buzziru/text-to-sql`을 써야 했다. 새 세션은 새 이름부터 써 본다.
+- PR 80까지 병합됐다(`main`은 `01c21aa`). 6단계(배포)의 PR 1(백엔드)을 `claude/funny-lovelace-ui1o45`에서 하고 있다.
+- 저장소 이름은 `buzziru/olist-ontology-text-to-sql`이지만 이 클라우드 세션의 `gh api`는 `buzziru/text-to-sql`을 쓴다.
 
-## 다음 할 일: 6단계(배포) 시작
+## 배포 계획(사용자 승인 2026-12-28)
 
-첫 PR의 범위는 아직 합의하지 않았다.
+구성은 Vercel(Next.js) → Cloud Run(FastAPI, 최소 인스턴스 0) → LLM API다. DB는 처음에 gold만 담은 DuckDB 파일을 함께 싣고 PR 4에서 BigQuery로 바꾼다. 주기적으로 깨우지 않고 콜드 스타트를 화면에 안내한다. Databricks는 뺀다.
 
-1. **DB를 어디에 둘지 정한다.** 사용자 결정(2026-12-28): 주기적으로 깨우지 않고, 콜드 스타트가 있다고 화면에 안내한다. 백엔드는 Cloud Run을 전제로 이야기하고 있다. 사용자가 DB 전체를 BigQuery에 올리는 방식을 물었다.
-   - BigQuery는 무료 한도(저장 10GiB, 조회 월 1TiB) 안이다. 조회는 참조한 테이블마다 최소 10MB로 센다. 결제 계정 없는 sandbox에서는 테이블이 60일 뒤 지워진다. 하루 조회량 상한(custom quota)을 걸 수 있다.
-   - 컴파일한 SQL을 sqlglot으로 BigQuery 방언으로 바꾸면 고칠 곳이 나온다(개발용 IR 124개, BigQuery에서 실행하지는 않음): 날짜 목록을 만드는 `GENERATE_ARRAY`(19), 창 함수의 `NULLS LAST`(9), 집계로 쓴 `PERCENTILE_CONT`(1), 날짜 간격의 `RANGE`(1). `IS NOT DISTINCT FROM`으로 한 조인(88)이 BigQuery에서 되는지도 본다.
-   - 메인의 추천: 첫 PR은 DuckDB 파일을 함께 싣고, BigQuery 연동은 따로 둔다.
-   - 조사 기록: `_workspace/reads/main/deploy_vercel_gcp.md`, `deploy_others.md`, `deploy_hosts.md`. Hugging Face, Render, Koyeb, Oracle은 원문을 열지 못했다.
-   - 사용자가 정한 우선순위: (1) 무료가 먼저다. (2) Databricks는 억지로 쓰지 않는다. (3) 유료는 다른 데모 앱도 함께 올릴 수 있을 때만 고려한다.
-   - Cloud Run에서 확인할 것: 콜드 스타트 시간, 지출 상한(spend cap)이 무료 한도를 빼기 전 금액으로 세는지.
-2. **첫 PR의 범위와 기준을 사용자와 합의한다.** `docs/plan.md`의 배포 결정이 바뀌면 함께 고친다.
-3. **고른 곳에 실제로 접속해 확인한다.** 계정과 토큰은 사용자가 만들고, 토큰은 채팅으로 받지 않는다. 외부 서비스에 키나 데이터를 올리기 전에 묻는다.
+1. PR 1 백엔드(진행 중)
+2. PR 2 Cloud Run 배포: 프로젝트, 결제 계정, 지출 상한, 키 등록은 사용자가 한다. 자동 배포, 옛 이미지 삭제, 콜드 스타트 측정은 Claude가 한다. 키와 데이터를 올리기 전에 묻는다. Cloud Run이 `X-Forwarded-For`의 끝에 실제 IP를 붙이는지 확인한다.
+3. PR 3 프런트엔드: 화면 앞부분을 먼저 보이고 피드백을 받는다. 기준과 조건을 둘 곳, 데이터가 없는 기간의 행을 보일 방법, 요약을 어떻게 만들지 정한다.
+4. PR 4 BigQuery: bronze, silver, gold를 모두 올리고 서버 계정에는 gold 읽기 권한만 준다. 하루 조회량 상한을 건다. 평가셋 SQL의 결과가 DuckDB와 같아야 한다.
+   - 개발용 정답 IR 124개를 sqlglot으로 바꿔 본 결과 고칠 곳: 날짜 목록의 `GENERATE_ARRAY`(19), 창 함수의 `NULLS LAST`(9), 집계로 쓴 `PERCENTILE_CONT`(1), 날짜 간격의 `RANGE`(1). `IS NOT DISTINCT FROM`으로 한 조인(88)이 되는지는 실행해 본다.
+   - 조회는 참조한 테이블마다 최소 10MB로 세고 월 1TiB까지 무료다.
 
-Databricks 방언을 확인할 때 경과 기간의 `month`를 본다. DuckDB의 `DATE_DIFF`는 달의 경계를 세는데, Databricks의 `DATEDIFF(MONTH, ...)`는 꽉 찬 달을 세는 것으로 안다(문서로 확인하지 않음).
+조사 기록: `_workspace/reads/main/deploy_vercel_gcp.md`, `deploy_others.md`, `deploy_hosts.md`.
 
-## 다음 작업 PR에 함께 넣을 것
+### PR 1의 기준
 
-- PR 80 평가와 검토의 should 셋
-  - `conditions.py`의 `_entity_group`과 `notes.py`의 `_overlap_notes`가 LLM이 이름 칸에 적은 id를 조건 줄과 안내에 그대로 보인다. `titles`를 넘겨 고친다(`_workspace/findings/fix/compared-value/r2.json` F1, F2).
-  - `scripts/evaluate.py`의 `first_answer.lock`이 작업 폴더마다 따로라, 다른 worktree에서 동시에 시작한 측정과 차례를 맞추지 않는다.
-- LLM이 받는 문장: `dialog.py`의 "앞 IR의 `filters`에 있던 조건은 `filters`에 둔다"에 예외를 적는다. 지표마다 다른 날짜로 나누면(`split_by`) 바꾸기 전 날짜의 조건은 지표마다 적는다. 지금은 검증에 걸려 다시 묻게 된다(같은 폴더 `r1.json` F5).
+- 배포용 DB: gold 테이블마다 원본과 행이 모두 같다.
+- 질문 API: IR, SQL, 결과, 기준, 조건, 안내가 돌아온다. 되묻기와 거절도 돌아온다. 후속 질문이 앞 대화를 이어받고, 클라이언트가 고친 앞 대화는 받지 않는다.
+- `/health`는 LLM과 DB를 부르지 않는다.
+- 호출 제한: IP당 하루 10회, 전체 하루 200회, 질문 300자. 서버가 다시 켜져도 센 횟수가 유지된다. 동시에 물어도 상한을 넘지 않는다. IP는 그대로 저장하지 않는다.
+- 결과 행 수나 실행 시간의 상한을 넘으면 오류 대신 안내가 나온다. 합계 행은 잘리지 않는다.
+- Docker 이미지가 메모리 1GiB 안에서 질문을 처리한다.
+- `docs/plan.md`의 배포 결정이 위 계획과 같다.
+- 조건 줄과 안내에 LLM이 이름 칸에 적은 id가 보이지 않는다(PR 80 F1, F2).
+- 다른 worktree에서 동시에 시작한 측정도 첫 답을 차례로 받는다.
+- 이어지는 질문의 안내문이 `split_by`를 쓸 때의 예외를 적는다(PR 80 r1 F5).
 
 ## 다음에 측정하면 볼 것
 
+- 이어지는 질문의 안내문에 더한 `split_by`의 예외를 LLM이 따르는지. 문장만 더했고 재지 않았다.
 - 측정 여러 개를 동시에 시작해도 `cache_write`가 한 번인지. 순서는 테스트로만 확인했다.
 - PR 80의 두 되짚기(현재 값이 없는 비교, 기간이 한쪽에만 걸린 비율)에 걸린 답을 LLM이 실제로 고치는지. 지금까지 측정에서 걸린 답이 없었다.
 

@@ -72,6 +72,13 @@ def test_nearest_gold_is_compared() -> None:
     assert differences(ir(), [far, ir()]) == ["IR 일치"]
 
 
+def test_a_matching_gold_wins_over_a_shorter_difference() -> None:
+    order = [{"by": "product_amount", "direction": "desc"}, {"by": "customer_state"}, {"by": "product_category"}]
+    same = ir(dimensions=BY_STATE, order_by=order)
+    near = ir(dimensions=BY_STATE, order_by=order, metrics=[{**AMOUNT, "display": {"decimals": 0}}])
+    assert differences(same, [near, same])[0] == "IR 일치"
+
+
 @pytest.mark.parametrize(("id_", "text", "part"), [
     ("T05", answer({"metrics": [AMOUNT]}), "답: "),
     ("D02", '{"kind": "reject", "missing": ["환율"], "reason": "없다"}', "환율"),
@@ -117,12 +124,20 @@ def test_saved_answers_go_through_todays_checks_and_grading(run: Run) -> None:
     assert regraded_rights(records, run) == [True, False, True, None, None]
 
 
+def test_answers_that_todays_code_would_ask_again_are_unknown(run: Run) -> None:
+    gold = GOLDS["D17"]["ir"][0]
+    doubted = answer({**gold, "filters": [item for item in gold["filters"] if item["kind"] == "time_range"]})
+    records = [record("D17", doubted), record("D17", doubted, answer(gold), round=2)]
+    assert regraded_rights(records, run) == [None, True]
+
+
 def test_chained_turns_follow_the_regraded_answers(run: Run) -> None:
     first, second = answer(GOLDS["MD02-1"]["ir"][0]), answer(GOLDS["MD02-2"]["ir"][0])
     failed = answer({"metrics": [{"id": "없는_지표"}]})
-    good = [record("MD02-1", first, chained=True), record("MD02-2", second, chained=True)]
-    lost = [record("MD02-1", failed, chained=True, round=2), record("MD02-2", second, chained=True, round=2)]
+    good = [record("MD02-1", first, chained=True), record("MD02-2", second, second, chained=True)]
+    lost = [record("MD02-1", failed, chained=True, round=2), record("MD02-2", second, second, chained=True, round=2)]
     stopped = [
-        record("MD02-1", failed, failed, chained=True, round=3), record("MD02-2", second, chained=True, round=3),
+        record("MD02-1", failed, failed, chained=True, round=3),
+        record("MD02-2", second, second, chained=True, round=3),
     ]
     assert regraded_rights([*good, *lost, *stopped], run) == [True, True, None, None, False, False]

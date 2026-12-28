@@ -36,7 +36,11 @@ def show_written(raws: list[Row], before: list[Row], ontology: Ontology, con: du
     """검증에 걸린 IR은 컴파일하지 않고 LLM에 알리는 까닭을 보인다."""
     for raw in raws:
         print(f"== {json.dumps(raw, ensure_ascii=False)}")
-        ir = gold_ir(raw, before, ontology)
+        try:
+            ir = gold_ir(raw, before, ontology)
+        except ValueError as error:
+            print(f"걸린 것: {error}")
+            continue
         if problems := response_problems(Answer(kind="answer", ir=ir), ontology):
             print("\n".join(f"걸린 것: {problem}" for problem in problems))
         else:

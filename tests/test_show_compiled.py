@@ -28,6 +28,14 @@ def test_written_ir_can_follow_a_question(tmp_path: Path, capsys: pytest.Capture
     assert "질문 1의 결과에 나온 것 모두" in shown(OF_SELLERS, "D28", tmp_path, capsys)
 
 
+@pytest.mark.parametrize("broken", [OF_SELLERS, {"metrics": "글"}], ids=["no_earlier_result", "wrong_shape"])
+def test_broken_ir_does_not_stop_the_rest(
+    broken: dict[str, object], tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    both = shown([broken, TOP], None, tmp_path, capsys)
+    assert "걸린 것: " in both and both.count("컴파일(") == 1
+
+
 def test_unknown_question_is_named() -> None:
     with pytest.raises(SystemExit, match="없는 문항: D999"):
         show_compiled.main(["D999"], None, None)

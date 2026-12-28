@@ -48,7 +48,8 @@ def gold_rows(folder: Path) -> dict[str, Row]:
 
 def differences(answer: IR, golds: Sequence[IR]) -> list[str]:
     """가장 가까운 정답과 다른 칸. 이름과 순서처럼 뜻이 같은 차이는 IR 일치와 같은 규칙으로 뺀다."""
-    return min((_difference(answer, gold) for gold in golds), key=lambda lines: len("".join(lines)))
+    same = [gold for gold in golds if ir_key(gold) == ir_key(answer)]
+    return min((_difference(answer, gold) for gold in same or golds), key=lambda lines: len("".join(lines)))
 
 
 def _difference(answer: IR, gold: IR) -> list[str]:
@@ -168,14 +169,16 @@ def _counts(records: list[Record]) -> dict[tuple[str, str, str], tuple[int, int]
 
 
 class Saved:
-    """저장된 응답을 받은 순서대로 돌려준다. 다 돌려준 뒤에는 멈춘 것으로 알린다."""
+    """저장된 응답을 받은 순서대로 돌려준다. 다 돌려준 뒤에 더 물으면 `ran_out`을 켜고 멈춘 것으로 알린다."""
 
     def __init__(self, texts: Sequence[str]) -> None:
         self._texts = iter(texts)
+        self.ran_out = False
 
     def generate_response[T](self, messages: Sequence[Message], response_schema: TypeAdapter[T]) -> Received[T]:
         text = next(self._texts, None)
         if text is None:
+            self.ran_out = True
             raise StoppedEarly("저장된 응답을 모두 썼다")
         return parse(text, response_schema)
 
@@ -205,9 +208,12 @@ def regraded(
                 dialogs.add(record["round"], id_, record["sentence"], "", None, run, ontology)
                 yield record, {**record, "right": False, "got": None, "attempts": []}
                 continue
-            texts = [attempt["text"] for attempt in record["attempts"]]
-            reply = ask(record["sentence"], "", Saved(texts), ontology, before)
+            saved = Saved([attempt["text"] for attempt in record["attempts"]])
+            reply = ask(record["sentence"], "", saved, ontology, before)
         except (LookupError, StoppedEarly):
+            yield record, None
+            continue
+        if saved.ran_out:
             yield record, None
             continue
         graded, failed = grade_or_error(questions[id_], reply.response, run, ontology)

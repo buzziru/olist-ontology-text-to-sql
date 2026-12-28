@@ -791,10 +791,12 @@ _SPLIT_BY = """이 지표만 결과의 차원과 다른 차원으로 나눈다.
 나눈 행에 그달에 도착한 주문 수를 놓는다. 지표마다 세는 대상이 달라 도시나 주 같은 차원이 여럿이면, 질문이 따로
 말하지 않는 한 각 지표를 그 대상의 차원으로 나눈다. `grain`과 `bins`는 결과의 차원을 따르고, 대신 쓸 차원은 값의
 종류(시간, 수치, 범주)가 같아야 한다. 도시와 주를 `dimensions`에 모두 적었으면 둘을 함께 바꾼다. 값이 `null`이면 그
-차원으로 나누지 않은 값을 모든 행에 놓는다(요일별 비율 옆의 전체 비율). IR의 `filters`는 달리 나눈 지표에도 그대로
-걸린다. 고객 주를 SP로 좁히면 판매자 주로 나눈 값도 SP 고객의 주문만 세고, 나누지 않은 비율도 전국이 아니라 SP의
-비율이 된다. 시간 차원을 바꿔도 기간은 원래 날짜에만 걸려 기간 밖의 행도 나온다. 기간 안의 행만 내려면
-대신 쓴 날짜의 기간을 그 지표의 `filters`에 함께 적는다. 결과 행만 고르려면 `DimensionHaving`을 쓴다."""
+차원으로 나누지 않은 값을 모든 행에 놓는다(요일별 비율 옆의 전체 비율).
+
+바꾸기 전 차원에 거는 조건은 IR의 `filters`에 두지 않고, 지표마다 자기 차원에 적는다. 2018년의 월별 주문 수와 그달에
+도착한 주문 수면, 주문 수의 `filters`에는 purchase_date의 2018년을, 도착한 주문 수의 `filters`에는 delivered_date의
+2018년을 적는다. 그 밖의 조건은 IR의 `filters`에 두며, 달리 나눈 지표와 `null`로 나누지 않은 지표에도 걸린다.
+고객 주를 SP로 좁히면 나누지 않은 비율도 전국이 아니라 SP의 비율이 된다."""
 type SplitBy = Annotated[dict[str, str | None], Field(description=_SPLIT_BY)]
 
 
@@ -1675,7 +1677,8 @@ class IR(_Model):
                     "나누어질 지표와 나눌 지표의 orders가 다르다. 일부 상태의 비율이면 둘 다 all로 두고 "
                     "나누어질 지표의 filters에 주문 상태를 건다"
                 )
-            split = {d.id for d in part.split(self.dimensions) if isinstance(d, DimensionRef) and d.id is not None}
+            rows = [*part.split(self.dimensions), *divide.split(self.dimensions)]
+            split = {d.id for d in rows if isinstance(d, DimensionRef) and d.id is not None}
             matched = _filtered_dimensions([*self.filters, *part.filters]) | split
             if unmatched := _filtered_dimensions(divide.filters) - matched:
                 raise ValueError(

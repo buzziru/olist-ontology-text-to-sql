@@ -258,20 +258,44 @@ def _dimension_problems(ir: IR, ontology: Ontology) -> Iterator[str]:
     for ref, op, value in conditions:
         yield from _condition_problems(ref, op, value, ontology)
     for measure in (*ir.metrics, *ir.operands()):
-        yield from _split_problems(measure, ir.dimensions, ontology)
+        yield from _split_problems(measure, ir, ontology)
     names = [*(metric.ref for metric in ir.metrics), *(ref.ref for ref in with_grouped(ir.dimensions, ontology))]
     if repeated := sorted({name for name in names if names.count(name) > 1}):
         yield f"늘 함께 나누는 차원(group_with)과 결과 열 이름이 겹친다: {repeated}. 지표나 차원의 name을 바꾼다"
 
 
-def _split_problems(measure: Measure, dimensions: list[Dimension], ontology: Ontology) -> Iterator[str]:
-    """대신 쓸 차원의 값이 원래 차원과 같은 종류인지, 늘 함께 나누는 차원이 바꾼 뒤에도 짝이고 겹치지 않는지 본다."""
-    problems = list(_broken_splits(measure, dimensions, ontology))
+def _split_problems(measure: Measure, ir: IR, ontology: Ontology) -> Iterator[str]:
+    """대신 쓸 차원이 원래 차원과 값의 종류와 짝이 맞는지, 겹치지 않는지, 원래 차원에 조건이 남지 않았는지 본다."""
+    problems = list(_broken_splits(measure, ir.dimensions, ontology))
     yield from problems
     if measure.split_by and not problems:
-        split = measure.model_copy(update={"split_by": grouped_split(measure, dimensions, ontology)})
-        if repeated := repeated_dimensions(split.split(with_grouped(dimensions, ontology))):
+        split = measure.model_copy(update={"split_by": grouped_split(measure, ir.dimensions, ontology)})
+        yield from _conditions_before_split(split, ir, ontology)
+        if repeated := repeated_dimensions(split.split(with_grouped(ir.dimensions, ontology))):
             yield f"split_by로 바꾸면 늘 함께 나누는 차원까지 내용이 같은 차원이 두 번 생긴다: {repeated}"
+
+
+def _conditions_before_split(split: Measure, ir: IR, ontology: Ontology) -> Iterator[str]:
+    """다른 차원으로 바꿔 나누면서 바꾸기 전 차원의 값을 고른 조건. 바꾼 차원의 값이 그 조건에 든 대상만으로 작아진다."""
+    picked = {id_ for item in (*ir.filters, *split.filters) if (id_ := _picked_dimension(item)) is not None}
+    for ref in with_grouped(ir.dimensions, ontology):
+        target = split.split_by.get(ref.ref)
+        if target is not None and isinstance(ref, DimensionRef) and ref.id in picked:
+            yield (
+                f"{ref.id}에 조건을 걸고 {target}로 바꿔 나누면 {target}의 값이 그 조건에 든 대상만 센다. {ref.id}의 "
+                f"조건을 IR의 filters에 두지 않고, {ref.id}로 나눈 지표마다 그 지표의 filters에 적는다. {target}로 나눈 "
+                f"지표의 filters에는 같은 조건을 {target}에 적는다"
+            )
+
+
+def _picked_dimension(item: Filter) -> str | None:
+    """값을 고르는 조건이 걸린 온톨로지 차원. 빈 값 조건과 요일, 시간대의 조건은 넣지 않는다."""
+    if isinstance(item, TimeRangeFilter):
+        return item.dimension
+    if not isinstance(item, DimensionFilter) or item.op in (Op.IS_NULL, Op.IS_NOT_NULL):
+        return None
+    grain = item.dimension.grain
+    return None if grain is not None and grain.is_extracted else item.dimension.id
 
 
 def _broken_splits(measure: Measure, dimensions: list[Dimension], ontology: Ontology) -> Iterator[str]:

@@ -33,9 +33,6 @@ SELLER_COHORT = {"id": "seller_first_sale_date", "grain": "quarter"}
 PHOTOS = {"id": "product_photo_count", "bins": [2, 4, 6]}
 SELLER_GRADE = {"metric": "order_count", "per": "seller", "bins": [10, 50], "name": "grade"}
 ORDERS = {"id": "order_count"}
-BY_ARRIVAL = {"purchase_date": "delivered_date"}
-ARRIVED = {**ORDERS, "name": "arrived", "split_by": BY_ARRIVAL}
-ARRIVED_IN_YEAR = {**YEAR, "dimension": "delivered_date"}
 CITY_GRADE = {"metric": "order_count", "per": "customer_city", "bins": [10, 50], "name": "grade"}
 CATEGORY_GRADE = {"metric": "product_amount", "per": "product_category", "bins": [1000, 5000], "name": "grade"}
 DELIVERY_DAYS = {"elapsed": {"start": "purchase_date", "end": "delivered_date", "unit": "day"}, "bins": [7, 14], "name": "days"}
@@ -172,38 +169,6 @@ CASES = {
         {"metrics": PRODUCTS, "dimensions": [{"id": "product"}, CATEGORY_GRADE]}, 0),
     "행의 도시마다 하나인 등급": Asked({"metrics": PRODUCTS, "dimensions": [{"id": "customer_city"}, CITY_GRADE]}, 0),
     "도시 등급을 고객 주로 나눔": Asked({"metrics": PRODUCTS, "dimensions": [*STATE, CITY_GRADE]}, 1),
-    "기간을 건 날짜를 바꿔 나눔": Asked({"metrics": [ORDERS, ARRIVED], "dimensions": MONTHS, "filters": [YEAR]}, 1),
-    "바꿔 나눈 날짜에도 기간을 적음": Asked(
-        {"metrics": [ORDERS, {**ARRIVED, "filters": [ARRIVED_IN_YEAR]}], "dimensions": MONTHS, "filters": [YEAR]}, 0),
-    "숨긴 지표의 날짜를 바꿔 나눔": Asked(
-        {"metrics": [ORDERS, {**ARRIVED, "hidden": True}], "dimensions": MONTHS, "filters": [YEAR],
-         "order_by": [{"by": "arrived"}]}, 1),
-    "지표에 건 기간의 날짜를 바꿔 나눔": Asked(
-        {"metrics": [{**ARRIVED, "filters": [YEAR]}], "dimensions": MONTHS}, 1),
-    "끝이 없는 기간의 날짜를 바꿔 나눔": Asked(
-        {"metrics": [ORDERS, ARRIVED], "dimensions": MONTHS,
-         "filters": [{"kind": "time_range", "dimension": "purchase_date", "start": "2018-01-01"}]}, 1),
-    "고른 달의 날짜를 바꿔 나눔": Asked(
-        {"metrics": [ORDERS, ARRIVED], "dimensions": MONTHS,
-         "filters": [{"kind": "dimension", "dimension": MONTHS[0], "op": "=", "value": "2018-03-01"}]}, 1),
-    "이름을 붙인 날짜를 바꿔 나눔": Asked(
-        {"metrics": [ORDERS, {**ARRIVED, "split_by": {"month": "delivered_date"}}],
-         "dimensions": [{**MONTHS[0], "name": "month"}], "filters": [YEAR]}, 1),
-    "뺄 지표의 날짜를 바꿔 나눔": Asked({"metrics": [ORDERS, {"id": "order_count", "name": "gap", "calc": [
-        {"type": "minus", "metric": "order_count", "split_by": BY_ARRIVAL}]}], "dimensions": MONTHS, "filters": [YEAR]}, 1),
-    "나눌 지표의 날짜를 바꿔 나눔": Asked({"metrics": [ORDERS, {"id": "order_count", "name": "ratio", "calc": [
-        {"type": "divide", "metric": "order_count", "split_by": BY_ARRIVAL}]}], "dimensions": MONTHS, "filters": [YEAR]}, 1),
-    "날짜를 바꿔 나눈 이동평균": Asked({"metrics": [ORDERS, ARRIVED, {**ARRIVED, "name": "smoothed", "calc": [
-        {"type": "moving_average", "along": "purchase_date", "n": 3}]}], "dimensions": MONTHS, "filters": [YEAR]}, 1),
-    "기간 없이 날짜를 바꿔 나눔": Asked({"metrics": [ORDERS, ARRIVED], "dimensions": MONTHS}, 0),
-    "날짜로 나누지 않은 전체 값": Asked(
-        {"metrics": [ORDERS, {**ARRIVED, "split_by": {"purchase_date": None}}], "dimensions": MONTHS, "filters": [YEAR]}, 0),
-    "결과 행을 having으로 고름": Asked(
-        {"metrics": [ORDERS, ARRIVED], "dimensions": MONTHS, "filters": [YEAR],
-         "having": [{"dimension": "purchase_date", "op": "<", "value": "2018-01-01"}]}, 0),
-    "고객 주를 판매자 주로 바꿔 나눔": Asked(
-        {"metrics": [ORDERS, {**ARRIVED, "split_by": {"customer_state": "seller_state"}}], "dimensions": STATE,
-         "filters": [YEAR, {"kind": "dimension", "dimension": STATE[0], "op": "=", "value": "SP"}]}, 0),
     "행의 카테고리마다 하나인 등급": Asked(
         {"metrics": PRODUCTS, "dimensions": [{"id": "product_category"}, CATEGORY_GRADE]}, 0),
     "카테고리 등급을 고객 주로 나눔": Asked({"metrics": PRODUCTS, "dimensions": [*STATE, CATEGORY_GRADE]}, 1),

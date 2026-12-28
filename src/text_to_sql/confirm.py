@@ -40,7 +40,7 @@ def points_to_confirm(response: Response, ontology: Ontology) -> list[str]:
     ir = response.ir
     return [*_ranges_left_out(ir, ontology), *_places_left_out(ir, ontology), *_wholes_left_out(ir),
             *_ranges_in_rows(ir, ontology), *_cohort_times_in_rows(ir, ontology),
-            *_rows_out_of_range(ir, ontology), *_values_left_out(ir), *_percents_written_whole(ir), *_top_not_chosen(ir), *_graded_before_choosing(ir),
+            *_values_left_out(ir), *_percents_written_whole(ir), *_top_not_chosen(ir), *_graded_before_choosing(ir),
             *_ranked_before_having(ir), *_last_place_first(ir), *_off_the_default_date(ir, ontology),
             *_later_orders_of_new_customers(ir, ontology)]
 
@@ -237,36 +237,6 @@ def _cohort_times_in_rows(ir: IR, ontology: Ontology) -> Iterator[str]:
                 f"{start.ref}: 시작 시점으로 묶은 코호트 표인데 {time.ref}도 행으로 나온다. 코호트 표의 양식대로 "
                 f"{time.ref}를 spread에 적고, 질문이 행이나 다른 모양을 말했으면 그대로 답한다"
             )
-
-
-def _rows_out_of_range(ir: IR, ontology: Ontology) -> Iterator[str]:
-    """날짜 조건을 건 시간 차원을 다른 날짜로 바꿔 나누면서, 바꾼 날짜에는 조건을 걸지 않은 지표.
-
-    이동평균은 뺀다. 두 날짜에 모두 기간을 걸면 범위의 앞부분을 채울 값이 없다.
-    """
-    refs = {ref.ref: ref.id for ref in ir.dimensions if isinstance(ref, DimensionRef)}
-    chosen = {having.dimension for having in ir.having if isinstance(having, DimensionHaving)}
-    for metric in ir.metrics:
-        if any(isinstance(calc, MovingAverage) for calc in metric.calc):
-            continue
-        for measure in (metric, *(calc for calc in metric.calc if isinstance(calc, (Minus, Divide)))):
-            dated = {id_ for item in (*ir.filters, *measure.filters) for id_ in _dated(item, ontology)}
-            for ref, target in measure.split_by.items():
-                if target is not None and refs.get(ref) in dated and target not in dated and ref not in chosen:
-                    yield (
-                        f"{metric.ref}: 기간은 {refs[ref]}에 걸었는데 {target}로 나누어 그 기간 밖의 행도 나온다. 질문한 "
-                        f"기간의 행만 내려면 {target}의 기간을 split_by를 적은 곳의 filters에 더하고, 기간 밖의 행도 물었으면 "
-                        "그대로 답한다"
-                    )
-
-
-def _dated(item: Filter, ontology: Ontology) -> list[str]:
-    """날짜 조건이 걸린 시간 차원의 id. 날짜 조건이 아니면 비어 있다."""
-    if isinstance(item, TimeRangeFilter):
-        return [item.dimension]
-    if not isinstance(item, DimensionFilter) or item.value is None or item.dimension.id is None:
-        return []
-    return [item.dimension.id] if _time_dimension(item.dimension, ontology) is not None else []
 
 
 def _time_dimension(ref: Dimension, ontology: Ontology) -> TimeDimension | None:

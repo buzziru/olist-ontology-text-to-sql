@@ -34,7 +34,7 @@ def main(question: str, model: str, effort: Effort) -> None:
         if isinstance(reply.response, Answer):
             compiled = compile_ir(reply.response.ir, ontology)
             print("SQL:", compiled.sql())
-            columns, rows = compiled.shown(con.execute(compiled.sql()).fetchall())
+            columns, rows = compiled.displayed(con.execute(compiled.sql()).fetchall())
             print("열:", ", ".join(columns))
             for row in rows[:SHOWN_ROWS]:
                 print(row)

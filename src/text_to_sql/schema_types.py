@@ -9,6 +9,7 @@ GUIDE = (
 
 _LIMITS = {
     "minimum": "{} 이상",
+    "maximum": "{} 이하",
     "exclusiveMinimum": "{} 초과",
     "exclusiveMaximum": "{} 미만",
     "minItems": "{}개 이상",

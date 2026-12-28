@@ -41,6 +41,9 @@ class _Model(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
 
+type DisplayUnit = Literal["thousand", "ten_thousand", "million", "percent"]
+
+
 _COARSER_GRAINS = {
     Grain.DAY: frozenset(
         {Grain.WEEK, Grain.MONTH, Grain.QUARTER, Grain.YEAR, Grain.DAY_OF_WEEK, Grain.MONTH_OF_YEAR}
@@ -1047,6 +1050,25 @@ _CALC_CHAINS = frozenset(
 )
 
 
+class Display(_Model):
+    """지표 열을 보일 때의 단위와 반올림. 질문이 말했을 때만 적는다(천 헤알 단위로, 소수 첫째 자리까지, 퍼센트로).
+
+    보일 때만 바꾸고 `filters`, `having`, `order_by`와 계산에는 바꾸지 않은 값을 쓴다. 조건의 값도 바꾸지 않은 단위로
+    적는다. `unit`은 thousand면 천, ten_thousand면 만, million이면 백만으로 나누고, percent면 비율에 100을 곱한다.
+    `decimals`는 반올림해 남길 소수 자릿수다. 정수면 0이고, 음수면 정수 자리에서 반올림한다(백의 자리까지는 -2).
+    화폐를 바꾸는 단위는 없다.
+    """
+
+    unit: DisplayUnit | None = None
+    decimals: int | None = Field(default=None, ge=-6, le=6)
+
+    @model_validator(mode="after")
+    def _check(self) -> Self:
+        if self.unit is None and self.decimals is None:
+            raise ValueError("display에는 unit이나 decimals를 적는다. 바꿔 보일 것이 없으면 display를 적지 않는다")
+        return self
+
+
 class MetricRef(Measure):
     """결과의 지표 열 하나. `calc`가 있으면 지표 값 대신 그 계산 결과가 열이 된다.
 
@@ -1071,6 +1093,7 @@ class MetricRef(Measure):
     calc: list[Calc] = []
     name: str | None = None
     hidden: bool = False
+    display: Display | None = None
 
     @property
     def ref(self) -> str:
@@ -1098,7 +1121,7 @@ class ValueAggregate(Measure, _ValueSummary):
     `filters`에 적는다. `percentile`은 값이 작은 쪽부터 센 위치의 값이고 위치는 `at`에 적는다. 판매자별 주문
     수의 하위 10%가 갈리는 값은 at 10, per seller, of metric order_count다. 상위 10%가 갈리는 값은 at 90이다.
     `per`에 개체를 둘 이상 적으면 조합마다 한 번 센다.
-    `hidden`은 `MetricRef`와 같다.
+    `hidden`과 `display`는 `MetricRef`와 같다.
     """
 
     per: Per
@@ -1106,6 +1129,7 @@ class ValueAggregate(Measure, _ValueSummary):
     calc: list[Calc] = []
     name: str
     hidden: bool = False
+    display: Display | None = None
 
     @model_validator(mode="after")
     def _check(self) -> Self:

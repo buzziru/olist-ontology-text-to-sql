@@ -164,6 +164,7 @@ def main(
             "right": graded.result,
             "right_at_first": right_at_first(reply, lambda response: grade_response(response)[0].result),
             "ir_right": graded.ir,
+            "display_right": graded.display,
             "attempts": [
                 {"text": attempt.text, "problems": attempt.problems, "doubts": attempt.doubts}
                 for attempt in reply.attempts

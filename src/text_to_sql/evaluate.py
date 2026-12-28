@@ -12,7 +12,7 @@ from text_to_sql.baseline import SqlAnswer
 from text_to_sql.compare import Row, ir_key, same_answer
 from text_to_sql.compiler import TOTAL, compile_ir
 from text_to_sql.grouped import with_grouped
-from text_to_sql.ir import IR, Dimension, EntityDimension, PairDimension
+from text_to_sql.ir import IR, Dimension, EntityDimension, MetricRef, PairDimension, ResultMetric
 from text_to_sql.ontology import Ontology
 from text_to_sql.response import Answer, Clarification, Rejection
 
@@ -36,10 +36,14 @@ class Question(BaseModel):
 
 @dataclass(frozen=True)
 class Grade:
-    """`result`는 답이 맞았는지, `ir`은 정답 IR과 같은지다. IR로 답할 문항이 아니거나 IR로 답하지 않으면 `ir`이 없다."""
+    """`result`는 답이 맞았는지, `ir`은 정답 IR과 같은지다. IR로 답할 문항이 아니거나 IR로 답하지 않으면 `ir`이 없다.
+
+    `display`는 질문이 정한 단위와 반올림을 따랐는지이고, 질문이 정하지 않았으면 없다. 따르지 않은 답은 틀린 것이다.
+    """
 
     result: bool
     ir: bool | None = None
+    display: bool | None = None
 
 
 def load_questions(path: Path) -> list[Question]:
@@ -54,7 +58,9 @@ def grade(
         case "normal", Answer(ir=ir):
             right_ir = ir_key(ir) in {ir_key(gold) for gold in question.ir}
             compiled = compile_ir(ir, ontology)
-            return Grade(_is_right(question, compiled.shown(run(compiled.sql()))[1], run, ontology), right_ir)
+            is_right = _is_right(question, compiled.shown(run(compiled.sql()))[1], run, ontology)
+            displayed = _follows_display(question.ir, ir)
+            return Grade(is_right and displayed is not False, right_ir, displayed)
         case "normal", SqlAnswer(sql=sql):
             return Grade(_is_right(question, run(sql), run, ontology))
         case "ambiguous", Clarification():
@@ -86,6 +92,25 @@ def _is_right(question: Question, rows: Sequence[Row], run: Run, ontology: Ontol
         if same_answer(run(sql), rows, len(dimensions), _asked_order(ir, len(dimensions)), ranges, blanks):
             return True
     return False
+
+
+def _follows_display(golds: Sequence[IR], ir: IR) -> bool | None:
+    """정답이 단위나 자릿수를 정한 지표마다 답의 같은 지표도 그렇게 보이는지. 정답이 비워 둔 자릿수는 보지 않는다."""
+    if not any(metric.display for gold in golds for metric in gold.shown_metrics):
+        return None
+
+    def key(metric: ResultMetric) -> tuple[str, list[str]]:
+        return metric.id if isinstance(metric, MetricRef) else metric.aggregate, [calc.type for calc in metric.calc]
+
+    def follows(asked: ResultMetric) -> bool:
+        wanted = asked.display
+        return wanted is None or any(
+            found.display is not None and key(found) == key(asked) and found.display.unit == wanted.unit
+            and wanted.decimals in (None, found.display.decimals)
+            for found in ir.shown_metrics
+        )
+
+    return any(all(map(follows, gold.shown_metrics)) for gold in golds)
 
 
 def _names_ranges(ref: Dimension) -> bool:

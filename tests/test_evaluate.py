@@ -39,7 +39,8 @@ def rows_of(con: duckdb.DuckDBPyConnection, sql: str) -> list[tuple[object, ...]
 )
 def test_gold_answers_are_right(question: Question, con: duckdb.DuckDBPyConnection) -> None:
     for ir, sql in zip(question.ir, question.sql, strict=True):
-        assert graded(question, Answer(kind="answer", ir=ir), con) == Grade(True, True)
+        found = graded(question, Answer(kind="answer", ir=ir), con)
+        assert (found.result, found.ir) == (True, True)
         assert graded(question, SqlAnswer(kind="answer", sql=sql), con) == Grade(True)
 
 
@@ -202,3 +203,38 @@ def test_schema_baseline_gets_nothing_from_the_ontology(con: duckdb.DuckDBPyConn
 def test_confidence_interval() -> None:
     low, high = confidence(32, 40)
     assert (round(low, 3), round(high, 3)) == (0.652, 0.895)
+
+
+class DisplayCase(NamedTuple):
+    asked: dict[str, Any] | None
+    given: dict[str, Any] | None
+    follows: bool | None
+
+
+THOUSAND = {"unit": "thousand", "decimals": 1}
+DISPLAY_CASES = {
+    "그대로": DisplayCase(THOUSAND, THOUSAND, True),
+    "빠뜨림": DisplayCase(THOUSAND, None, False),
+    "다른 단위": DisplayCase(THOUSAND, {"unit": "million", "decimals": 1}, False),
+    "다른 자릿수": DisplayCase(THOUSAND, {"unit": "thousand", "decimals": 0}, False),
+    "정하지 않은 자릿수": DisplayCase({"unit": "thousand"}, THOUSAND, True),
+    "정하지 않은 단위": DisplayCase({"decimals": 1}, THOUSAND, False),
+    "묻지 않음": DisplayCase(None, THOUSAND, None),
+}
+
+
+@pytest.mark.parametrize("case", DISPLAY_CASES.values(), ids=DISPLAY_CASES.keys())
+def test_an_answer_must_follow_the_display_the_question_asked(
+    case: DisplayCase, con: duckdb.DuckDBPyConnection
+) -> None:
+    question = BY_ID["D32"]
+    [gold] = question.ir
+
+    def shown(display: dict[str, Any] | None) -> IR:
+        raw = gold.model_dump(mode="json", serialize_as_any=True)
+        raw["metrics"][0]["display"] = display
+        return IR.model_validate(raw)
+
+    asked = question.model_copy(update={"ir": [shown(case.asked)]})
+    graded = grade(asked, Answer(kind="answer", ir=shown(case.given)), lambda sql: con.sql(sql).fetchall(), ONTOLOGY)
+    assert (graded.result, graded.display) == (case.follows is not False, case.follows)

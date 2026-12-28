@@ -1,0 +1,70 @@
+from decimal import Decimal
+from typing import Any, NamedTuple
+
+import pytest
+from pydantic import ValidationError
+from rule_sql import LOADED as ONTOLOGY
+
+from text_to_sql.compiler import compile_ir
+from text_to_sql.display import display_value
+from text_to_sql.ir import IR, Display
+
+
+class Shown(NamedTuple):
+    value: int | float | Decimal | None
+    display: dict[str, Any]
+    text: str
+
+
+CASES = {
+    "천 단위": Shown(Decimal("63286.67"), {"unit": "thousand", "decimals": 1}, "63.3"),
+    "만 단위": Shown(63286, {"unit": "ten_thousand"}, "6.3286"),
+    "백만 단위": Shown(10577147.11, {"unit": "million", "decimals": 2}, "10.58"),
+    "퍼센트": Shown(0.3399900800595133, {"unit": "percent", "decimals": 1}, "34.0"),
+    "5는 올림": Shown(2.5, {"decimals": 0}, "3"),
+    "음수의 5": Shown(-2.5, {"decimals": 0}, "-3"),
+    "백의 자리": Shown(1250, {"decimals": -2}, "1300"),
+    "빈 값": Shown(None, {"decimals": 1}, "None"),
+    "참거짓": Shown(True, {"decimals": 1}, "True"),
+}
+
+
+@pytest.mark.parametrize("case", CASES.values(), ids=CASES.keys())
+def test_value_is_scaled_then_rounded(case: Shown) -> None:
+    assert str(display_value(case.value, Display.model_validate(case.display))) == case.text
+
+
+def test_display_without_anything_to_change_is_rejected() -> None:
+    with pytest.raises(ValidationError, match="unit이나 decimals"):
+        Display()
+
+
+AMOUNT = {"id": "product_amount", "display": {"unit": "thousand", "decimals": 1}}
+STATE, YEAR = {"id": "customer_state"}, {"id": "purchase_date", "grain": "year", "name": "year"}
+
+
+def test_only_the_displayed_column_changes() -> None:
+    ir = {"metrics": [{"id": "customer_count", "hidden": True}, {"id": "order_count"}, AMOUNT], "dimensions": [STATE],
+          "order_by": [{"by": "customer_count"}]}
+    compiled = compile_ir(IR.model_validate(ir), ONTOLOGY)
+    rows = [("SP", 1234, Decimal("5678.9"))]
+    assert compiled.shown(rows) == (["customer_state", "order_count", "product_amount"], rows)
+    assert compiled.displayed(rows) == (
+        ["customer_state", "order_count", "product_amount(단위: 천)"], [("SP", 1234, Decimal("5.7"))]
+    )
+
+
+def test_every_spread_column_is_displayed() -> None:
+    ir = {"metrics": [AMOUNT], "dimensions": [STATE, YEAR], "spread": {"dimension": "year"}}
+    compiled = compile_ir(IR.model_validate(ir), ONTOLOGY)
+    names, [row] = compiled.displayed([("SP", 2017, Decimal(1000), 1), ("SP", 2018, Decimal(2000), 2)])
+    assert names == ["customer_state", "2017(단위: 천)", "2018(단위: 천)"]
+    assert row == ("SP", Decimal("1.0"), Decimal("2.0"))
+
+
+def test_the_condition_and_the_query_use_the_unchanged_value() -> None:
+    ir = {"metrics": [{"id": "product_amount"}], "dimensions": [STATE],
+          "having": [{"column": "product_amount", "op": ">=", "value": 5000}]}
+    plain = compile_ir(IR.model_validate(ir), ONTOLOGY)
+    shown = compile_ir(IR.model_validate({**ir, "metrics": [AMOUNT]}), ONTOLOGY)
+    assert (plain.sql(), plain.conditions) == (shown.sql(), shown.conditions)

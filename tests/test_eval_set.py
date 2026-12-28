@@ -381,6 +381,7 @@ def test_gold_ir_fits_ontology(pair: Pair) -> None:
 
 
 LINKS = {"조건", "기간", "차원", "지표", "앞 대상", "앞 묶음"}
+DEV_LINKS = {*LINKS, "표시"}
 
 
 def dialog_problems(dialogs: list[Item]) -> list[str]:
@@ -453,5 +454,5 @@ def test_corrections_start_from_a_wrong_answer_and_keep_the_gold_of_the_question
 @pytest.mark.parametrize("name", DIALOGS)
 def test_each_dialog_set_covers_every_link_and_kind(name: str) -> None:
     turns = [turn for dialog in DIALOGS[name] for turn in dialog["turns"]]
-    assert {link for turn in turns for link in turn["links"]} == LINKS
+    assert {link for turn in turns for link in turn["links"]} == (DEV_LINKS if name == "dev" else LINKS)
     assert {turn["kind"] for turn in turns} == {"normal", "ambiguous", "reject"}

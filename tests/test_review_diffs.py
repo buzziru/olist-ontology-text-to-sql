@@ -37,11 +37,29 @@ def test_last_evaluated_commit_takes_highest_round(tmp_path: Path) -> None:
     assert review_diffs.last_evaluated_commit(tmp_path) == "c"
 
 
-def test_pick_base_prefers_explicit_then_findings(tmp_path: Path) -> None:
-    assert review_diffs.pick_base(None, tmp_path) is None
-    (tmp_path / "r1.json").write_text(json.dumps({"commit": "a"}), encoding="utf-8")
-    assert review_diffs.pick_base(None, tmp_path) == "a"
-    assert review_diffs.pick_base("x", tmp_path) == "x"
+def test_pick_base_skips_commits_already_in_main(tmp_path: Path) -> None:
+    repo, findings = tmp_path / "repo", tmp_path / "findings"
+    repo.mkdir()
+    findings.mkdir()
+
+    def commit(message: str) -> str:
+        review_diffs.git(
+            "-c", "user.name=t", "-c", "user.email=t@t", "-c", "core.hooksPath=", "-c", "commit.gpgsign=false",
+            "commit", "-q", "--allow-empty", "-m", message, cwd=repo,
+        )
+        return review_diffs.git("rev-parse", "HEAD", cwd=repo)
+
+    review_diffs.git("init", "-q", cwd=repo)
+    merged, forked = commit("옛 브랜치에서 평가"), commit("main")
+    review_diffs.git("update-ref", "refs/remotes/origin/main", forked, cwd=repo)
+    evaluated = commit("이번 브랜치에서 평가")
+    commit("고침")
+    assert review_diffs.pick_base(None, findings, repo) == forked
+    (findings / "r1.json").write_text(json.dumps({"commit": merged}), encoding="utf-8")
+    assert review_diffs.pick_base(None, findings, repo) == forked
+    (findings / "r2.json").write_text(json.dumps({"commit": evaluated}), encoding="utf-8")
+    assert review_diffs.pick_base(None, findings, repo) == evaluated
+    assert review_diffs.pick_base("x", findings, repo) == "x"
 
 
 @pytest.fixture

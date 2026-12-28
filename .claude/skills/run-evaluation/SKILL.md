@@ -17,7 +17,7 @@ description: PR을 열기 전에 평가 에이전트와 PR 전 검토 에이전�
 4. `uv run python .claude/hooks/review_diffs.py make`로 지금 커밋의 diff를 두 파일로 나눈다. 같은 줄을 두 에이전트가 되풀이해 읽지 않게 하려는 것이다.
    - `outputs.diff`: 산출물의 diff이고 평가가 본다. `CLAUDE.md`는 산출물 경로 아래에 있어도 하네스 파일이므로 들지 않는다.
    - `rest.diff`: 나머지의 diff이고 검토가 본다. 회고(`docs/retrospectives/`)는 두 파일에서 모두 빠진다.
-   - 비교 기준은 앞 라운드 findings의 커밋이고, 처음에는 `origin/main`과 갈라진 지점이다. 검토만 받는 작업의 2라운드는 `make --base <1라운드 커밋>`으로 기준을 준다.
+   - 비교 기준은 앞 라운드 findings의 커밋이고, 처음이거나 그 커밋이 이미 `origin/main`에 들었으면 `origin/main`과 갈라진 지점이다. 검토만 받는 작업의 2라운드는 `make --base <1라운드 커밋>`으로 기준을 준다.
 
 평가를 부른 뒤에는 이 PR에 일을 더하지 않는다. 사용자가 일을 더하면 다음 PR에 넣는다고 알리고, 이 PR에 넣으라고 하면 따른다.
 

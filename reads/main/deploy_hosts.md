@@ -62,3 +62,8 @@ URL 약어: DB=https://docs.databricks.com/aws/en , HF=https://huggingface.co/do
 ## 결정에 걸리는 점(내 추론)
 - 무료로 HF를 쓰려면 ZeroGPU Gradio Space가 남는 길이고, CPU 전용 앱에는 더미 우회가 필요해 보인다.
 - MotherDuck, DuckDB 파일, Render 조건은 질문에 없어 조사하지 않았다.
+
+## 조사 뒤의 판단과 사용자 결정(2026-12-28, 메인이 덧붙임)
+- 메인의 제안: 백엔드는 ZeroGPU 대신 Render, DB는 Databricks 접속부터 시험. 사용자는 채택하지 않았다.
+- 사용자 결정: 처음에 준 선택지가 좁았을 수 있으므로, 콜드 스타트 없이 백엔드와 DB를 쓰는 방식을 다음 세션에서 처음부터 조사한다.
+- 이 문서의 한계: 두 배포처만 보았고, 콜드 스타트를 기준으로 견주지 않았다. Databricks warehouse가 멈춘 뒤 다시 켜지는 시간도 보지 않았다.

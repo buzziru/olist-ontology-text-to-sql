@@ -1,0 +1,183 @@
+'use client';
+
+import dynamic from 'next/dynamic';
+import {useEffect, useRef, useState} from 'react';
+import {EXAMPLES, type Example} from '@/examples/examples';
+import {ask, wake} from './api';
+import {Composer} from './Composer';
+import {load, save, type Session, type Turn} from './sessions';
+import {Sidebar} from './Sidebar';
+
+const Answer = dynamic(() => import('./Answer').then(module => module.Answer), {ssr: false});
+
+type Server = 'waking' | 'ready' | 'down';
+
+export function Chat() {
+  const [sessions, setSessions] = useState<Session[]>([]);
+  const [current, setCurrent] = useState<string | null>(null);
+  const [asking, setAsking] = useState<string | null>(null);
+  const [server, setServer] = useState<Server>('waking');
+  const [menuOpen, setMenuOpen] = useState(false);
+  const end = useRef<HTMLDivElement>(null);
+  const session = sessions.find(one => one.id === current);
+  const count = session?.turns.length ?? 0;
+
+  useEffect(() => {
+    setSessions(load());
+    wake().then(() => setServer('ready'), () => setServer('down'));
+  }, []);
+
+  useEffect(() => {
+    if (count > 1) end.current?.scrollIntoView({behavior: 'smooth', block: 'start'});
+  }, [count]);
+
+  function change(id: string, next: (found: Session) => Session) {
+    setSessions(before => {
+      const after = before.map(one => (one.id === id ? next(one) : one));
+      save(after);
+      return after;
+    });
+  }
+
+  function open(turn: Turn): string {
+    const id = crypto.randomUUID();
+    const made: Session = {
+      id,
+      title: turn.question,
+      turns: [turn],
+      dialog: turn.reply?.dialog ?? null,
+      closed: false,
+    };
+    setSessions(before => {
+      const after = [made, ...before];
+      save(after);
+      return after;
+    });
+    setCurrent(id);
+    return id;
+  }
+
+  function show(example: Example) {
+    const seen = sessions.find(one => one.title === example.question && one.turns.length === 1 && one.turns[0]?.reply);
+    if (seen) setCurrent(seen.id);
+    else open({question: example.question, reply: example.reply});
+    setMenuOpen(false);
+  }
+
+  async function send(question: string) {
+    if (asking || session?.closed) return;
+    const dialog = session?.dialog ?? null;
+    const id = session?.id ?? open({question});
+    if (session) change(id, one => ({...one, turns: [...one.turns, {question}]}));
+    setAsking(id);
+    const finish = (part: Partial<Turn>, rest: Partial<Session> = {}) =>
+      change(id, one => ({
+        ...one,
+        ...rest,
+        turns: one.turns.map((turn, place) => (place === one.turns.length - 1 ? {...turn, ...part} : turn)),
+      }));
+    try {
+      const reply = await ask(question, dialog);
+      setServer('ready');
+      finish({reply}, reply.kind === 'failed' ? {} : {dialog: reply.dialog ?? null, closed: !reply.dialog});
+    } catch (error) {
+      finish({error: error instanceof Error ? error.message : String(error)});
+    } finally {
+      setAsking(null);
+    }
+  }
+
+  const composer = (
+    <Composer
+      key={current ?? 'new'}
+      busy={asking !== null}
+      placeholder={session ? '이어서 물어보세요' : '예: 2018년 주별 주문 수는?'}
+      onSend={send}
+    />
+  );
+
+  return (
+    <div className="shell">
+      <Sidebar
+        sessions={sessions}
+        current={current}
+        open={menuOpen}
+        onClose={() => setMenuOpen(false)}
+        onNew={() => {
+          setCurrent(null);
+          setMenuOpen(false);
+        }}
+        onPick={id => {
+          setCurrent(id);
+          setMenuOpen(false);
+        }}
+        onExample={show}
+      />
+      <main className="main">
+        <button className="menu-button" onClick={() => setMenuOpen(true)} aria-label="메뉴 열기">
+          <svg viewBox="0 0 20 20" aria-hidden="true">
+            <path d="M3 6h14M3 10h14M3 14h14" />
+          </svg>
+        </button>
+        {!session ? (
+          <section className="start">
+            <h1>브라질 쇼핑몰 데이터에 물어보세요</h1>
+            <p className="lead">2016년부터 2018년까지의 Olist 주문 약 10만 건을 한국어로 조회합니다.</p>
+            {composer}
+            <ServerState server={server} />
+            <ul className="examples" aria-label="예시 질문">
+              {EXAMPLES.map(example => (
+                <li key={example.question}>
+                  <button onClick={() => show(example)}>{example.question}</button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : (
+          <>
+            <div className="thread">
+              {session.turns.map((turn, place) => {
+                const last = place === session.turns.length - 1;
+                return (
+                  <article key={place} className="turn" ref={last ? end : undefined}>
+                    <h2 className="question">{turn.question}</h2>
+                    {turn.reply && (
+                      <Answer screen={turn.reply.screen} onAsk={last && !session.closed ? send : undefined} />
+                    )}
+                    {turn.error && <p className="error">{turn.error}</p>}
+                    {last && asking === session.id && (
+                      <p className="waiting" role="status">
+                        {server === 'waking' ? '서버를 켜고 있습니다. 처음에는 더 걸릴 수 있습니다' : '질문을 조회로 옮기고 있습니다'}
+                      </p>
+                    )}
+                  </article>
+                );
+              })}
+            </div>
+            <div className="dock">
+              {session.closed ? (
+                <p className="closed">
+                  한 대화에서는 질문 5개까지 이어 물을 수 있습니다.
+                  <button onClick={() => setCurrent(null)}>새 대화</button>
+                </p>
+              ) : (
+                composer
+              )}
+            </div>
+          </>
+        )}
+      </main>
+    </div>
+  );
+}
+
+function ServerState({server}: {server: Server}) {
+  if (server === 'ready') return null;
+  return (
+    <p className="server" role="status">
+      {server === 'waking'
+        ? '서버를 켜고 있습니다. 그동안 아래 예시의 답은 바로 볼 수 있습니다.'
+        : '서버에 연결하지 못했습니다. 아래 예시의 답은 볼 수 있습니다.'}
+    </p>
+  );
+}

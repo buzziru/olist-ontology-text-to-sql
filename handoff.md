@@ -12,11 +12,13 @@
 
 첫 PR의 범위는 아직 합의하지 않았다.
 
-1. **배포 방식 결정을 기다린다.** 조사는 마쳤다(2026-12-28). 메인의 추천은 Cloud Run(최소 인스턴스 0)에 gold만 담은 DuckDB 파일을 함께 싣고 Cloud Scheduler로 5분마다 `/health`를 부르는 것이다. 대안은 늘 켜 둔 Fly.io Free Machine(512MB)과 Vercel Python 함수다. 사용자는 아직 정하지 않았다.
+1. **DB를 어디에 둘지 정한다.** 사용자 결정(2026-12-28): 주기적으로 깨우지 않고, 콜드 스타트가 있다고 화면에 안내한다. 백엔드는 Cloud Run을 전제로 이야기하고 있다. 사용자가 DB 전체를 BigQuery에 올리는 방식을 물었다.
+   - BigQuery는 무료 한도(저장 10GiB, 조회 월 1TiB) 안이다. 조회는 참조한 테이블마다 최소 10MB로 센다. 결제 계정 없는 sandbox에서는 테이블이 60일 뒤 지워진다. 하루 조회량 상한(custom quota)을 걸 수 있다.
+   - 컴파일한 SQL을 sqlglot으로 BigQuery 방언으로 바꾸면 고칠 곳이 나온다(개발용 IR 124개, BigQuery에서 실행하지는 않음): 날짜 목록을 만드는 `GENERATE_ARRAY`(19), 창 함수의 `NULLS LAST`(9), 집계로 쓴 `PERCENTILE_CONT`(1), 날짜 간격의 `RANGE`(1). `IS NOT DISTINCT FROM`으로 한 조인(88)이 BigQuery에서 되는지도 본다.
+   - 메인의 추천: 첫 PR은 DuckDB 파일을 함께 싣고, BigQuery 연동은 따로 둔다.
    - 조사 기록: `_workspace/reads/main/deploy_vercel_gcp.md`, `deploy_others.md`, `deploy_hosts.md`. Hugging Face, Render, Koyeb, Oracle은 원문을 열지 못했다.
    - 사용자가 정한 우선순위: (1) 무료가 먼저다. (2) Databricks는 억지로 쓰지 않는다. (3) 유료는 다른 데모 앱도 함께 올릴 수 있을 때만 고려한다.
-   - Cloud Run에서 확인할 것: 5분마다 부르면 인스턴스가 실제로 유지되는지(문서에 보장 없음), 콜드 스타트 시간, 지출 상한(spend cap)이 무료 한도를 빼기 전 금액으로 세는지.
-   - Fly.io에서 확인할 것: 512MB에서 FastAPI까지 올렸을 때의 메모리(FastAPI 없이 약 350MB), 카드 등록 뒤 $5를 넘는 청구를 막을 방법(Free 한도를 넘으면 Developer로 바뀌어 과금된다).
+   - Cloud Run에서 확인할 것: 콜드 스타트 시간, 지출 상한(spend cap)이 무료 한도를 빼기 전 금액으로 세는지.
 2. **첫 PR의 범위와 기준을 사용자와 합의한다.** `docs/plan.md`의 배포 결정이 바뀌면 함께 고친다.
 3. **고른 곳에 실제로 접속해 확인한다.** 계정과 토큰은 사용자가 만들고, 토큰은 채팅으로 받지 않는다. 외부 서비스에 키나 데이터를 올리기 전에 묻는다.
 

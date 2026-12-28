@@ -189,7 +189,7 @@ def main(
     jobs = remaining(all_jobs, received)
     note = "중간에 멈춤"
     try:
-        records, missed = collect(answer, jobs, one_at_a_time(ROOT / "_workspace" / "tmp" / "first_answer.lock"))
+        records, missed = collect(answer, jobs, one_at_a_time(shared_lock(ROOT)))
         note = ", ".join(["대화를 이어서"] * chained + ["문항을 골라 시험"] * bool(ids))
     finally:
         calls = [usage for llm in llms for usage in llm.calls]
@@ -263,6 +263,12 @@ def in_order(jobs: list[tuple[int, Job]]) -> list[list[tuple[int, Job]]]:
         dialog, _, turn = job[2].id.partition("-")
         groups[job[0], dialog if turn else str(i)].append((i, job))
     return list(groups.values())
+
+
+def shared_lock(root: Path) -> Path:
+    """이 저장소의 모든 worktree가 함께 쓰는 잠금 파일."""
+    shared = git("-C", str(root), "rev-parse", "--path-format=absolute", "--git-common-dir")
+    return Path(shared) / "first_answer.lock"
 
 
 @contextmanager

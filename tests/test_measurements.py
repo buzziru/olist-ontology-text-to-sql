@@ -1,4 +1,5 @@
 import json
+import subprocess
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
@@ -22,6 +23,7 @@ from evaluate import (
     read_rows,
     remaining,
     right_at_first,
+    shared_lock,
     summary,
     trial_path,
     unless_stopped,
@@ -268,6 +270,15 @@ def test_first_answers_of_separate_runs_do_not_overlap(tmp_path: Path) -> None:
         for done in [pool.submit(run) for _ in range(3)]:
             done.result()
     assert events == ["물음", "받음"] * 3
+
+
+def test_worktrees_share_the_lock_of_the_first_answer(tmp_path: Path) -> None:
+    main, other = tmp_path / "main", tmp_path / "other"
+    commit = ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "c"]
+    subprocess.run(["git", "init", "-q", str(main)], check=True)
+    subprocess.run(["git", "-C", str(main), *commit], check=True)
+    subprocess.run(["git", "-C", str(main), "worktree", "add", "-q", str(other)], check=True)
+    assert shared_lock(main) == shared_lock(other)
 
 
 def test_unanswered_questions_are_asked_once_more_and_reported() -> None:

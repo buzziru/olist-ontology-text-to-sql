@@ -476,21 +476,24 @@ def _number_range(op: Op, value: Scalar | list[Scalar]) -> tuple[_Bound, _Bound]
     return low, high
 
 
-def _filtered_dimensions(filters: list[Filter]) -> set[str]:
+type _Condition = tuple[str, Grain | None]
+
+
+def _condition(ref: DimensionRef) -> _Condition:
+    """차원과, 요일이나 시간대처럼 날짜에서 뽑은 값이면 그 단위. 구매일의 기간과 구매 요일은 서로 다른 조건이다."""
+    extracted = ref.grain if ref.grain is not None and ref.grain.is_extracted else None
+    return ref.id or ref.model_dump_json(exclude={"name"}), extracted
+
+
+def _filtered_dimensions(filters: list[Filter]) -> set[_Condition]:
     """차원 조건과 시간 범위를 건 차원을 모은다."""
-    found: set[str] = set()
+    found: set[_Condition] = set()
     for f in filters:
         if isinstance(f, TimeRangeFilter):
-            found.add(f.dimension)
+            found.add((f.dimension, None))
         elif isinstance(f, DimensionFilter):
-            found.add(f.dimension.id or f.dimension.model_dump_json(exclude={"name"}))
+            found.add(_condition(f.dimension))
     return found
-
-
-def _is_extracted(item: Filter) -> bool:
-    """요일이나 시간대처럼 날짜에서 뽑은 값의 조건인지."""
-    grain = item.dimension.grain if isinstance(item, DimensionFilter) else None
-    return grain is not None and grain.is_extracted
 
 
 def _check_conflict(filters: list[Filter]) -> None:
@@ -1697,13 +1700,11 @@ class IR(_Model):
                     "나누어질 지표의 filters에 주문 상태를 건다"
                 )
             rows = [*part.split(self.dimensions), *divide.split(self.dimensions)]
-            split = {d.id for d in rows if isinstance(d, DimensionRef) and d.id is not None}
-            whole = {d.id for d in rows if isinstance(d, DimensionRef) and not (d.grain and d.grain.is_extracted)}
             matched = _filtered_dimensions([*self.filters, *part.filters])
-            periods = _filtered_dimensions([item for item in divide.filters if not _is_extracted(item)])
-            if unmatched := (_filtered_dimensions(divide.filters) - matched - split) | (periods & split - whole - matched):
+            matched |= {_condition(d) for d in rows if isinstance(d, DimensionRef)}
+            if unmatched := _filtered_dimensions(divide.filters) - matched:
                 raise ValueError(
-                    f"나눌 지표에만 조건을 건 차원이 있다: {sorted(unmatched)}. 나누어질 지표에도 조건을 건다"
+                    f"나눌 지표에만 조건을 건 차원이 있다: {sorted({name for name, _ in unmatched})}. 나누어질 지표에도 조건을 건다"
                 )
 
     @property

@@ -1277,16 +1277,32 @@ def test_divisor_is_split_like_its_column(case: Divided) -> None:
     assert [calc.split_by for calc in last.calc if isinstance(calc, Divide)] == [case.split_by]
 
 
-def test_period_only_on_the_divisor_needs_rows_of_that_period() -> None:
-    period = {"kind": "time_range", "dimension": "purchase_date", "start": "2018-01-01", "end": "2018-07-01"}
-    ratio = {"id": "product_amount", "calc": [{"type": "divide", "metric": "order_count", "filters": [period]}]}
-    IR.model_validate({"metrics": [ratio], "dimensions": [{"id": "purchase_date", "grain": "month"}]})
-    with pytest.raises(ValueError, match="나눌 지표에만 조건을 건 차원이 있다"):
-        IR.model_validate({"metrics": [ratio], "dimensions": [{"id": "purchase_date", "grain": "day_of_week"}]})
-    weekday = {"kind": "dimension", "dimension": {"id": "purchase_date", "grain": "day_of_week"}, "op": "=", "value": 1}
-    against_monday = {**ratio["calc"][0], "filters": [weekday], "split_by": {"purchase_date": None}}
-    IR.model_validate({"metrics": [{**ratio, "calc": [against_monday]}],
-                       "dimensions": [{"id": "purchase_date", "grain": "day_of_week"}]})
+PURCHASED = {
+    "기간": {"kind": "time_range", "dimension": "purchase_date", "start": "2018-01-01", "end": "2018-07-01"},
+    "고른 달": {"kind": "dimension", "dimension": {"id": "purchase_date", "grain": "month"}, "op": "=", "value": "2018-01-01"},
+    "요일": {"kind": "dimension", "dimension": {"id": "purchase_date", "grain": "day_of_week"}, "op": "=", "value": 1},
+    "시간대": {"kind": "dimension", "dimension": {"id": "purchase_date", "grain": "hour"}, "op": ">=", "value": 18},
+}
+KIND = {"기간": "날짜", "고른 달": "날짜", "요일": "요일", "시간대": "시간대"}
+ROWS = {"month": "날짜", "day_of_week": "요일", "hour": "시간대"}
+
+
+@pytest.mark.parametrize("grain", ROWS)
+@pytest.mark.parametrize("of_divisor", PURCHASED)
+@pytest.mark.parametrize("of_dividend", [None, *PURCHASED])
+@pytest.mark.parametrize("on_ir", [False, True], ids=["지표에 검", "IR에 검"])
+def test_condition_of_the_divisor_is_matched_by_the_same_kind(
+    grain: str, of_divisor: str, of_dividend: str | None, on_ir: bool,
+) -> None:
+    given = [PURCHASED[of_dividend]] if of_dividend else []
+    divide = {"type": "divide", "metric": "order_count", "filters": [PURCHASED[of_divisor]]}
+    raw = {"metrics": [{"id": "product_amount", "filters": [] if on_ir else given, "calc": [divide]}],
+           "filters": given if on_ir else [], "dimensions": [{"id": "purchase_date", "grain": grain}]}
+    if KIND[of_divisor] in (ROWS[grain], KIND.get(of_dividend or "")):
+        IR.model_validate(raw)
+    else:
+        with pytest.raises(ValueError, match=ONLY_DIVISOR):
+            IR.model_validate(raw)
 
 
 def test_split_by_an_unknown_dimension_is_still_rejected() -> None:

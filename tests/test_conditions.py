@@ -122,7 +122,7 @@ def test_narrowed_column_is_not_called_by_its_metric() -> None:
         "metrics": [narrowed], "dimensions": [MONTH],
         "order_by": [{"by": "order_count", "direction": "desc"}], "limit": {"n": 3},
     })
-    assert texts[-1] == "결과 행: order_count 내림차순 3개"
+    assert texts[-1] == "결과 행: 주문 수 (고객 주(State): SP) 내림차순 3개"
 
 
 def test_equal_groups_are_not_read_as_one_grade() -> None:

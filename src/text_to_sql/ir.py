@@ -582,7 +582,7 @@ def _check_distinct(dimensions: list[Dimension]) -> None:
         raise ValueError(f"내용이 같은 차원이 두 번 있다: {repeated}. 한 개체 안의 짝은 IR로 적지 못한다")
 
 
-_VALUE_AGGREGATES = {
+AGGREGATE_NAMES = {
     "avg": "평균", "median": "중앙값", "min": "최솟값", "max": "최댓값", "count_distinct": "가짓수",
     "percentile": "백분위수",
 }
@@ -601,7 +601,7 @@ class _ValueSummary(_Model):
     @property
     def summary(self) -> str:
         """모으는 방식의 이름."""
-        return _VALUE_AGGREGATES[self.aggregate] if self.at is None else f"하위 {self.at:g}% 위치의 값"
+        return AGGREGATE_NAMES[self.aggregate] if self.at is None else f"하위 {self.at:g}% 위치의 값"
 
 
 def _check_plain(value: DimensionRef) -> None:
@@ -943,6 +943,7 @@ class Change(_Model):
     옮기면 그 주문은 작년에 배송되어, 올해 배송 월의 행이나 올해 배송 기간에 남지 않는다. 다른 시각의 요일과 시간대는
     쓸 수 있다.
 
+    `previous`는 비교 기간의 값을 열 하나로 낸다. 두 기간의 값을 나란히 보이려면 `change`를 뺀 같은 지표도 열로 적는다.
     `pct_change`는 비율이다(12% 감소는 -0.12). `having`의 값도 비율로 적는다.
     """
 

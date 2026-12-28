@@ -11,12 +11,14 @@
 
 import argparse
 import csv
+import fcntl
 import json
 import subprocess
 import time
 from collections import defaultdict
-from collections.abc import Callable, Collection
+from collections.abc import Callable, Collection, Iterator
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import AbstractContextManager, contextmanager, nullcontext
 from dataclasses import asdict
 from datetime import UTC, datetime
 from functools import cache
@@ -187,7 +189,7 @@ def main(
     jobs = remaining(all_jobs, received)
     note = "중간에 멈춤"
     try:
-        records, missed = collect(answer, jobs)
+        records, missed = collect(answer, jobs, one_at_a_time(ROOT / "_workspace" / "tmp" / "first_answer.lock"))
         note = ", ".join(["대화를 이어서"] * chained + ["문항을 골라 시험"] * bool(ids))
     finally:
         calls = [usage for llm in llms for usage in llm.calls]
@@ -263,10 +265,22 @@ def in_order(jobs: list[tuple[int, Job]]) -> list[list[tuple[int, Job]]]:
     return list(groups.values())
 
 
-def collect(answer: Callable[[Job], Record], jobs: list[Job]) -> tuple[list[Record], list[str]]:
+@contextmanager
+def one_at_a_time(lock: Path) -> Iterator[None]:
+    """같은 `lock`을 쓰는 다른 실행이 끝날 때까지 기다린다. 실행이 중간에 죽어도 잠금은 풀린다."""
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    with lock.open("w") as held:
+        fcntl.flock(held, fcntl.LOCK_EX)
+        yield
+
+
+def collect(
+    answer: Callable[[Job], Record], jobs: list[Job], opening_turn: AbstractContextManager[None] | None = None
+) -> tuple[list[Record], list[str]]:
     """문항마다 받은 답과, 한 번 더 물어도 받지 못한 문항과 그 오류.
 
     방식마다 첫 답을 받은 뒤 나머지를 함께 묻는다. 한꺼번에 물으면 지시문의 캐시가 생기기 전이라 저마다 새로 쓴다.
+    따로 실행한 측정끼리는 첫 답을 `opening_turn` 안에서 차례로 받아, 뒤의 측정이 앞의 측정이 쓴 캐시를 읽는다.
     한 대화의 턴은 같은 까닭으로 앞의 것을 받은 뒤 묻고, 다른 대화와는 함께 묻는다.
     """
 
@@ -279,7 +293,8 @@ def collect(answer: Callable[[Job], Record], jobs: list[Job]) -> tuple[list[Reco
 
     with ThreadPoolExecutor(AT_ONCE) as pool:
         opening = {method: i for i, (method, *_) in reversed(list(enumerate(jobs)))}.values()
-        got_at = dict(zip(opening, pool.map(tried, [jobs[i] for i in opening]), strict=True))
+        with opening_turn or nullcontext():
+            got_at = dict(zip(opening, pool.map(tried, [jobs[i] for i in opening]), strict=True))
         rest = in_order([(i, job) for i, job in enumerate(jobs) if i not in got_at])
         for answers in pool.map(lambda group: [(i, tried(job)) for i, job in group], rest):
             got_at |= answers

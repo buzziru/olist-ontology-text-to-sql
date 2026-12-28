@@ -23,6 +23,7 @@ from text_to_sql.ir import (
     PerEntity,
     PeriodUnit,
     Rank,
+    ResultMetric,
     RunningTotal,
     Share,
     TimeRangeFilter,
@@ -43,7 +44,8 @@ def points_to_confirm(response: Response, ontology: Ontology) -> list[str]:
     ir = response.ir
     return [*_ranges_left_out(ir, ontology), *_places_left_out(ir, ontology), *_wholes_left_out(ir),
             *_ranges_in_rows(ir, ontology), *_cohort_times_in_rows(ir, ontology),
-            *_values_left_out(ir), *_percents_written_whole(ir), *_top_not_chosen(ir), *_graded_before_choosing(ir),
+            *_values_left_out(ir), *_current_values_left_out(ir),
+            *_periods_off_the_divisor(ir), *_percents_written_whole(ir), *_top_not_chosen(ir), *_graded_before_choosing(ir),
             *_ranked_before_having(ir), *_last_place_first(ir), *_off_the_default_date(ir, ontology),
             *_later_orders_of_new_customers(ir, ontology)]
 
@@ -180,6 +182,52 @@ def _ranked_before_having(ir: IR) -> Iterator[str]:
                     f"{metric.ref}: having으로 빠지는 행도 넣어 순위를 매긴다. 남은 행끼리 매기려면 after_having을 "
                     "true로, 전체에서의 순위가 맞으면 false로 적는다"
                 )
+
+
+def _current_values_left_out(ir: IR) -> Iterator[str]:
+    """`change`로 비교 기간의 값만 내고, 같은 지표의 현재 값은 열로 두지 않은 것. 교차표에는 열을 더하지 못한다."""
+    if ir.spread is not None:
+        return
+    changes = {
+        metric.ref: [calc for calc in metric.calc if isinstance(calc, Change)] for metric in ir.shown_metrics
+    }
+    current = [_measured(metric) for metric in ir.shown_metrics if not changes[metric.ref]]
+    for metric in ir.shown_metrics:
+        if any(calc.output == "previous" for calc in changes[metric.ref]) and _measured(metric) not in current:
+            yield (
+                f"{metric.ref}: 비교 기간의 값만 나오고, 조건에 적은 기간의 값은 결과에 없다. 질문이 두 기간의 값을 물었으면 "
+                "같은 지표에서 change만 뺀 열을 metrics에 더하고, 열마다 어느 기간의 값인지 name에 적는다. 비교 기간의 "
+                "값만 물었으면 그대로 답한다"
+            )
+
+
+def _measured(metric: ResultMetric) -> object:
+    """무엇을 재는지. `change`와 열마다의 조건은 보지 않는다."""
+    steps = [calc for calc in metric.calc if not isinstance(calc, Change)]
+    return (metric.id if isinstance(metric, MetricRef) else (metric.aggregate, metric.of)), steps
+
+
+def _periods_off_the_divisor(ir: IR) -> Iterator[str]:
+    """나누어질 지표에만 기간을 건 비율. 결과를 그 날짜의 연도나 월로 나눴으면 행마다 같은 기간을 센다."""
+    for metric in ir.metrics:
+        for divide in (calc for calc in metric.calc if isinstance(calc, Divide)):
+            rows = {ref.id for ref in divide.split(ir.dimensions) if isinstance(ref, DimensionRef) and not _is_extracted(ref)}
+            both = rows | {item.dimension for item in _time_ranges([*ir.filters, *divide.filters])}
+            if alone := {item.dimension for item in _time_ranges(metric.filters)} - both:
+                yield (
+                    f"{metric.ref}: {', '.join(sorted(alone))}의 기간이 나누어질 지표에만 걸려, 나눌 지표는 전체 기간을 센다. "
+                    "같은 기간의 비율이나 평균을 물었으면 divide의 filters에도 같은 기간을 적는다. 전체 기간의 값에 "
+                    "견주는 질문이면 그대로 답한다"
+                )
+
+
+def _is_extracted(ref: DimensionRef) -> bool:
+    """요일이나 시간대처럼 여러 해의 행이 한 묶음에 드는 단위인지 본다."""
+    return ref.grain is not None and ref.grain.is_extracted
+
+
+def _time_ranges(filters: list[Filter]) -> list[TimeRangeFilter]:
+    return [item for item in filters if isinstance(item, TimeRangeFilter)]
 
 
 def _percents_written_whole(ir: IR) -> Iterator[str]:

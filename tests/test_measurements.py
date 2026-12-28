@@ -1,5 +1,6 @@
 import json
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, NamedTuple
@@ -17,6 +18,7 @@ from evaluate import (
     is_silently_wrong,
     kept_rows,
     not_asked,
+    one_at_a_time,
     read_rows,
     remaining,
     right_at_first,
@@ -247,6 +249,25 @@ def test_turns_asked_once_more_also_go_in_order() -> None:
     assert not missed
     assert asked == ids * 2
     assert set(together) == {1}
+
+
+def test_first_answers_of_separate_runs_do_not_overlap(tmp_path: Path) -> None:
+    question = load_questions(EVAL / "dev.jsonl")[0]
+    events: list[str] = []
+
+    def answer(job: Job) -> Record:
+        events.append("물음")
+        time.sleep(0.05)
+        events.append("받음")
+        return row("ir", job[2].id, 1, True)
+
+    def run() -> None:
+        collect(answer, [("ir", 1, question, question.sentences[0])], one_at_a_time(tmp_path / "lock"))
+
+    with ThreadPoolExecutor(3) as pool:
+        for done in [pool.submit(run) for _ in range(3)]:
+            done.result()
+    assert events == ["물음", "받음"] * 3
 
 
 def test_unanswered_questions_are_asked_once_more_and_reported() -> None:

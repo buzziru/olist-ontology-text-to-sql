@@ -2,32 +2,45 @@
 
 from collections.abc import Iterator
 from datetime import timedelta
+from itertools import chain, count
 
+from text_to_sql.grouped import with_grouped
 from text_to_sql.ir import (
+    AGGREGATE_NAMES,
     IR,
     UNRESOLVED,
+    Aggregated,
+    Calc,
+    Change,
     ColumnHaving,
     Dimension,
     DimensionFilter,
     DimensionHaving,
     DimensionRef,
+    Divide,
     Elapsed,
     EntityDimension,
     EntityMetric,
     Filter,
     FromResult,
     HasGroup,
+    Measure,
     MetricFilter,
     MetricRef,
     MetricUse,
     Minus,
+    MovingAverage,
     PairDimension,
     Per,
     PerEntity,
     PeriodUnit,
+    Rank,
     ResultFilter,
-    ResultMetric,
+    RunningTotal,
+    SecondOfPair,
     SegmentFilter,
+    Share,
+    Step,
     TimeRangeFilter,
     ValueAggregate,
     ValueDivisor,
@@ -43,6 +56,7 @@ _UNITS = {
     PeriodUnit.DAY: "일", PeriodUnit.WEEK: "주", PeriodUnit.MONTH: "개월",
     PeriodUnit.QUARTER: "분기", PeriodUnit.YEAR: "년",
 }
+_PERIODS = {unit.value for unit in _UNITS}
 _GRAINS = {
     Grain.DAY: "일", Grain.WEEK: "주", Grain.MONTH: "월", Grain.QUARTER: "분기", Grain.YEAR: "연도",
     Grain.DAY_OF_WEEK: "요일", Grain.MONTH_OF_YEAR: "연도를 가리지 않은 월", Grain.HOUR: "시간대",
@@ -53,14 +67,156 @@ _ELAPSED = {
 }
 
 
+def titles_of(ir: IR, ontology: Ontology) -> dict[str, str]:
+    """결과 열의 참조 이름마다 사용자에게 보일 제목. `group_with`로 함께 나누는 차원과 짝의 둘째 열도 든다.
+
+    LLM이 적은 `name`이 있으면 그것을 쓴다. 없거나 온톨로지의 id를 적었으면 온톨로지의 별칭에 계산과 그 열에만 걸린
+    조건을 붙여 짓는다. 지은 제목이 다른 제목과 같으면 세는 주문을, 그래도 같으면 번호를 붙인다.
+    """
+    dimensions = with_grouped(ir.dimensions, ontology)
+    ids = {*ontology.metrics, *ontology.dimensions}
+    unnamed = {ref.ref for ref in (*dimensions, *ir.metrics) if ref.ref in ids}
+    unnamed |= {ref.ref for ref in dimensions if isinstance(ref, SecondOfPair) and ref.name in ids}
+    refs = [ref.ref for ref in (*dimensions, *ir.metrics)]
+    titles = {ref: ref for ref in refs if ref not in unnamed}
+    for ref in dimensions:
+        if ref.ref in unnamed:
+            titles[ref.ref] = _told_apart(_dimension_title(ref, ontology), [], titles)
+    for metric in ir.metrics:
+        if metric.ref in unnamed:
+            title = (
+                _metric_title(metric, ir, titles, ontology) if isinstance(metric, MetricRef)
+                else _value_title(metric, ontology)
+            )
+            orders = "모든 상태의 주문" if metric.orders == "all" else "배송 완료 주문"
+            titles[metric.ref] = _told_apart(title, [orders], titles)
+    return {ref: titles[ref] for ref in refs}
+
+
+def _told_apart(title: str, more: list[str], titles: dict[str, str]) -> str:
+    taken = set(titles.values())
+    choices = chain([title], (f"{title} ({part})" for part in more), (f"{title} {n}" for n in count(2)))
+    return next(choice for choice in choices if choice not in taken)
+
+
+def _dimension_title(ref: Dimension, ontology: Ontology) -> str:
+    match ref:
+        case DimensionRef():
+            return _dimension(ref, ontology) + (" 구간" if ref.bins else "")
+        case EntityDimension():
+            made = " 구간" if ref.bins or ref.top_percent else " 등급" if ref.ntile or ref.cumulative_share else ""
+            return f"{_entity(ref.per, ontology)}별 {_per_entity(ref, ontology)[0]}{made}"
+        case SecondOfPair():
+            return f"{label_of(ontology.dimensions[ref.pair])} 2"
+        case PairDimension():
+            return f"{label_of(ontology.dimensions[ref.pair])} 1"
+
+
+def _value_title(metric: ValueAggregate, ontology: Ontology) -> str:
+    if not isinstance(metric.of, EntityMetric):
+        return measured_title(metric, ontology)
+    value, _ = _per_entity(metric.of, ontology)
+    return f"{_entity(metric.per, ontology)}마다 구한 {value}의 {metric.summary}"
+
+
+def _metric_title(metric: MetricRef, ir: IR, titles: dict[str, str], ontology: Ontology) -> str:
+    measures = [metric, *operands_of(metric)]
+    parts = [
+        (_measure_title(use, measure, ontology), _narrowed(use, measure, ir, titles, ontology))
+        for use, measure in zip(ir.column_uses(metric), measures, strict=True)
+    ]
+    if len({measure.orders for measure in measures}) > 1:
+        parts = [
+            (text, [*narrowed, *_orders(measure.orders)]) for (text, narrowed), measure in zip(parts, measures, strict=True)
+        ]
+    shared = parts[0][1] if all(narrowed == parts[0][1] for _, narrowed in parts) else []
+    texts = iter([f"{text}{_in_brackets([] if shared else narrowed)}" for text, narrowed in parts])
+    title = next(texts)
+    for calc in metric.calc:
+        if isinstance(calc, Divide):
+            title = f"{_grouped(title)} ÷ {next(texts)}"
+        elif isinstance(calc, Minus):
+            title = _minus_title(title, metric.calc[0], texts, ir, titles)
+            title = f"절댓값({title})" if calc.absolute else title
+        else:
+            title = f"{_grouped(title)} {_step_title(calc, ir, titles)}"
+    within = [
+        f"{titles[name]}마다" for calc in metric.calc if isinstance(calc, (Share, Rank)) for name in calc.within
+    ]
+    return title + _in_brackets([*shared, *within])
+
+
+def _minus_title(title: str, first: Calc, texts: Iterator[str], ir: IR, titles: dict[str, str]) -> str:
+    """앞에 한 계산은 뺄 지표에도 같이 한다."""
+    subtracted = next(texts)
+    if isinstance(first, Divide):
+        subtracted = f"{subtracted} ÷ {next(texts)}"
+    elif not isinstance(first, Minus):
+        subtracted = f"{subtracted} {_step_title(first, ir, titles)}"
+    return f"{title} - {subtracted}"
+
+
+def _grouped(title: str) -> str:
+    return f"({title})" if " ÷ " in title or " - " in title else title
+
+
+def _step_title(calc: Calc, ir: IR, titles: dict[str, str]) -> str:
+    match calc:
+        case Share():
+            return "비중"
+        case RunningTotal():
+            return "누적"
+        case Rank():
+            return "순위"
+        case MovingAverage():
+            along = _along(calc.along, ir)
+            grain = along.grain if isinstance(along, DimensionRef) else None
+            return f"{calc.n}{_UNITS[PeriodUnit(grain)] if grain in _PERIODS else '행'} 이동평균"
+        case Change():
+            output = {"previous": "값", "difference": "대비 차이", "pct_change": "대비 증감률"}[calc.output]
+            return f"{calc.shift}{_UNITS[calc.unit]} 전 {output}"
+        case Step():
+            along = titles[_along(calc.along, ir).ref]
+            return f"대비 다음 {along}의 비율" if calc.to == "next" else f"앞 {along} 대비 비율"
+        case Minus() | Divide():
+            raise ValueError("빼기와 나누기는 다른 지표의 제목이 있어야 짓는다")
+
+
+def _along(name: str, ir: IR) -> Dimension:
+    """계산이 따라가는 결과의 차원. 이름이나 id로 적는다."""
+    return next(ref for ref in ir.dimensions if name in (ref.ref, ref.id if isinstance(ref, DimensionRef) else None))
+
+
+def _measure_title(use: MetricUse, measure: Measure, ontology: Ontology) -> str:
+    title = measured_title(use.metric, ontology)
+    if "days" in use.params:
+        title = title.replace("N일", f"{use.params['days']}일")
+    if measure.each is None:
+        return title
+    return f"{title}의 {_GRAINS[measure.each.grain]}별 {AGGREGATE_NAMES[measure.each.stat]}"
+
+
+def _narrowed(
+    use: MetricUse, measure: Measure, ir: IR, titles: dict[str, str], ontology: Ontology
+) -> list[str]:
+    """지표 하나에만 걸린 조건과, 결과의 차원과 다르게 나눈 기준."""
+    found = [_filter(item, ontology) for item in use.filters if item not in ir.filters]
+    for ref, other in measure.split_by.items():
+        found.append(f"{titles[ref]} 구분 없이" if other is None else f"{label_of(ontology.dimensions[other])} 기준")
+    if measure.top is not None:
+        found.append(f"행마다 값이 큰 {_entity(measure.top.per, ontology)} {measure.top.n}개만")
+    return found
+
+
 def conditions_of(ir: IR, ontology: Ontology) -> list[str]:
     """결과 전체에 걸린 조건, 열 하나에만 걸린 조건, 개체를 묶은 기준, 결과 행을 고른 조건을 차례로 낸다."""
+    titles = titles_of(ir, ontology)
     return [
         *_common_conditions(ir, ontology),
-        *_column_conditions(ir, ontology),
+        *_column_conditions(ir, titles, ontology),
         *(_entity_group(ref, ontology) for ref in ir.dimensions if isinstance(ref, EntityDimension)),
-        *(_named_ranges(ref, ontology) for ref in ir.dimensions if isinstance(ref, DimensionRef) and ref.labels),
-        *_row_conditions(ir, ontology),
+        *(_named_ranges(ref, titles, ontology) for ref in ir.dimensions if isinstance(ref, DimensionRef) and ref.labels),
+        *_row_conditions(ir, titles, ontology),
     ]
 
 
@@ -73,24 +229,25 @@ def _common_conditions(ir: IR, ontology: Ontology) -> Iterator[str]:
         yield f"짝의 양쪽이 같은 것: {', '.join(label_of(ontology.dimensions[id_]) for id_ in pair.same)}"
 
 
-def _column_conditions(ir: IR, ontology: Ontology) -> Iterator[str]:
+def _column_conditions(ir: IR, titles: dict[str, str], ontology: Ontology) -> Iterator[str]:
     for metric in ir.metrics:
+        title = titles[metric.ref]
         roles = [None, *("뺀" if isinstance(operand, Minus) else "나눈" for operand in operands_of(metric))]
         found: list[str] = []
         for role, use in zip(roles, ir.column_uses(metric), strict=True):
             own = [_filter(item, ontology) for item in use.filters if item not in ir.filters]
             if parts := [*own, *_params(use.params)]:
-                column = metric.ref if role is None else f"{metric.ref} 계산에서 {role} {_measured(use, ontology)}"
+                column = title if role is None else f"{title} 계산에서 {role} {measured_title(use.metric, ontology)}"
                 found.append(f"{column}에만: {', '.join(parts)}")
         for role, measure in zip(roles, (metric, *operands_of(metric)), strict=True):
             if measure.top is not None:
-                column = metric.ref if role is None else f"{metric.ref} 계산에서 {role} 값"
+                column = title if role is None else f"{title} 계산에서 {role} 값"
                 found.append(f"{column}: 행마다 값이 큰 {_entity(measure.top.per, ontology)} {measure.top.n}개만 더함")
         if isinstance(metric, ValueAggregate) and isinstance(metric.of, EntityMetric):
             value, inside = _per_entity(metric.of, ontology)
             entity = _entity(metric.per, ontology)
             inside.append("집계할 행이 없으면 뺌")
-            found.append(f"{metric.ref}: {entity}마다 구한 {value}의 {metric.summary}{_in_brackets(inside)}")
+            found.append(f"{title}: {entity}마다 구한 {value}의 {metric.summary}{_in_brackets(inside)}")
         yield from dict.fromkeys(found)
 
 
@@ -115,21 +272,20 @@ def _entity_group(ref: EntityDimension, ontology: Ontology) -> str:
     return f"{ref.name}: {group}{_in_brackets(inside)}"
 
 
-def _named_ranges(ref: DimensionRef, ontology: Ontology) -> str:
+def _named_ranges(ref: DimensionRef, titles: dict[str, str], ontology: Ontology) -> str:
     edges = ", ".join(f"{edge:g}" for edge in ref.bins or [])
-    return f"{ref.ref}: {_dimension(ref, ontology)}의 구간, 이름은 작은 쪽부터 {', '.join(ref.labels)}(경계 {edges})"
+    return f"{titles[ref.ref]}: {_dimension(ref, ontology)}의 구간, 이름은 작은 쪽부터 {', '.join(ref.labels)}(경계 {edges})"
 
 
-def _row_conditions(ir: IR, ontology: Ontology) -> Iterator[str]:
-    named = {ref.ref: _dimension(ref, ontology) for ref in ir.dimensions if isinstance(ref, DimensionRef)}
-    named |= {id_: label_of(ontology.metrics[id_]) for metric in ir.metrics if (id_ := _plain_metric(metric))}
+def _row_conditions(ir: IR, titles: dict[str, str], ontology: Ontology) -> Iterator[str]:
+    named = titles | {ref.ref: _dimension(ref, ontology) for ref in ir.dimensions if isinstance(ref, DimensionRef)}
     for item in ir.having:
         if isinstance(item, DimensionHaving):
             ref = next(ref for ref in ir.dimensions if ref.ref == item.dimension)
             compared = _compared(item.op, item.value, ref, ontology)
             yield f"결과 행: {named.get(item.dimension, item.dimension)} {compared}"
         elif isinstance(item, ColumnHaving):
-            yield f"결과 행: {item.column} {_compared(item.op, item.value, None, ontology)}"
+            yield f"결과 행: {titles[item.column]} {_compared(item.op, item.value, None, ontology)}"
         else:
             extra = [*_params(item.params), *_orders(item.orders)]
             value = _compared(item.op, item.value, None, ontology)
@@ -171,15 +327,12 @@ def _metric_filter(item: MetricFilter, ontology: Ontology) -> str:
 
 def _per_entity(item: PerEntity, ontology: Ontology) -> tuple[str, list[str]]:
     """개체마다 구한 값의 이름과 그 집계에 걸린 조건."""
-    def label(metric: str | ValueDivisor) -> str:
-        return label_of(ontology.metrics[metric]) if isinstance(metric, str) else metric.ref
-
-    value = label(item.metric)
+    value = measured_title(item.metric, ontology)
     inside = [*(_filter(nested, ontology) for nested in item.filters), *_params(item.params), *_orders(item.orders)]
     for operand, sign, role in ((item.minus, "-", "뺀"), (item.divide, "÷", "나눈")):
         if operand is None:
             continue
-        value = f"{value} {sign} {label(operand.metric)}"
+        value = f"{value} {sign} {measured_title(operand.metric, ontology)}"
         own = [_filter(nested, ontology) for nested in operand.filters or []] or ["조건 없음"] * (
             operand.filters is not None and bool(item.filters)
         )
@@ -189,13 +342,13 @@ def _per_entity(item: PerEntity, ontology: Ontology) -> tuple[str, list[str]]:
     return value, inside
 
 
-def _measured(use: MetricUse, ontology: Ontology) -> str:
-    return label_of(ontology.metrics[use.metric]) if isinstance(use.metric, str) else use.name
-
-
-def _plain_metric(metric: ResultMetric) -> str | None:
-    """지표를 그대로 낸 열이면 그 지표. 계산하거나 좁힌 열은 지표의 이름으로 부르면 다른 값으로 읽힌다."""
-    return metric.ref if metric == MetricRef(id=metric.ref, hidden=metric.hidden) else None
+def measured_title(metric: Aggregated | ValueDivisor, ontology: Ontology) -> str:
+    """집계한 지표나 차원값의 이름."""
+    if isinstance(metric, str):
+        return label_of(ontology.metrics[metric])
+    if isinstance(metric.of, DimensionRef):
+        return f"{_dimension(metric.of, ontology)}의 {metric.summary}"
+    return metric.ref
 
 
 def _entity(per: Per, ontology: Ontology) -> str:

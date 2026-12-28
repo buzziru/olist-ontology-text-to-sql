@@ -59,6 +59,14 @@ def test_response_that_fails_twice_is_not_used() -> None:
     assert len(reply.attempts) == 2
 
 
+def test_missing_name_is_not_asked_again() -> None:
+    canceled = '{"kind": "dimension", "dimension": {"id": "order_status"}, "op": "=", "value": "canceled"}'
+    unnamed = f'{{"kind": "answer", "ir": {{"metrics": [{{"id": "order_count", "orders": "all", "filters": [{canceled}]}}]}}}}'
+    llm = Scripted(unnamed)
+    assert isinstance(ask("취소된 주문 수는?", "지시", llm, ONTOLOGY).response, Answer)
+    assert len(llm.received) == 1
+
+
 def test_empty_text_is_not_sent_back() -> None:
     llm = Scripted("", GOOD)
     ask("주문 수는?", "지시", llm, ONTOLOGY)

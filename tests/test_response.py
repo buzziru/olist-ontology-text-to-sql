@@ -84,37 +84,3 @@ def test_dimension_that_per_cannot_take_is_explained(ir: dict[str, Any]) -> None
     problems = response_problems(RESPONSE.validate_python({"kind": "answer", "ir": ir}), ONTOLOGY)
     assert len(problems) == 1
     assert "이 per에는 적지 못하는 차원" in problems[0] and "having에 적는다" in problems[0]
-
-
-LATE = {"kind": "segment", "rule": "late_delivery"}
-SHARE = {"id": "product_amount", "calc": [{"type": "share"}]}
-
-
-class Column(NamedTuple):
-    metric: dict[str, Any]
-    needs_name: bool
-
-
-NEEDS_NAME = {
-    "지표 그대로": Column({"id": "product_amount"}, False),
-    "대상에 맞춘 차원": Column({"id": "seller_count", "split_by": {"customer_state": "seller_state"}}, False),
-    "계산": Column(SHARE, True),
-    "id와 같은 이름": Column({**SHARE, "name": "product_amount"}, True),
-    "이름을 적은 계산": Column({**SHARE, "name": "상품 매출 비중"}, False),
-    "조건": Column({"id": "order_count", "filters": [LATE]}, True),
-    "전체 값": Column({"id": "order_count", "split_by": {"customer_state": None}}, True),
-    "상위 개체": Column({"id": "product_amount", "top": {"per": "seller", "n": 3}}, True),
-}
-
-
-@pytest.mark.parametrize("case", NEEDS_NAME.values(), ids=NEEDS_NAME.keys())
-def test_a_column_that_no_longer_means_its_id_needs_a_name(case: Column) -> None:
-    ir = {"metrics": [{"id": "customer_count"}, case.metric], "dimensions": [{"id": "customer_state"}]}
-    problems = response_problems(RESPONSE.validate_python({"kind": "answer", "ir": ir}), ONTOLOGY)
-    assert [("한국어 이름" in problem) for problem in problems] == [True] * case.needs_name
-
-
-def test_a_hidden_metric_needs_no_name() -> None:
-    ir = {"metrics": [{"id": "order_count"}, {**SHARE, "hidden": True}], "dimensions": [{"id": "customer_state"}],
-          "order_by": [{"by": "product_amount"}]}
-    assert response_problems(RESPONSE.validate_python({"kind": "answer", "ir": ir}), ONTOLOGY) == []

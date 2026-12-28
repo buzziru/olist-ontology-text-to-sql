@@ -14,6 +14,13 @@ TOP = {"metric": "product_amount", "per": "seller", "top_percent": 10, "name": "
 REPEAT = {"kind": "metric", "metric": "order_count", "per": "customer", "op": ">=", "value": 2}
 STATE = [{"id": "customer_state"}]
 CUSTOMERS = [{"id": "customer_count"}]
+RATE = [{"id": "late_delivery_rate"}]
+BY_ORDERS = {"type": "divide", "metric": "order_count"}
+PER_ORDER = {"id": "freight_amount", "name": "주문당 배송비", "calc": [BY_ORDERS]}
+BY_YEAR = {"type": "change", "time_dimension": "purchase_date", "shift": 1, "unit": "year"}
+LAST_YEAR = {**RATE[0], "name": "작년", "calc": [{**BY_YEAR, "output": "previous"}]}
+LAST_SHARE = {"id": "product_amount", "name": "작년 비중", "calc": [{"type": "share"}, {**BY_YEAR, "output": "previous"}]}
+GROWTH = {**RATE[0], "name": "증감률", "calc": [{**BY_YEAR, "output": "pct_change"}]}
 PER_SELLER = {"id": "order_count", "name": "ratio", "calc": [{"type": "divide", "metric": "seller_count"}]}
 
 
@@ -52,6 +59,31 @@ FIRST_ORDER = {"kind": "dimension", "dimension": {"id": "purchase_number"}, "op"
 CASES = {
     "바깥 기간이 걸리지 않는 상위 비율": Asked(
         {"metrics": [{"id": "product_amount"}], "dimensions": [TOP], "filters": [YEAR], "having": [CHOSEN]}, 1),
+    "작년 값만 나옴": Asked({"metrics": [LAST_YEAR], "dimensions": STATE, "filters": [YEAR]}, 1),
+    "작년 값과 증감률만 나옴": Asked({"metrics": [LAST_YEAR, GROWTH], "dimensions": STATE, "filters": [YEAR]}, 1),
+    "올해 값도 나옴": Asked({"metrics": [*RATE, LAST_YEAR, GROWTH], "dimensions": STATE, "filters": [YEAR]}, 0),
+    "올해 값은 숨김": Asked(
+        {"metrics": [{**RATE[0], "hidden": True}, LAST_YEAR], "dimensions": STATE, "filters": [YEAR],
+         "order_by": [{"by": "late_delivery_rate"}]}, 1),
+    "다른 지표의 올해 값만 나옴": Asked(
+        {"metrics": [*CUSTOMERS, LAST_YEAR], "dimensions": STATE, "filters": [YEAR]}, 1),
+    "작년 비중과 올해 금액만 나옴": Asked(
+        {"metrics": [{"id": "product_amount"}, LAST_SHARE], "dimensions": STATE, "filters": [YEAR]}, 1),
+    "작년 비중과 올해 비중이 나옴": Asked({"metrics": [
+        {"id": "product_amount"}, {**LAST_SHARE, "name": "올해 비중", "calc": [{"type": "share"}]}, LAST_SHARE],
+        "dimensions": STATE, "filters": [YEAR]}, 0),
+    "증감률만 나옴": Asked({"metrics": [GROWTH], "dimensions": STATE, "filters": [YEAR]}, 0),
+    "나누어질 지표에만 기간을 검": Asked({"metrics": [{**PER_ORDER, "filters": [YEAR]}], "dimensions": STATE}, 1),
+    "나눌 지표에도 기간을 검": Asked({"metrics": [
+        {**PER_ORDER, "filters": [YEAR], "calc": [{**BY_ORDERS, "filters": [YEAR]}]}], "dimensions": STATE}, 0),
+    "나누는 두 지표에 표의 기간이 걸림": Asked({"metrics": [PER_ORDER], "dimensions": STATE, "filters": [YEAR]}, 0),
+    "기간을 건 날짜의 요일로 결과를 나눔": Asked({"metrics": [{**PER_ORDER, "filters": [YEAR]}],
+                                     "dimensions": [{"id": "purchase_date", "grain": "day_of_week"}]}, 1),
+    "요일로 나눈 두 지표에 기간을 검": Asked({"metrics": [
+        {**PER_ORDER, "filters": [YEAR], "calc": [{**BY_ORDERS, "filters": [YEAR]}]}],
+        "dimensions": [{"id": "purchase_date", "grain": "day_of_week"}]}, 0),
+    "기간을 건 날짜로 결과를 나눔": Asked({"metrics": [{**PER_ORDER, "filters": [YEAR]}],
+                                "dimensions": [{"id": "purchase_date", "grain": "month"}]}, 0),
     "바깥 기간이 걸리지 않는 개체 조건": Asked({"metrics": CUSTOMERS, "filters": [YEAR, REPEAT]}, 1),
     "바깥 기간이 걸리지 않는 차원값 조건": Asked({"metrics": CUSTOMERS, "filters": [
         YEAR, {**REPEAT, "per": "customer_state"}]}, 1),

@@ -33,7 +33,7 @@ from text_to_sql.validate import looks_beyond_delivered, picks_status, reference
 from text_to_sql.values import Grain
 
 
-def basis_of(ir: IR, ontology: Ontology) -> list[str]:
+def basis_of(ir: IR, titles: dict[str, str], ontology: Ontology) -> list[str]:
     """지표 열이 어떤 상태의 주문을 세었는지. 모든 열이 같으면 하나만, 다르면 열마다 낸다.
 
     주문을 읽지 않는 열(상품 목록의 상품 수)에는 기준이 없다. 다른 지표로 나누거나 뺀 열은 그 지표의 기준도 함께 낸다.
@@ -47,7 +47,7 @@ def basis_of(ir: IR, ontology: Ontology) -> list[str]:
     kinds = {tuple(names) for names in found.values()}
     if len(kinds) == 1 and all(len(names) == 1 for names in kinds):
         return list(*kinds)
-    return [f"{column}: {'과 '.join(names)}" for column, names in found.items() if names]
+    return [f"{titles[column]}: {'과 '.join(names)}" for column, names in found.items() if names]
 
 
 def _scopes(use: MetricUse, ontology: Ontology) -> list[str]:

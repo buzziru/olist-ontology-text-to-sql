@@ -2,48 +2,41 @@ import json
 import os
 import subprocess
 from pathlib import Path
-from typing import Any, NamedTuple
+from typing import Any
 
 import pytest
 
 SIGNALS = Path(__file__).parents[1] / ".claude/harness/scripts/signals.mjs"
 
 
-def at(hour: int) -> str:
-    return f"2026-01-01T{hour:02}:00:00.000Z"
+def entry(kind: str, hour: int, task: str = "feat/a", **parts: object) -> dict[str, Any]:
+    return {"kind": kind, "at": f"2026-01-01T{hour:02}:00:00.000Z", "task": task, **parts}
 
 
-def opened(hour: int, start: int | None) -> dict[str, Any]:
-    return {"kind": "pr", "at": at(hour), "task": "feat/a", "start": None if start is None else at(start),
-            "harness": False}
-
-
-def round_(hour: int, number: int, must: int) -> dict[str, Any]:
-    return {"kind": "round", "at": at(hour), "task": "feat/a", "n": number, "counts": [must, 0]}
-
-
-class Queue(NamedTuple):
-    entries: list[dict[str, Any]]
-    musts: list[str]
-
-
-@pytest.mark.parametrize("queue", [
-    Queue([round_(1, 1, 3), opened(2, 0), round_(4, 2, 1), opened(5, 3)], ["2026-01-01 3", "2026-01-01 1"]),
-    Queue([round_(1, 1, 3), opened(2, 0), round_(3, 2, 2), round_(5, 3, 1), opened(6, 4)],
-          ["2026-01-01 3,2", "2026-01-01 1"]),
-    Queue([round_(1, 1, 3), opened(2, 0), round_(3, 2, 2), opened(4, 0)], ["2026-01-01 3,2"]),
-    Queue([round_(1, 1, 3), opened(2, None), opened(3, None)], ["2026-01-01 3"]),
-    Queue([round_(1, 1, 3), opened(2, 0), opened(5, 4)], ["2026-01-01 3", "2026-01-01 -"]),
-    Queue([round_(1, 1, 3), opened(2, 0), round_(3, 2, 2)], ["2026-01-01 3", "PR 기록 없음 2"]),
-], ids=["same_name", "round_after_the_pr", "reopened_with_rounds", "reopened", "new_pr_without_rounds", "left_over"])
-def test_rounds_are_counted_per_pr(queue: Queue, tmp_path: Path) -> None:
-    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
-    path = tmp_path / ".git/solo-harness/queue.jsonl"
+def signals(command: str, entries: list[dict[str, Any]], folder: Path) -> str:
+    subprocess.run(["git", "init", "-q", str(folder)], check=True)
+    path = folder / ".git/solo-harness/queue.jsonl"
     path.parent.mkdir()
-    path.write_text("".join(json.dumps(entry) + "\n" for entry in queue.entries), encoding="utf-8")
-    result = subprocess.run(
-        ["node", str(SIGNALS), "prs"], env={**os.environ, "CLAUDE_PROJECT_DIR": str(tmp_path)},
+    path.write_text("".join(json.dumps(item) + "\n" for item in entries), encoding="utf-8")
+    return subprocess.run(
+        ["node", str(SIGNALS), command], env={**os.environ, "CLAUDE_PROJECT_DIR": str(folder)},
         capture_output=True, text=True, encoding="utf-8", check=True,
-    )
-    rows = [line.split("\t") for line in result.stdout.splitlines()[1:]]
-    assert [f"{date} {must}" for date, _, must, _ in rows] == queue.musts
+    ).stdout
+
+
+def test_log_shows_rounds_and_prs_after_the_last_retro_in_order(tmp_path: Path) -> None:
+    out = signals("log", [
+        entry("round", 1, n=1, counts=[9, 9]), entry("retro", 2),
+        entry("round", 3, n=2, counts=[3, 1]), entry("eval-start", 4), entry("pr", 5, harness=False),
+        entry("round", 6, n=3),
+    ], tmp_path)
+    rows = [line.split("\t")[2:] for line in out.splitlines()[1:]]
+    assert rows == [["r2", "3", "1"], ["PR", "-", "-"], ["r3", "?", "?"]]
+
+
+@pytest.mark.parametrize(("tasks", "due"), [("abcde", True), ("abcdd", False)], ids=["five_tasks", "reopened"])
+def test_retro_is_due_after_five_tasks(tasks: str, due: bool, tmp_path: Path) -> None:
+    done = [entry("pr", 1, "feat/before", harness=False), entry("retro", 2)]
+    opened = [entry("pr", 3, f"feat/{task}", harness=False) for task in tasks]
+    skipped = entry("pr", 4, "feat/harness", harness=True)
+    assert ("작업 PR이 5개 쌓였다" in signals("session", [*done, *opened, skipped], tmp_path)) is due

@@ -44,7 +44,8 @@ def points_to_confirm(response: Response, ontology: Ontology) -> list[str]:
     ir = response.ir
     return [*_ranges_left_out(ir, ontology), *_places_left_out(ir, ontology), *_wholes_left_out(ir),
             *_ranges_in_rows(ir, ontology), *_cohort_times_in_rows(ir, ontology),
-            *_values_left_out(ir), *_current_values_left_out(ir), *_percents_written_whole(ir), *_top_not_chosen(ir), *_graded_before_choosing(ir),
+            *_values_left_out(ir), *_current_values_left_out(ir),
+            *_periods_off_the_divisor(ir), *_percents_written_whole(ir), *_top_not_chosen(ir), *_graded_before_choosing(ir),
             *_ranked_before_having(ir), *_last_place_first(ir), *_off_the_default_date(ir, ontology),
             *_later_orders_of_new_customers(ir, ontology)]
 
@@ -202,6 +203,24 @@ def _current_values_left_out(ir: IR) -> Iterator[str]:
 
 def _measured(metric: ResultMetric) -> object:
     return metric.id if isinstance(metric, MetricRef) else (metric.aggregate, metric.of)
+
+
+def _periods_off_the_divisor(ir: IR) -> Iterator[str]:
+    """나누어질 지표에만 기간을 건 비율. 결과를 그 날짜로 나눴으면 행마다 같은 기간을 센다."""
+    for metric in ir.metrics:
+        for divide in (calc for calc in metric.calc if isinstance(calc, Divide)):
+            rows = {ref.id for ref in divide.split(ir.dimensions) if isinstance(ref, DimensionRef)}
+            both = rows | {item.dimension for item in _time_ranges([*ir.filters, *divide.filters])}
+            if alone := {item.dimension for item in _time_ranges(metric.filters)} - both:
+                yield (
+                    f"{metric.ref}: {', '.join(sorted(alone))}의 기간이 나누어질 지표에만 걸려, 나눌 지표는 전체 기간을 센다. "
+                    "같은 기간의 비율이나 평균을 물었으면 divide의 filters에도 같은 기간을 적는다. 전체 기간의 값에 "
+                    "견주는 질문이면 그대로 답한다"
+                )
+
+
+def _time_ranges(filters: list[Filter]) -> list[TimeRangeFilter]:
+    return [item for item in filters if isinstance(item, TimeRangeFilter)]
 
 
 def _percents_written_whole(ir: IR) -> Iterator[str]:

@@ -163,13 +163,15 @@ def test_visitor_over_the_limit_is_told_so(con: duckdb.DuckDBPyConnection) -> No
 
 
 def test_addresses_of_one_line_count_as_one_visitor(con: duckdb.DuckDBPyConnection) -> None:
-    api = client(con, Scripted(*[ir()] * (VISITOR_LIMIT + 2)))
+    api = client(con, Scripted(*[ir()] * (VISITOR_LIMIT * 2 + 2)))
 
     def code(address: str) -> int:
         return api.post("/questions", json={"question": "수"}, headers={"X-Forwarded-For": address}).status_code
 
     assert [code(f"2001:db8:1:2::{number:x}") for number in range(VISITOR_LIMIT + 1)] == [200] * VISITOR_LIMIT + [429]
-    assert [code("2001:db8:1:3::1"), code("::ffff:1.1.1.1")] == [200, 200]
+    assert code("2001:db8:1:3::1") == 200
+    assert {code("::ffff:1.1.1.1") for _ in range(VISITOR_LIMIT)} == {200}
+    assert [code("1.1.1.1"), code("::ffff:2.2.2.2")] == [429, 200]
 
 
 def test_llm_failure_is_told_without_an_error(con: duckdb.DuckDBPyConnection) -> None:

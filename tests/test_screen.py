@@ -270,11 +270,24 @@ def test_rows_that_overlap_are_not_a_whole() -> None:
 
 def test_small_parts_are_one_step() -> None:
     count = MAX_STEPS + 3
-    rows: list[list[Cell]] = [[str(i), count - i] for i in range(count)]
-    found = steps(drawn(answered([STATE, SALES], rows, total=[None, sum(range(count + 1))])))
+    state = STATE.model_copy(update={"dimension": "customer_state"})
+    rows: list[list[Cell]] = [[f"주{i}", count - i] for i in range(count)]
+    found = steps(drawn(answered([state, SALES], rows, total=[None, sum(range(count + 1))])))
     assert len(found) == MAX_STEPS + 1
     assert found[-2][0] == "그 밖 4개"
     assert found[-1][2] == sum(range(count + 1))
+
+
+def test_many_periods_or_ranges_are_not_a_waterfall() -> None:
+    count = MAX_STEPS + 2
+    change = Column(title="증감", kind="metric", role="difference", of=1)
+    months: list[list[Cell]] = [[f"2017-{i:02}-01", i, 1] for i in range(1, count + 1)]
+    assert {"LineChart", "Sparkline"} <= drawn(answered([MONTH, SALES, change], months)).keys()
+    ranges = Column(title="구간", kind="dimension")
+    rows: list[list[Cell]] = [[f"{i} 이상", 1] for i in range(count)]
+    parts = drawn(answered([ranges, SALES], rows, total=[None, count]))
+    assert "BarChart" in parts
+    assert "Waterfall" not in parts
 
 
 def test_dimension_with_one_value_is_left_out_of_the_picture() -> None:

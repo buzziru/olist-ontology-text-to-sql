@@ -15,7 +15,7 @@ from text_to_sql.values import Grain
 CATALOG = "https://github.com/buzziru/olist-ontology-text-to-sql/web/catalog/v1"
 MAX_LINES = 6
 MAX_BARS = 20
-MAX_STEPS = 12
+MAX_STEPS = 6
 MAX_HEATMAP = (31, 24)
 
 type Component = dict[str, Any]
@@ -210,6 +210,12 @@ def _heatmap(one: Column, other: Column, metric: Column, rows: list[list[Any]]) 
     }
 
 
+def _is_named(key: Column, rows: Sequence[Row]) -> bool:
+    """값에 정해진 순서가 없는 범주인지 본다. 기간, 구간, 수(할부 횟수)는 순서가 있다."""
+    ordered = key.grain or key.elapsed or not key.dimension
+    return not ordered and not all(row[0] is None or _is_numeral(row[0]) for row in rows)
+
+
 def _values(rows: list[Row], place: int, column: Column) -> list[Cell]:
     values = list(dict.fromkeys(row[place] for row in rows))
     if column.elapsed or column.grain in _NUMBERED:
@@ -275,6 +281,7 @@ def _waterfall(table: Table) -> Component | None:
     [key] = keys
     in_time = key.grain in _ORDERED
     rows: list[list[Any]] = [*(_in_time(table.rows, 0) if in_time else table.rows)]
+    is_named = _is_named(key, rows)
     for place, column in enumerate(table.columns):
         if column.of is None:
             continue
@@ -291,12 +298,12 @@ def _waterfall(table: Table) -> Component | None:
                 if name.makes_whole and None not in deltas:
                     start = sum(base) - sum(deltas)
                     parts = [(_label(row[0], key), delta) for row, delta in zip(rows, deltas, strict=True)]
-                    return _steps(name, "비교 기간", start, parts, "이번 기간")
+                    return _steps(name, "비교 기간", start, parts, "이번 기간", is_named=is_named)
             case "running_total":
                 if all(isclose(a, b or 0, rel_tol=1e-6, abs_tol=0.01) for a, b in
-                       zip(accumulate(base), related, strict=True)) and len(rows) <= MAX_STEPS + 1:
+                       zip(accumulate(base), related, strict=True)):
                     parts = [(_label(row[0], key), value) for row, value in zip(rows, base, strict=True)]
-                    return _steps(name, None, 0, parts, "누적")
+                    return _steps(name, None, 0, parts, "누적", is_named=is_named)
     if in_time:
         return None
     return _whole(table, key)
@@ -310,10 +317,10 @@ def _by_period(
         delta is not None and isclose(now - delta, before, rel_tol=1e-6, abs_tol=0.01)
         for (before, now), delta in zip(pairwise(values), deltas[1:], strict=True)
     )
-    if not joined or len(rows) > MAX_STEPS + 1:
+    if not joined:
         return None
     parts = [(_label(row[0], key), delta) for row, delta in zip(rows[1:], deltas[1:], strict=True)]
-    return _steps(name, _label(rows[0][0], key), values[0], parts, f"{_label(rows[-1][0], key)} 값")
+    return _steps(name, _label(rows[0][0], key), values[0], parts, f"{_label(rows[-1][0], key)} 값", is_named=False)
 
 
 def _whole(table: Table, key: Column) -> Component | None:
@@ -326,23 +333,28 @@ def _whole(table: Table, key: Column) -> Component | None:
     values = [row[wholes[0]] or 0 for row in rows]
     if table.columns[wholes[0]].is_change:
         parts = [(_label(row[0], key), value) for row, value in zip(rows, values, strict=True)]
-        return _steps(table.columns[wholes[0]], None, 0, parts, "전체 증감")
+        return _steps(table.columns[wholes[0]], None, 0, parts, "전체 증감", is_named=_is_named(key, rows))
     total: Any = table.total[wholes[0]] if table.total else None
     adds = total is not None and isclose(sum(values), total, rel_tol=1e-3)
     adds = adds or any(isclose(sum(row[place] or 0 for row in rows), 100, abs_tol=0.5) for place in shares)
     if not adds or min(values) < 0:
         return None
     parts = [(_label(row[0], key), value) for row, value in zip(rows, values, strict=True)]
-    return _steps(table.columns[wholes[0]], None, 0, parts, "전체", "part")
+    return _steps(table.columns[wholes[0]], None, 0, parts, "전체", is_named=_is_named(key, rows), kind="part")
 
 
 def _steps(
-    metric: Column, first: str | None, start: float, parts: list[tuple[str, Any]], last: str, kind: str | None = None,
+    metric: Column, first: str | None, start: float, parts: list[tuple[str, Any]], last: str, *,
+    is_named: bool, kind: str | None = None,
 ) -> Component | None:
-    """`first`에서 `parts`를 차례로 더해 `last`에 닿는 폭포. 많으면 큰 것만 남기고 나머지는 한 칸으로 더한다."""
+    """`first`에서 `parts`를 차례로 더해 `last`에 닿는 폭포. `parts`가 많으면 이름 붙은 범주(`is_named`)는 큰 것만 남기고
+    나머지를 한 칸으로 더하고, 순서가 있는 기간과 구간은 그리지 않는다.
+    """
     if len(parts) < 2:
         return None
     if len(parts) > MAX_STEPS:
+        if not is_named:
+            return None
         kept = sorted(range(len(parts)), key=lambda i: -abs(parts[i][1]))[:MAX_STEPS - 1]
         rest = [value for i, (_, value) in enumerate(parts) if i not in kept]
         parts = [parts[i] for i in sorted(kept)] + [(f"그 밖 {len(rest)}개", sum(rest))]
@@ -431,7 +443,7 @@ def _sorted(table: Table) -> Table:
     """
     keys = _keys(table)
     if len(keys) == 1 and keys[0].dimension and not (keys[0].grain or keys[0].elapsed) and _is_number(table.rows, 1):
-        named = not all(row[0] is None or _is_numeral(row[0]) for row in table.rows)
+        named = _is_named(keys[0], table.rows)
         rows: list[list[Any]] = [*table.rows]
         rows.sort(key=lambda row: (row[1] is None, -(row[1] or 0)) if named else (row[0] is None, float(row[0] or 0)))
         return table.model_copy(update={"rows": rows})

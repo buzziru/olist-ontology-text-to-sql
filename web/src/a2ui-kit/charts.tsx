@@ -1,8 +1,8 @@
 "use client";
 
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
-import { areaY, barX, cell, defineChart, dot, lineY, link, text } from "@tanstack/charts";
+import { areaY, barX, barY, cell, defineChart, dot, lineY, link, text } from "@tanstack/charts";
 import type { ChartGradient, ChartTheme } from "@tanstack/charts";
 import { crosshair } from "@tanstack/charts/crosshair";
 import { scaleBand } from "@tanstack/charts/scales/band";
@@ -502,10 +502,27 @@ const STEP = {
   down: { name: "감소", color: "var(--a2-negative)" },
 } as const;
 
-/** Horizontal, so that category names and period names both fit beside the bars. */
+const shortened = (label: string) => (label.length > 18 ? `${label.slice(0, 17)}…` : label);
+
+/** Whether the labels fit side by side, and whether the columns are too narrow for full-size values. */
+function useColumns(labels: string[]) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+  useEffect(() => {
+    if (!ref.current) return;
+    const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width));
+    observer.observe(ref.current);
+    return () => observer.disconnect();
+  }, []);
+  const longest = Math.max(...labels.map((label) => shortened(label).length));
+  const column = (width - 60) / labels.length;
+  return { ref, fits: longest * 7.5 < column, narrow: column < 56 };
+}
+
 export function Waterfall({ title, unit, steps }: { title: string; unit: string; steps: Step[] }) {
+  const { ref, fits, narrow } = useColumns(steps.map((s) => s.label));
   const definition = useMemo(() => {
-    const joins = steps.slice(1).map((step, i) => ({ at: steps[i].to, above: steps[i].label, below: step.label }));
+    const joins = steps.slice(1).map((step, i) => ({ at: steps[i].to, before: steps[i].label, after: step.label }));
     const change = (s: Step) => s.to - s.from;
     const signed = (s: Step) => (s.kind === "up" ? "+" : "");
     const highest = Math.max(0, ...steps.flatMap((s) => [s.from, s.to]));
@@ -514,44 +531,45 @@ export function Waterfall({ title, unit, steps }: { title: string; unit: string;
       svgAnimation: true,
       marks: [
         link(joins, {
-          x1: "at",
-          x2: "at",
-          y1: "above",
-          y2: "below",
+          x1: "before",
+          x2: "after",
+          y1: "at",
+          y2: "at",
           stroke: "var(--a2-chart-muted)",
-          strokeOpacity: () => 0.5,
+          strokeOpacity: () => 0.6,
           strokeDasharray: "2 3",
         }),
-        barX(steps, {
-          x1: "from",
-          x2: "to",
-          y: "label",
+        barY(steps, {
+          x: "label",
+          y1: "from",
+          y2: "to",
           fill: (s) => STEP[s.kind].color,
           radius: 3,
-          maxThickness: 22,
+          maxThickness: 56,
         }),
         text(steps, {
-          x: (s) => Math.max(s.from, s.to),
-          y: "label",
+          x: "label",
+          y: (s) => Math.max(s.from, s.to),
           text: (s) => `${signed(s)}${formatTick(change(s))}`,
-          anchor: () => "start",
-          dx: () => 6,
+          anchor: () => "middle",
+          dy: () => -9,
           fill: () => "var(--a2-chart-fg)",
-          fontSize: 12,
+          fontSize: narrow ? 9 : 12,
         }),
       ],
       scales: {
         x: {
-          scale: scaleLinear().domain([lowest, highest + (highest - lowest) * 0.12]),
-          grid: GRID,
-          axis: VALUE_AXIS,
+          scale: scaleBand<string>().domain(steps.map((s) => s.label)).padding(0.25),
+          axis: {
+            line: false,
+            ticks: { size: 0, padding: 8, format: shortened },
+            tickLabels: { fontSize: 12, opacity: 1, thin: false, ...(fits ? {} : { rotate: -40, anchor: "end" }) },
+          },
         },
         y: {
-          scale: scaleBand<string>().domain(steps.map((s) => s.label)).padding(0.32),
-          axis: {
-            ...xTicks,
-            ticks: { size: 0, padding: 10, format: (v: string) => (v.length > 24 ? `${v.slice(0, 23)}…` : v) },
-          },
+          scale: scaleLinear().domain([lowest, highest + (highest - lowest) * 0.1]),
+          grid: GRID,
+          axis: VALUE_AXIS,
         },
       },
       theme: THEME,
@@ -570,13 +588,15 @@ export function Waterfall({ title, unit, steps }: { title: string; unit: string;
         },
       },
     });
-  }, [steps, unit]);
+  }, [steps, unit, fits, narrow]);
   const kinds = (["up", "down", "part", "total"] as const).filter((kind) => steps.some((s) => s.kind === kind));
   return (
     <ChartFrame title={title} legend={kinds.map((kind) => ({ label: STEP[kind].name, color: STEP[kind].color }))}>
-      <Plot>
-        <Chart definition={definition} height={steps.length * 30 + 40} ariaLabel={title} />
-      </Plot>
+      <div ref={ref}>
+        <Plot>
+          <Chart definition={definition} height={fits ? 280 : 340} ariaLabel={title} />
+        </Plot>
+      </div>
     </ChartFrame>
   );
 }

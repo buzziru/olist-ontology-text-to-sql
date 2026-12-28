@@ -8,7 +8,7 @@ from eval_set import EVAL
 from rule_sql import LOADED as ONTOLOGY
 
 from text_to_sql.baseline import SqlAnswer, run_select, sql_check, table_definitions
-from text_to_sql.catalog import schema_prompt, sql_prompt
+from text_to_sql.catalog import schema_prompt, sql_prompt, system_prompt
 from text_to_sql.compare import ir_key
 from text_to_sql.config import DB_PATH
 from text_to_sql.evaluate import Grade, Question, confidence, grade, load_questions
@@ -283,3 +283,9 @@ def test_a_percent_without_decimals_is_the_same_ir_as_one_decimal() -> None:
         return ir_key(IR.model_validate({"metrics": [metric]}))
 
     assert key() == key(decimals=1) != key(decimals=0)
+
+
+def test_every_method_is_told_the_same_table_shape(con: duckdb.DuckDBPyConnection) -> None:
+    tables = table_definitions(con)
+    for prompt in (schema_prompt(tables), sql_prompt(ONTOLOGY, {}, tables), system_prompt(ONTOLOGY, {})):
+        assert prompt.count("짚은 값을 열로 두고") == 1

@@ -328,4 +328,5 @@ def _has_day_to_clamp(bounds: list[tuple[date | None, date | None]], change: Cha
     days = [first + timedelta(days=i) for i in range((end - first).days)]
     if not is_daily:
         days = [first] if end.day == 1 else [first, days[-1]]
-    return any(moved_back(day, change.shift, change.unit).day != day.day for day in days)
+    moved = [(day, moved_back(day, change.shift, change.unit)) for day in days]
+    return any(before != date.min and before.day != day.day for day, before in moved)

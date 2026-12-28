@@ -74,6 +74,12 @@ def test_recent_period_of_every_unit_is_shown(unit: PeriodUnit) -> None:
     assert text.endswith(f"2018-08-31까지 (최근 2{names[unit]})")
 
 
+def test_recent_period_cut_at_the_first_date_is_told() -> None:
+    recent = {"kind": "time_range", "dimension": "purchase_date", "last": {"n": 3000, "unit": "year"}}
+    [text] = shown({"filters": [recent]})
+    assert text == "구매 시점: 0001-01-01부터 2018-08-31까지 (최근 3000년 가운데 날짜로 적을 수 있는 기간)"
+
+
 def test_negated_rule_says_so() -> None:
     [text] = shown({"filters": [{"kind": "segment", "rule": "late_delivery", "negate": True}]})
     assert text == "다음이 아닌 것: 고객이 배송 예정일보다 늦은 날짜에 받은 주문"

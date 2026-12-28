@@ -1,0 +1,50 @@
+name: 데모 백엔드 배포
+
+on:
+  push:
+    branches: [main]
+    paths: [src/**, ontology/**, sql/**, .claude/cloud/prepare.sh, pyproject.toml, uv.lock, Dockerfile, .dockerignore, .github/workflows/deploy.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency: deploy
+
+env:
+  PROJECT: olist-ontology
+  PROJECT_NUMBER: "845319709726"
+  REGION: us-central1
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: 0.11.32
+      - name: gold만 담은 DB 만들기
+        run: bash .claude/cloud/prepare.sh && uv run --no-sync python -m text_to_sql.export
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: projects/${{ env.PROJECT_NUMBER }}/locations/global/workloadIdentityPools/github/providers/actions
+          service_account: github-deployer@${{ env.PROJECT }}.iam.gserviceaccount.com
+      - uses: google-github-actions/setup-gcloud@v3
+      - name: 이미지를 만들어 올리고 배포하기
+        run: |
+          image=$REGION-docker.pkg.dev/$PROJECT/demo/api:$GITHUB_SHA
+          gcloud auth configure-docker "$REGION-docker.pkg.dev" --quiet
+          docker build --provenance=false --tag "$image" .
+          docker push "$image"
+          gcloud run deploy demo-api --project="$PROJECT" --region="$REGION" --image="$image" \
+            --service-account="demo-server@$PROJECT.iam.gserviceaccount.com" --allow-unauthenticated \
+            --cpu=1 --memory=1Gi --cpu-boost --min-instances=0 --max-instances=2 --concurrency=10 --timeout=120 \
+            --set-secrets=ANTHROPIC_API_KEY=anthropic-api-key:latest,SIGNING_KEY=signing-key:latest \
+            --set-env-vars=ALLOWED_ORIGINS=http://localhost:3000
+      - name: 배포한 서버가 답하는지 보기
+        run: |
+          url=$(gcloud run services describe demo-api --project="$PROJECT" --region="$REGION" --format='value(status.url)')
+          curl -fsS --retry 3 -w '\n%{time_total}초\n' "$url/health"

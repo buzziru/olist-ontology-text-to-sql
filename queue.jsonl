@@ -1005,3 +1005,5 @@
 {"kind":"eval-start","date":"2026-12-28","at":"2026-12-28T01:55:33.255Z","task":"feat/multi-turn-finish","agent":"code-evaluator","commit":"9041a47ee00cbf9505e9ecc0cc6dfd38a5a25424"}
 {"kind":"round","date":"2026-12-28","at":"2026-12-28T01:55:46.022Z","task":"feat/multi-turn-finish","n":3,"counts":[0,0]}
 {"kind":"pr","date":"2026-12-28","at":"2026-12-28T01:56:29.319Z","task":"feat/multi-turn-finish","start":"2026-12-28T00:46:44.000Z","harness":false}
+{"kind":"eval-start","date":"2026-12-28","at":"2026-12-28T02:16:24.334Z","task":"feat/metric-units","agent":"code-evaluator","commit":"16a9aef3d507d4b65b090e8e12b0cf8d0acccc14"}
+{"kind":"eval-start","date":"2026-12-28","at":"2026-12-28T02:16:31.883Z","task":"feat/metric-units","agent":"pr-reviewer","commit":"16a9aef3d507d4b65b090e8e12b0cf8d0acccc14"}

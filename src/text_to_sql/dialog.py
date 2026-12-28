@@ -1,10 +1,11 @@
 """다중 턴의 앞 대화를 LLM에 줄 메시지로 옮기고, IR이 가리키는 앞 결과를 찾아 붙인다."""
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
 from pydantic import BaseModel, TypeAdapter
 
+from text_to_sql.compiler import compile_ir
 from text_to_sql.grouped import with_grouped
 from text_to_sql.ir import IR, DimensionRef, FromResult, ResultFilter
 from text_to_sql.llm import Message
@@ -49,6 +50,16 @@ class Turn:
     text: str
     response: Response
     result: Result | None = None
+
+
+def turn_of(
+    question: str, text: str, response: Response, run: Callable[[str], Sequence[tuple[object, ...]]], ontology: Ontology
+) -> Turn:
+    """주고받은 질문 하나. 답이면 IR을 컴파일해 실행한 결과를 붙인다."""
+    if not isinstance(response, Answer):
+        return Turn(question, text, response)
+    compiled = compile_ir(response.ir, ontology)
+    return Turn(question, text, response, Result(*compiled.shown(run(compiled.sql()))))
 
 
 def dialog_messages(system: str, question: str, before: Sequence[Turn]) -> list[Message]:

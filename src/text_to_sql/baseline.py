@@ -1,6 +1,5 @@
 """LLM이 SQL을 직접 쓰는 기준선. IR 방식과 점수를 견주는 데만 쓴다."""
 
-import threading
 from collections.abc import Callable
 from typing import Annotated, Literal
 
@@ -8,6 +7,7 @@ import duckdb
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
 from text_to_sql.compare import Row
+from text_to_sql.execute import fetch_within
 from text_to_sql.ontology import Ontology, Text
 from text_to_sql.response import Clarification, Rejection, response_problems
 
@@ -57,9 +57,4 @@ def run_select(con: duckdb.DuckDBPyConnection, sql: str) -> list[Row]:
     statements = con.extract_statements(sql)
     if [statement.type for statement in statements] != [duckdb.StatementType.SELECT]:
         raise ValueError("SELECT 문 하나만 쓴다")
-    timer = threading.Timer(_SECONDS, con.interrupt)
-    timer.start()
-    try:
-        return con.execute(statements[0]).fetchall()
-    finally:
-        timer.cancel()
+    return fetch_within(con, statements[0], _SECONDS)

@@ -9,10 +9,8 @@ from text_to_sql.confirm import changes_not_asked, points_to_confirm
 from text_to_sql.dialog import Turn, dialog_messages, resolve_response
 from text_to_sql.llm import API_ERRORS, LLM, InvalidResponse, Message, StoppedEarly
 from text_to_sql.ontology import Ontology
-from text_to_sql.response import Answer, Response, response_problems
+from text_to_sql.response import RESPONSE, Answer, Response, response_problems
 from text_to_sql.validate import missing_ids
-
-_RESPONSE: TypeAdapter[Response] = TypeAdapter(Response)
 
 
 @dataclass(frozen=True)
@@ -44,6 +42,11 @@ class Reply[T]:
         return self._chosen.raw if self._chosen else ""
 
     @property
+    def text(self) -> str:
+        """`response`에서 기본값을 뺀 글."""
+        return self._chosen.text if self._chosen else ""
+
+    @property
     def _chosen(self) -> Attempt[T] | None:
         return next((attempt for attempt in reversed(self.attempts) if not attempt.problems), None)
 
@@ -69,7 +72,7 @@ def ask(question: str, system: str, llm: LLM, ontology: Ontology, before: Sequen
     reply = ask_checked(
         dialog_messages(system, question, before),
         llm,
-        _RESPONSE,
+        RESPONSE,
         check,
         confirm,
         lambda first, again, doubts: changes_not_asked(resolved(first), resolved(again), doubts, ontology),

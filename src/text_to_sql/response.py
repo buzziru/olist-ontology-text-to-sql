@@ -4,7 +4,7 @@ from collections import Counter
 from collections.abc import Iterator
 from typing import Annotated, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
 
 from text_to_sql.ir import IR
 from text_to_sql.ontology import Ontology, Text
@@ -75,6 +75,8 @@ class Rejection(_Model):
 
 
 type Response = Annotated[Answer | Clarification | Rejection, Field(discriminator="kind")]
+
+RESPONSE: TypeAdapter[Response] = TypeAdapter(Response)
 
 
 def validate_response(response: Response, ontology: Ontology) -> Problems:

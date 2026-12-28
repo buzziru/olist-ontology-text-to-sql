@@ -27,7 +27,6 @@ metrics:
   - id: median_days_to_second_purchase
     name: Median Days To Second Purchase
     aliases:
-      - 재구매 간격 중앙값
       - 첫 재구매까지 걸린 일수 중앙값
 
     description: >

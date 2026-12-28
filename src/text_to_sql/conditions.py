@@ -218,6 +218,9 @@ def _dimension(ref: DimensionRef, ontology: Ontology) -> str:
 
 
 def _elapsed(elapsed: Elapsed, ontology: Ontology) -> str:
+    if elapsed.neighbor is not None:
+        ends = "이 구매부터 다음 구매까지" if elapsed.neighbor == "next" else "앞 구매부터 이 구매까지"
+        return f"{ends}의 {_ELAPSED[elapsed.unit]}"
     start, end = (label_of(ontology.dimensions[id_]) for id_ in (elapsed.start, elapsed.end))
     return f"{start}부터 {end}까지의 {_ELAPSED[elapsed.unit]}"
 

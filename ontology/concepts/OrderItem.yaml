@@ -67,6 +67,7 @@ attributes:
       table: gold.fact_order_items
       column: shipping_limit_at
     data_type: timestamp
+    one_per: [order, seller]
 
   - id: price
     name: Price
@@ -93,6 +94,7 @@ attributes:
       table: gold.fact_order_items
       column: shipped_within_state
     data_type: boolean
+    one_per: [order, seller]
 
   - id: distance_km
     name: Distance (km)
@@ -104,3 +106,4 @@ attributes:
       column: distance_km
     data_type: number
     unit: km
+    one_per: [order, seller]

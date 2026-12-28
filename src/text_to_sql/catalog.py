@@ -37,6 +37,8 @@ _RULES = """\
   있으면 그것도 적는다.
 - 질문에 없는 조건, 정렬, 행 수를 더하지 않는다. 질문에 있는 조건은 빠뜨리지 않는다.
 - 지표의 `default_filters`는 컴파일러가 건다. IR의 `filters`에 다시 적지 않는다.
+- `one_per`가 있는 차원은 거기 적힌 개체의 조합마다 값이 하나다.
+  그 조합마다 한 번씩 세려면 `per`에 그 개체를 모두 적는다.
 - 필터의 값은 "차원의 값"에 적힌 표기 그대로 쓴다. 값이 많아 목록을 뺀 차원은 `refers_to`의 설명에 적힌 표기를 따른다.
 - `labels`가 있는 차원의 값은 이름이 아니라 `true`나 `false`로 적는다.
 - 값이 비어 있는 행은 차원의 `null_labels`에 있는 이름을 값으로 적어 고른다.
@@ -211,7 +213,9 @@ def _with_sources(item: Dimension | BaseMetric | RatioMetric, ontology: Ontology
         if name not in ontology.rules or not isinstance(item, BaseMetric)
     }
     unit = {"unit": ontology.dimension_unit(item.id)} if isinstance(item, NumberDimension) else {}
-    return _plain(item, "name", "source", "null_label", "result_notes") | unit | {"refers_to": refers_to}
+    one_per = None if isinstance(item, BaseMetric) else ontology.one_per(item.id)
+    single = {"one_per": one_per} if one_per else {}
+    return _plain(item, "name", "source", "null_label", "result_notes") | unit | single | {"refers_to": refers_to}
 
 
 def _plain(item: BaseModel, *without: str) -> dict[str, object]:

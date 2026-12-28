@@ -74,6 +74,7 @@ class Attribute(_Model):
     aliases: list[Text] = []
     value_domain: list[DomainValue] = []
     merges_same_day: bool = False
+    one_per: Annotated[list[Id], Field(min_length=2)] | None = None
 
     @model_validator(mode="after")
     def _only_numbers_have_a_unit(self) -> Self:
@@ -549,6 +550,13 @@ class Ontology:
         source = self.dimensions[dimension].source
         return None if isinstance(source, RuleRef) else self.concepts[source.concept].attribute(source.attribute).unit
 
+    def one_per(self, dimension: str) -> list[str] | None:
+        """차원의 값이 하나로 정해지는 개체의 조합. 속성에 적었을 때만 있다."""
+        source = self.dimensions[dimension].source
+        if isinstance(source, RuleRef):
+            return None
+        return self.concepts[source.concept].attribute(source.attribute).one_per
+
     def dimension_concept(self, dimension: str) -> str:
         """차원이 속한 개념. 규칙을 원천으로 쓰면 규칙의 개념이다."""
         source = self.dimensions[dimension].source
@@ -583,6 +591,7 @@ ORDER_ITEM = "order_item"
 ORDER_CUSTOMER = "order_customer"
 CUSTOMER = "customer"
 PURCHASE_NUMBER = "purchase_number"
+PURCHASE_DATE = "purchase_date"
 FIRST_PURCHASE_DATE = "first_purchase_date"
 PRODUCT = "product"
 AS_OF_DATE = "as_of_date"
@@ -744,6 +753,8 @@ def _missing_in_concepts(ontology: Ontology) -> Iterator[str]:
         if len(_attributes(id_, ontology)) != len(item.attributes):
             yield f"{id_}: 속성 id가 겹친다"
         yield from _missing_attributes(id_, id_, item.identity.attribute, ontology)
+        for attribute in item.attributes:
+            yield from _missing(f"{id_}.{attribute.id}", attribute.one_per or [], ontology.concepts)
     for id_, item in ontology.relationships.items():
         yield from _missing(id_, [item.source, item.target], ontology.concepts)
         if isinstance(item.mapping, ViaMapping):
@@ -841,7 +852,8 @@ def _missing_in_terms(ontology: Ontology) -> Iterator[str]:
 def _missing_in_code(ontology: Ontology) -> Iterator[str]:
     """코드가 이름으로 가리키는 항목이 있고, 배송 완료 규칙의 조건이 그 상태를 고르는지 본다."""
     yield from _missing("코드", [DELIVERED_RULE], ontology.rules)
-    yield from _missing("코드", [ORDER_STATUS, PURCHASE_NUMBER, FIRST_PURCHASE_DATE], ontology.dimensions)
+    named = [ORDER_STATUS, PURCHASE_NUMBER, PURCHASE_DATE, FIRST_PURCHASE_DATE]
+    yield from _missing("코드", named, ontology.dimensions)
     yield from _missing("코드", [ORDER_ITEM, ORDER_CUSTOMER, CUSTOMER], ontology.concepts)
     yield from _missing("코드", [AS_OF_DATE, ANALYSIS_START_DATE], ontology.reference_dates)
     rule = ontology.rules.get(DELIVERED_RULE)

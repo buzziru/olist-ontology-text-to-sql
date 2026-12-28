@@ -122,7 +122,7 @@ def _check_bins(bins: list[float]) -> None:
 
 
 class Elapsed(_Model):
-    """두 시간 차원 사이에 흐른 기간을 `unit` 단위로 센 값. `hour`만 소수까지 재고 나머지는 정수다.
+    """두 시간 차원이나 이웃한 두 구매 사이에 흐른 기간을 `unit` 단위로 센 값. `hour`만 소수까지 재고 나머지는 정수다.
 
     `start`가 기준 시점이고, `end`가 `start`보다 앞서면 음수다. 고객 단위 차원(첫 구매 시점)을 `start`로, 주문
     단위 차원(구매 시점)을 `end`로 두면 주문마다 그 고객의 첫 구매로부터 흐른 기간이 된다. `hour`는 시각까지 잰
@@ -131,11 +131,27 @@ class Elapsed(_Model):
     센 달 수다(1월 31일 → 2월 1일은 1). `full_month`는 `start`의 날짜부터 꽉 찬 달 수다(1월 31일 → 2월 27일은 0,
     2월 28일은 1). 첫 구매 달을 0으로 세는 "n개월 차"는 `month`, 어떤 날부터 재는 "첫 구매일부터 n개월 안"은
     `full_month`에 < n이다.
+
+    `neighbor`는 같은 고객의 이웃한 두 구매 사이의 기간을 잴 때만 적는다. `start`와 `end`에는 모두 purchase_date를
+    둔다. `next`는 이 구매부터 다음 구매까지, `previous`는 앞 구매부터 이 구매까지이고 음수가 되지 않는다. 이웃한
+    구매는 `filters`와 관계없이 그 고객의 모든 구매에서 찾고, 없으면 값이 없다. 그 기간의 평균이나 중앙값은
+    per order로 적으며, 이때는 같은 날의 주문이 여럿이어도 구매 하나로 한 번만 센다.
     """
 
     start: DimensionId
     end: DimensionId
     unit: Literal["hour", PeriodUnit.DAY, PeriodUnit.WEEK, PeriodUnit.MONTH, "full_month"]
+    neighbor: Literal["next", "previous"] | None = None
+
+    @model_validator(mode="after")
+    def _check_neighbor(self) -> Self:
+        if self.neighbor is not None and self.start != self.end:
+            raise ValueError("neighbor를 적으면 start와 end에 같은 차원(purchase_date)을 둔다")
+        if self.neighbor is None and self.start == self.end:
+            raise ValueError("start와 end가 같으면 기간이 늘 0이다. 이웃한 구매와의 기간이면 neighbor를 적는다")
+        if self.neighbor is not None and self.unit == "hour":
+            raise ValueError("이웃한 구매 사이의 기간은 날짜로 재므로 unit에 hour를 쓰지 않는다")
+        return self
 
 
 def _as_id(value: object) -> object:
@@ -156,7 +172,7 @@ _WITHOUT_GROUPS = "with_empty는 구간이나 등급으로 나눈 차원에만 �
 class DimensionRef(_Model):
     """결과를 나누거나 조건을 거는 차원 하나.
 
-    `id`는 온톨로지 차원이고, `elapsed`는 두 시간 차원 사이의 기간이다. 둘 중 하나만 쓴다.
+    `id`는 온톨로지 차원이고, `elapsed`는 두 시점 사이의 기간이다. 둘 중 하나만 쓴다.
     `grain`은 시간 차원에만, `bins`는 수치 차원과 `elapsed`에만 쓴다. `bins`는 구간의 경계를
     오름차순으로 적고, 각 구간은 아래 경계를 포함하고 위 경계를 포함하지 않는다. 첫 경계보다
     작은 값과 마지막 경계 이상의 값도 각각 한 구간이 된다. 질문이 구간을 부를 이름을 정했으면 `labels`에 작은
@@ -202,6 +218,11 @@ class DimensionRef(_Model):
     def without_groups(self) -> "DimensionRef":
         """구간으로 묶지 않은 값. 조건에 쓴다."""
         return self.model_copy(update={"bins": None, "labels": [], "with_empty": False})
+
+    @property
+    def between_purchases(self) -> bool:
+        """같은 고객의 이웃한 두 구매 사이의 기간인지."""
+        return self.elapsed is not None and self.elapsed.neighbor is not None
 
     @property
     def leaves_out_empty(self) -> bool:
@@ -763,13 +784,16 @@ class Top(_Model):
 
 _SPLIT_BY = """이 지표만 결과의 차원과 다른 차원으로 나눈다.
 
+행에 드는 대상의 일부만 세면 그 지표의 `filters`를, 행에 들지 않는 대상까지 세면 `split_by`를 쓴다. 바꾼 차원의 값도
+결과의 행이 된다. `null`로 둔 지표는 행을 더하지 않는다.
+
 키는 `dimensions`의 참조 이름이고 값은 대신 쓸 차원의 id다. `{"purchase_date": "delivered_date"}`이면 주문한 달로
 나눈 행에 그달에 도착한 주문 수를 놓는다. 지표마다 세는 대상이 달라 도시나 주 같은 차원이 여럿이면, 질문이 따로
 말하지 않는 한 각 지표를 그 대상의 차원으로 나눈다. `grain`과 `bins`는 결과의 차원을 따르고, 대신 쓸 차원은 값의
 종류(시간, 수치, 범주)가 같아야 한다. 도시와 주를 `dimensions`에 모두 적었으면 둘을 함께 바꾼다. 값이 `null`이면 그
 차원으로 나누지 않은 값을 모든 행에 놓는다(요일별 비율 옆의 전체 비율). IR의 `filters`는 달리 나눈 지표에도 그대로
 걸린다. 고객 주를 SP로 좁히면 판매자 주로 나눈 값도 SP 고객의 주문만 세고, 나누지 않은 비율도 전국이 아니라 SP의
-비율이 된다. 결과 행만 고르려면 `DimensionHaving`을, 한 지표만 좁히려면 그 지표의 `filters`를 쓴다."""
+비율이 된다. 결과 행만 고르려면 `DimensionHaving`을 쓴다."""
 type SplitBy = Annotated[dict[str, str | None], Field(description=_SPLIT_BY)]
 
 
@@ -1096,15 +1120,17 @@ class MetricRef(Measure):
 class ValueAggregate(Measure, _ValueSummary):
     """개체마다 하나인 차원값을 집계한 결과의 지표 열.
 
+    `per`는 질문이 한 번씩 세는 대상이다. 그 대상 하나에 수치나 기간이 여럿이면 `per`를 바꾸지 않고
+    `EntityMetric`으로 먼저 하나로 모은다. 가짓수로 셀 범주가 여럿이면 `per`를 그 값이 속한 개체로 둔다. 같은 값도
+    `per`에 따라 평균이 다르다. 고객의 마지막 구매 후 경과일은 per customer면 고객 평균이고 per order면 주문이 많은
+    고객을 그만큼 더 센 평균이다. `neighbor`를 적은 `elapsed`만 per order로 적어도 구매마다 센다.
+
     인계부터 도착까지 걸린 일수의 평균은 per order, of는 carrier_date부터 delivered_date까지의 `elapsed`다.
     `count_distinct`는 서로 다른 값의 가짓수다. 상품을 보낸 판매자가 있는 도시의 수는 of seller_city, per
     order_item이다. 늘 함께 나누는 차원(`group_with`)까지 한 값으로 보아, 이름이 같아도 주가 다른 도시는 따로 센다.
-    고객,
-    상품처럼 개체를 세는 것은 온톨로지의 개수 지표를 쓴다. `of`에는 `bins`와 `grain` 없이, `count_distinct`면
-    범주 차원을, 나머지는 수치 차원이나 `elapsed`를 적는다. `per`는 값을 한 번씩 셀 개체이고, 그 개체 하나에 값이 하나로
-    정해져야 한다. 같은 값도 `per`에 따라 평균이 다르다. 고객의 마지막 구매 후 경과일은 per customer면 고객 평균이고 per
-    order면 주문이 많은 고객을 그만큼 더 센 평균이다. `orders`는 `per` 하나가 주문 하나에 속하거나(상품 항목, 결제, 리뷰
-    등) 상품의 속성을 집계할 때만 `all`로 둔다.
+    고객, 상품처럼 개체를 세는 것은 온톨로지의 개수 지표를 쓴다. `of`에는 `bins`와 `grain` 없이, `count_distinct`면
+    범주 차원을, 나머지는 수치 차원이나 `elapsed`를 적는다. `orders`는 `per` 하나가 주문 하나에 속하거나(상품 항목,
+    결제, 리뷰 등) 상품의 속성을 집계할 때만 `all`로 둔다.
 
     값이 없는 개체는 빼고 센다. 두 시점의 순서가 뒤바뀐 기간은 음수로 두고 함께 집계한다. 같은 뜻의 지표가
     있으면 그 지표를 쓰고, 개체마다 지표를 집계한 값으로 나누거나 거르려면 `EntityDimension`이나 `MetricFilter`를 쓴다.

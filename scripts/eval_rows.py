@@ -25,7 +25,7 @@ def turns(dialogs: list[Row], questions: list[Row]) -> list[Row]:
     """턴마다 `MD01-2` 꼴의 id와, 앞 질문의 행을 차례로 담은 `before`를 붙인다. 첫 질문이 1이다.
 
     `first`가 다른 대화의 턴이면 그 앞 대화까지 잇는다. `given`이 있으면 그 IR을 `first`의 답으로 준다. `corrects`인
-    턴의 정답은 `first`의 정답이다.
+    턴의 정답은 따로 적지 않으면 `first`의 정답이다.
     """
     by_id = {row["id"]: row for row in questions}
     found = []
@@ -33,7 +33,7 @@ def turns(dialogs: list[Row], questions: list[Row]) -> list[Row]:
         first = by_id[dialog["first"]]
         before = [*first.get("before", []), {**first, "ir": [dialog["given"]]} if "given" in dialog else first]
         for number, written in enumerate(dialog["turns"], start=len(before) + 1):
-            turn = {**written, "ir": first["ir"], "sql": first["sql"]} if written.get("corrects") else written
+            turn = {"ir": first["ir"], "sql": first["sql"], **written} if written.get("corrects") else written
             found.append({"id": f"{dialog['id']}-{number}", "needs": [], **turn, "before": list(before)})
             before.append(turn)
     return found

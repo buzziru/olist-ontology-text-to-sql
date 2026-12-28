@@ -130,7 +130,7 @@ class AnthropicLLM:
             system=[
                 {
                     "type": "text",
-                    "text": _system_with_schema(messages, response_schema),
+                    "text": system_with_schema(messages, response_schema),
                     "cache_control": {"type": "ephemeral"},
                 }
             ],
@@ -165,7 +165,7 @@ class OpenAICompatibleLLM:
 
     def generate_response[T](self, messages: Sequence[Message], response_schema: TypeAdapter[T]) -> Received[T]:
         turns: list[ChatCompletionMessageParam] = [
-            ChatCompletionSystemMessageParam(role="system", content=_system_with_schema(messages, response_schema)),
+            ChatCompletionSystemMessageParam(role="system", content=system_with_schema(messages, response_schema)),
             *(
                 ChatCompletionAssistantMessageParam(role="assistant", content=message.content)
                 if message.role == "assistant"
@@ -208,7 +208,7 @@ def _gemma(api_key: str) -> OpenAICompatibleLLM:
     return OpenAICompatibleLLM(client, GEMMA, extra_body={"reasoning": {"enabled": True}, "provider": provider})
 
 
-def _system_with_schema[T](messages: Sequence[Message], response_schema: TypeAdapter[T]) -> str:
+def system_with_schema[T](messages: Sequence[Message], response_schema: TypeAdapter[T]) -> str:
     schema = type_definitions(response_schema.json_schema())
     system = [message.content for message in messages if message.role == "system"]
     return "\n".join([*system, "## 응답 스키마\n", schema])

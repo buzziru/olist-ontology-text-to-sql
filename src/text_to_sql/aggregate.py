@@ -5,6 +5,7 @@ from collections.abc import Sequence
 from dataclasses import replace
 from datetime import date, timedelta
 from functools import partial
+from typing import Literal
 
 import sqlglot
 from sqlglot import exp
@@ -52,6 +53,9 @@ from text_to_sql.joins import (
     value_dimensions,
 )
 from text_to_sql.ontology import (
+    CUSTOMER,
+    PURCHASE_DATE,
+    PURCHASE_NUMBER,
     AttributeRef,
     BaseMetric,
     CategoryDimension,
@@ -69,6 +73,7 @@ _SECOND_VALUE = "__second_value"
 _PAIR = "pair"
 _NO_VALUE = "값 없음"
 _ENTITY = "per_entity_value"
+_NEIGHBOR = "neighbor_purchase"
 
 
 def ratio(numerator: exp.Expr, denominator: exp.Expr) -> exp.Expr:
@@ -222,6 +227,8 @@ def aggregate(
     keys = [scope.column(plan.base, column) for column in plan.distinct_key or ()]
     if not isinstance(use.metric, str) and len(per_concepts(use.metric.per)) > 1:
         keys = _per_keys(use.metric.per, scope, ontology)
+    if not isinstance(use.metric, str) and isinstance(use.metric.of, DimensionRef) and use.metric.of.between_purchases:
+        keys = _purchase_keys(scope, ontology)
     entity_row: exp.Expr | None = None
     if marks_rows and not isinstance(use.metric, str) and isinstance(use.metric.of, EntityMetric):
         found = HAS_ROWS if use.metric.of.divide else _id_names(use.metric.per, ontology)[0]
@@ -574,6 +581,32 @@ def _raw(dimension: str, scope: _Scope, ontology: Ontology) -> exp.Expr:
     return _verdict(source.rule, {}, scope, ontology)
 
 
+def _purchase_keys(scope: _Scope, ontology: Ontology) -> list[exp.Expr]:
+    """행이 가리키는 주문이 든 구매. 같은 고객이 같은 날 한 주문은 같은 구매다."""
+    (customer,) = ontology.concepts[CUSTOMER].identity_columns
+    node = dimension_node(PURCHASE_NUMBER, ontology)
+    return [scope.column(node, customer), _raw(PURCHASE_NUMBER, scope, ontology)]
+
+
+def _neighbor_date(neighbor: Literal["next", "previous"], scope: _Scope, ontology: Ontology) -> exp.Expr:
+    """같은 고객의 바로 다음이나 바로 앞 구매의 날짜."""
+    (customer,) = ontology.concepts[CUSTOMER].identity_columns
+    number, date = (
+        ontology.concepts[source.concept].attribute(source.attribute).source.column
+        for id_ in (PURCHASE_NUMBER, PURCHASE_DATE)
+        if isinstance(source := ontology.dimensions[id_].source, AttributeRef)
+    )
+    same_customer, this_number = _purchase_keys(scope, ontology)
+    step = exp.Literal.number(1)
+    wanted = this_number + step if neighbor == "next" else this_number - step
+    return (
+        exp.select(exp.Min(this=exp.column(date, table=_NEIGHBOR)))
+        .from_(exp.to_table(dimension_node(PURCHASE_NUMBER, ontology).table, alias=_NEIGHBOR))
+        .where(exp.column(customer, table=_NEIGHBOR).eq(same_customer), exp.column(number, table=_NEIGHBOR).eq(wanted))
+        .subquery()
+    )
+
+
 def grouped_time(value: exp.Expr, grain: Grain) -> exp.Expr:
     """시각을 `grain`으로 묶는 값. 단위의 시작으로 자른 날짜이거나 날짜에서 뽑은 번호다."""
     if grain is Grain.DAY_OF_WEEK:
@@ -614,6 +647,9 @@ def _value(ref: Dimension, scope: _Scope, ontology: Ontology) -> exp.Expr:
         return exp.column(_SECOND_VALUE if isinstance(ref, SecondOfPair) else VALUE, table=_PAIR, quoted=True)
     if ref.elapsed is not None:
         times = [_raw(id_, scope, ontology) for id_ in (ref.elapsed.start, ref.elapsed.end)]
+        if ref.elapsed.neighbor is not None:
+            other = _neighbor_date(ref.elapsed.neighbor, scope, ontology)
+            times = [times[0], other] if ref.elapsed.neighbor == "next" else [other, times[0]]
         if ref.elapsed.unit == "hour":
             return _hours(*times)
         start, end = (exp.cast(time, "date") for time in times)

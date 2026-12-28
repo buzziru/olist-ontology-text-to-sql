@@ -33,6 +33,7 @@ from text_to_sql.ontology import (
     DELIVERED_RULE,
     ORDER_ITEM,
     PRODUCT,
+    PURCHASE_NUMBER,
     AttributeRef,
     CategoryDimension,
     Ontology,
@@ -154,14 +155,24 @@ class _Aggregate:
 def value_fan_outs(value: DimensionRef, per: Per, ontology: Ontology) -> list[str]:
     """개체 하나에 값이 여럿 짝지어지는 관계의 id를 모은다. 비어 있으면 개체마다 값이 하나로 정해진다.
 
-    개체가 여럿이면 그 가운데 하나로 값이 정해지면 된다.
+    개체가 여럿이면 그 가운데 하나로 값이 정해지면 된다. 속성에 `one_per`가 있으면 그 개체가 모두 정해져도 된다.
     """
-    nodes = dimension_nodes(value, ontology)
-    crossed = [
-        min((ontology.graph.fan_outs(concept, node.concept) for concept in per_concepts(per)), key=len)
-        for node in nodes
-    ]
-    return list(dict.fromkeys(id_ for found in crossed for id_ in found))
+
+    def fan_outs(concept: str) -> list[str]:
+        return min((ontology.graph.fan_outs(start, concept) for start in per_concepts(per)), key=len)
+
+    crossed: list[str] = []
+    for dimension in _value_dimensions(value):
+        one_per = ontology.one_per(dimension)
+        if one_per is None or any(fan_outs(concept) for concept in one_per):
+            crossed += [id_ for node in _source_nodes(dimension, ontology) for id_ in fan_outs(node.concept)]
+    return list(dict.fromkeys(crossed))
+
+
+def single_value_per(value: DimensionRef, ontology: Ontology) -> list[str] | None:
+    """`one_per`가 있는 값이 하나로 정해지는 `per`. 그런 속성이 없거나 그 조합으로도 정해지지 않으면 없다."""
+    found = [per for dimension in _value_dimensions(value) if (per := ontology.one_per(dimension)) is not None]
+    return next((per for per in found if not value_fan_outs(value, per, ontology)), None)
 
 
 def meet_in_one_row(concepts: list[str], ontology: Ontology) -> bool:
@@ -477,13 +488,19 @@ def _source_nodes(dimension: str, ontology: Ontology) -> list[Node]:
     return [dimension_node(dimension, ontology)]
 
 
+def _value_dimensions(ref: DimensionRef) -> list[str]:
+    ids = [ref.id] if ref.elapsed is None else [ref.elapsed.start, ref.elapsed.end]
+    if ref.between_purchases:
+        ids.append(PURCHASE_NUMBER)
+    return [id_ for id_ in ids if id_ is not None]
+
+
 def dimension_nodes(ref: Dimension, ontology: Ontology) -> list[Node]:
     if isinstance(ref, EntityDimension):
         return per_nodes(ref.per, ontology)
     if isinstance(ref, PairDimension):
         return [identity_node(_order_concept(ontology), ontology)]
-    ids = [ref.id] if ref.elapsed is None else [ref.elapsed.start, ref.elapsed.end]
-    return [node for dimension in ids if dimension is not None for node in _source_nodes(dimension, ontology)]
+    return [node for dimension in _value_dimensions(ref) for node in _source_nodes(dimension, ontology)]
 
 
 def _without_negation(condition: Filter) -> Filter | None:

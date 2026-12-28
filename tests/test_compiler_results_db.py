@@ -375,21 +375,28 @@ ENTITY_CASES = [
 ]
 
 SOLD = {"id": "order_count", "name": "sold"}
-ARRIVED_AND_ORDERED = """, b AS (SELECT mon, COUNT(*) AS n FROM d WHERE {{}} GROUP BY 1),
+ARRIVED_AND_ORDERED = f""", b AS (SELECT mon, COUNT(*) AS n FROM d WHERE {IN_HALF} GROUP BY 1),
         t AS (SELECT DATE_TRUNC('month', delivered_at)::DATE AS mon, COUNT(*) AS n FROM d
-              WHERE delivered_at >= '2018-01-01' AND delivered_at < '2018-07-01' {{}} GROUP BY 1)
-        SELECT b.mon, {} FROM b JOIN t USING (mon)""".replace("{{}}", IN_HALF, 1).replace("{{}}", "{}")
+              WHERE delivered_at >= '2018-01-01' AND delivered_at < '2018-07-01' {{}} GROUP BY 1),
+        m AS (SELECT mon, b.n AS ordered, t.n AS arrived FROM b JOIN t USING (mon))
+        SELECT mon, """
 SPLIT_CASES = [
     Case(
         "arrivals_of_the_month_include_orders_bought_before_the_range",
         {"metrics": [{"id": "order_count", "filters": [HALF]}, ARRIVED_IN_HALF], "dimensions": [MONTH]},
-        ARRIVED_AND_ORDERED.replace("SELECT b.mon, {}", "SELECT b.mon, b.n, t.n"), "", f"AND {IN_HALF}",
+        ARRIVED_AND_ORDERED + "ordered, arrived FROM m", "", f"AND {IN_HALF}",
     ),
     Case(
         "ratio_of_arrivals_to_orders_of_the_month",
         {"metrics": [{**ARRIVED_IN_HALF, "calc": [{"type": "divide", "metric": "order_count", "filters": [HALF]}]}],
          "dimensions": [MONTH]},
-        ARRIVED_AND_ORDERED.replace("SELECT b.mon, {}", "SELECT b.mon, t.n / b.n"), "", f"AND {IN_HALF}",
+        ARRIVED_AND_ORDERED + "arrived / ordered FROM m", "", f"AND {IN_HALF}",
+    ),
+    Case(
+        "ratio_beside_the_arrivals_divides_by_the_orders_of_the_month",
+        {"metrics": [ARRIVED_IN_HALF, {**ARRIVED_IN_HALF, "name": "ratio", "calc": [
+            {"type": "divide", "metric": "order_count", "filters": [HALF]}]}], "dimensions": [MONTH]},
+        ARRIVED_AND_ORDERED.replace("{}", "") + "arrived, arrived / {} FROM m", "ordered", "arrived",
     ),
     Case(
         "sellers_of_the_chosen_states_include_sales_to_other_states",

@@ -487,6 +487,12 @@ def _filtered_dimensions(filters: list[Filter]) -> set[str]:
     return found
 
 
+def _is_extracted(item: Filter) -> bool:
+    """요일이나 시간대처럼 날짜에서 뽑은 값의 조건인지."""
+    grain = item.dimension.grain if isinstance(item, DimensionFilter) else None
+    return grain is not None and grain.is_extracted
+
+
 def _check_conflict(filters: list[Filter]) -> None:
     """한 차원에 함께 만족할 수 없는 값이나 겹치지 않는 범위를 건 조건을 거절한다.
 
@@ -1388,8 +1394,19 @@ def _with_split_aligned(measure: object, refs: dict[str, str]) -> object:
     return aligned
 
 
-def _with_divisors_split(metrics: list[Any]) -> list[Any]:
-    """`split_by`를 적지 않은 나눌 지표에, 열에 하나뿐인 같은 지표의 `split_by`를 적는다."""
+def _conditioned(calc: dict[Any, Any], refs: dict[str, str]) -> set[str]:
+    """`filters`가 조건을 건 결과 차원의 참조 이름."""
+    filters = calc.get("filters")
+    given = [item.get("dimension") for item in filters if isinstance(item, dict)] if isinstance(filters, list) else []
+    ids = [item.get("id") if isinstance(item, dict) else item for item in given]
+    return {refs[id_] for id_ in ids if isinstance(id_, str) and id_ in refs}
+
+
+def _with_divisors_split(metrics: list[Any], refs: dict[str, str]) -> list[Any]:
+    """`split_by`를 적지 않은 나눌 지표에, 열에 하나뿐인 같은 지표의 `split_by`를 적는다.
+
+    나눌 지표가 바꾸기 전 차원에 조건을 걸었으면 그 차원으로 나누는 것이라 따르지 않는다.
+    """
     columns = [metric for metric in metrics if isinstance(metric, dict) and not metric.get("calc")]
     ids = [metric.get("id") for metric in columns]
     splits = {
@@ -1402,7 +1419,9 @@ def _with_divisors_split(metrics: list[Any]) -> list[Any]:
         if not isinstance(calc, dict) or calc.get("type") != "divide" or "split_by" in calc:
             return calc
         target = calc.get("metric")
-        return {**calc, "split_by": splits[target]} if isinstance(target, str) and target in splits else calc
+        if not isinstance(target, str) or target not in splits or _conditioned(calc, refs) & splits[target].keys():
+            return calc
+        return {**calc, "split_by": splits[target]}
 
     return [
         {**metric, "calc": [follow(calc) for calc in metric["calc"]]}
@@ -1460,7 +1479,7 @@ class IR(_Model):
             return data
         refs = _dimension_refs(data.get("dimensions") or [])
         metrics = [_with_split_aligned(metric, refs) for metric in data["metrics"]]
-        return {**data, "metrics": _with_divisors_split(metrics)}
+        return {**data, "metrics": _with_divisors_split(metrics, refs)}
 
     @model_validator(mode="before")
     @classmethod
@@ -1679,8 +1698,10 @@ class IR(_Model):
                 )
             rows = [*part.split(self.dimensions), *divide.split(self.dimensions)]
             split = {d.id for d in rows if isinstance(d, DimensionRef) and d.id is not None}
-            matched = _filtered_dimensions([*self.filters, *part.filters]) | split
-            if unmatched := _filtered_dimensions(divide.filters) - matched:
+            whole = {d.id for d in rows if isinstance(d, DimensionRef) and not (d.grain and d.grain.is_extracted)}
+            matched = _filtered_dimensions([*self.filters, *part.filters])
+            periods = _filtered_dimensions([item for item in divide.filters if not _is_extracted(item)])
+            if unmatched := (_filtered_dimensions(divide.filters) - matched - split) | (periods & split - whole - matched):
                 raise ValueError(
                     f"나눌 지표에만 조건을 건 차원이 있다: {sorted(unmatched)}. 나누어질 지표에도 조건을 건다"
                 )

@@ -1254,22 +1254,39 @@ class Divided(NamedTuple):
     split_by: dict[str, str | None]
 
 
+IN_SP = {"kind": "dimension", "dimension": {"id": "seller_state"}, "op": "=", "value": "SP"}
 DIVIDED = {
     "열의 기준을 따름": Divided([BY_SELLER], {}, {"customer_state": "seller_state"}),
     "나눌 지표에 따로 적음": Divided([BY_SELLER], {"split_by": {}}, {}),
     "같은 지표의 열이 둘": Divided([BY_SELLER, {"id": "seller_count", "name": "reached"}], {}, {}),
     "나누지 않은 열": Divided([{"id": "seller_count", "split_by": {"customer_state": None}}], {}, {}),
+    "바꾸기 전 차원에 조건을 검": Divided(
+        [BY_SELLER], {"filters": [{"kind": "dimension", "dimension": {"id": "customer_state"}, "op": "=", "value": "SP"}]}, {}),
+    "바꾼 차원에 조건을 검": Divided(
+        [{**BY_SELLER, "filters": [IN_SP]}], {"filters": [IN_SP]}, {"customer_state": "seller_state"}),
 }
 
 
 @pytest.mark.parametrize("case", DIVIDED.values(), ids=DIVIDED.keys())
 def test_divisor_is_split_like_its_column(case: Divided) -> None:
     divide = {"type": "divide", "metric": "seller_count"} | case.divisor
-    ratio = {"id": "order_count", "name": "ratio", "calc": [divide]}
+    ratio = {"id": "order_count", "name": "ratio", "filters": case.divisor.get("filters", []), "calc": [divide]}
     ir = IR.model_validate({"metrics": [*case.columns, ratio], "dimensions": [{"id": "customer_state"}]})
     last = ir.metrics[-1]
     assert isinstance(last, MetricRef)
     assert [calc.split_by for calc in last.calc if isinstance(calc, Divide)] == [case.split_by]
+
+
+def test_period_only_on_the_divisor_needs_rows_of_that_period() -> None:
+    period = {"kind": "time_range", "dimension": "purchase_date", "start": "2018-01-01", "end": "2018-07-01"}
+    ratio = {"id": "product_amount", "calc": [{"type": "divide", "metric": "order_count", "filters": [period]}]}
+    IR.model_validate({"metrics": [ratio], "dimensions": [{"id": "purchase_date", "grain": "month"}]})
+    with pytest.raises(ValueError, match="나눌 지표에만 조건을 건 차원이 있다"):
+        IR.model_validate({"metrics": [ratio], "dimensions": [{"id": "purchase_date", "grain": "day_of_week"}]})
+    weekday = {"kind": "dimension", "dimension": {"id": "purchase_date", "grain": "day_of_week"}, "op": "=", "value": 1}
+    against_monday = {**ratio["calc"][0], "filters": [weekday], "split_by": {"purchase_date": None}}
+    IR.model_validate({"metrics": [{**ratio, "calc": [against_monday]}],
+                       "dimensions": [{"id": "purchase_date", "grain": "day_of_week"}]})
 
 
 def test_split_by_an_unknown_dimension_is_still_rejected() -> None:

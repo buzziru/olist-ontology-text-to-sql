@@ -4,12 +4,12 @@
 
 ## 지금 상태
 
-- 다중 턴의 평가셋 PR([buzziru/text-to-sql#72](https://github.com/buzziru/text-to-sql/pull/72))과 구현 PR([buzziru/text-to-sql#73](https://github.com/buzziru/text-to-sql/pull/73), `cece021`)이 병합됐다. 브랜치와 임시 폴더는 정리했고, 남은 작업 브랜치는 없다. 바뀐 내용과 확인하지 못한 것은 #73 본문에 있다.
+- 다중 턴의 평가셋 PR([buzziru/text-to-sql#72](https://github.com/buzziru/text-to-sql/pull/72))과 구현 PR([buzziru/text-to-sql#73](https://github.com/buzziru/text-to-sql/pull/73), `cece021`)이 병합됐다. 그 브랜치와 임시 폴더는 정리했다. 바뀐 내용과 확인하지 못한 것은 #73 본문에 있다.
 - 단일 턴의 최종 점수(옛 테스트용 80문항): A 14.3, B 64.0, IR 67.0.
 
 ## 다음 할 일: 다중 턴 마무리 PR
 
-`main`에서 새 브랜치를 만들어 시작한다. 아래 세 가지를 넣기로 했다. 맞게 된 것의 기준은 아직 합의하지 않았으므로, 구현하기 전에 초안을 보이고 합의한다.
+브랜치는 `feat/multi-turn-finish`다. 저장소 이름이 `olist-ontology-text-to-sql`로 바뀌어 `.claude/cloud/setup.sh`의 주소를 고치고 주석을 지워 커밋했다(2026-12-28). 그 밖에 아래 세 가지를 넣기로 했다. 맞게 된 것의 기준은 아직 합의하지 않았으므로, 구현하기 전에 초안을 보이고 합의한다.
 
 1. 3\~5턴을 끝까지 이은 대화 확인. 지금 `scripts/evaluate.py`는 앞 대화를 정답으로 만들어 주므로, LLM이 자기 답을 이어 가며 끝까지 맞히는지는 본 적이 없다. 앞 턴을 틀린 뒤의 턴을 어떻게 셀지 정해야 한다.
 2. 다중 턴 테스트용(`eval/dialogs/test.jsonl`, 대화 10개, 후속 질문 25개)을 한 번 측정. 평가와 PR 전 검토를 마친 뒤에 재고, 결과를 본 뒤 고쳐 다시 재지 않는다. MT05-3은 IR로 적을 수 없어 정답 SQL만 있다.
@@ -33,7 +33,6 @@
 
 ## 다음 작업 PR에 함께 넣을 것
 
-- 저장소 이름이 `olist-ontology-text-to-sql`로 바뀌었고 클라우드 환경의 Setup script도 새 주소로 바뀌었다(2026-12-28 확인). `.claude/cloud/setup.sh`의 clone 주소를 새 이름으로 고친다. 받는 폴더 `/opt/text-to-sql`은 `start.sh`가 쓰므로 그대로 둔다. Doppler의 `project=text-to-sql`과 `pyproject.toml`의 패키지 이름도 그대로 둔다.
 - (마무리 PR에 넣기로 함) `review_diffs.py`가 브랜치 이름으로 옛 findings의 커밋을 비교 기준으로 고른다. 그 커밋이 `origin/main`에 이미 들었으면 갈라진 지점을 쓰게 고친다(#73 검토의 should).
 - #69에 남긴 지적 둘: 기간을 연도 조건으로만 걸면 이동평균의 첫 달들이 빈다. 경과 기간을 구간으로 묶고 같은 경과 기간의 조건을 걸면 0건인 구간도 빈다. 둘 다 저장된 응답에 없다.
 - `run-evaluation` 스킬의 측정 절을 `eval/CLAUDE.md`로 옮길지(사용자에게 제안만 했다).

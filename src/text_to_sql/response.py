@@ -88,10 +88,10 @@ def validate_response(response: Response, ontology: Ontology) -> Problems:
             return Problems([], [])
 
 
-def response_problems(response: Response, ontology: Ontology) -> list[str]:
-    """`validate_response`가 찾은 문제를 LLM에 알려 줄 문장으로 적는다."""
+def response_problems(response: Response, ontology: Ontology, *, names: bool = True) -> list[str]:
+    """`validate_response`가 찾은 문제를 LLM에 알려 줄 문장으로 적는다. `names`면 이름이 빠진 열도 적는다."""
     found = validate_response(response, ontology)
-    unnamed = _unnamed_problems(response.ir) if isinstance(response, Answer) else []
+    unnamed = _unnamed_problems(response.ir) if names and isinstance(response, Answer) else []
     return [_missing_problem(*reference, ontology) for reference in found.missing] + found.rejected + unnamed
 
 

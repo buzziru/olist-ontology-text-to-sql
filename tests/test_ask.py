@@ -59,6 +59,35 @@ def test_response_that_fails_twice_is_not_used() -> None:
     assert len(reply.attempts) == 2
 
 
+YEAR_ONLY = '"filters": [{"kind": "time_range", "dimension": "purchase_date", "start": "2017-01-01", "end": "2018-01-01"}]'
+UNNAMED = f'{{"kind": "answer", "ir": {{"metrics": [{{"id": "order_count", {YEAR_ONLY}}}]}}}}'
+UNNAMED_AND_UNKNOWN = UNNAMED.replace('"metrics": [', '"metrics": [{"id": "orders"}, ')
+
+
+class Renamed(NamedTuple):
+    first: str
+    second: str
+    is_used: bool
+
+
+RENAMED = {
+    "이름을 채움": Renamed(UNNAMED, GOOD, True),
+    "이름이 다시 빠짐": Renamed(UNNAMED, UNNAMED, True),
+    "다른 문제를 고치며 이름이 빠짐": Renamed(UNKNOWN_ID, UNNAMED, True),
+    "되짚은 뒤 이름이 빠짐": Renamed(DOUBTED, UNNAMED, True),
+    "이름 말고도 문제가 있음": Renamed(UNNAMED, UNNAMED_AND_UNKNOWN, False),
+}
+
+
+@pytest.mark.parametrize("case", RENAMED.values(), ids=RENAMED.keys())
+def test_missing_name_is_asked_once_and_then_accepted(case: Renamed) -> None:
+    llm = Scripted(case.first, case.second)
+    reply = ask("주문 수는?", "지시", llm, ONTOLOGY)
+    assert len(llm.received) == 2
+    assert ("name에 적는다" in llm.received[1][-1].content) == (case.first == UNNAMED)
+    assert reply.response == (reply.attempts[1].response if case.is_used else None)
+
+
 def test_empty_text_is_not_sent_back() -> None:
     llm = Scripted("", GOOD)
     ask("주문 수는?", "지시", llm, ONTOLOGY)

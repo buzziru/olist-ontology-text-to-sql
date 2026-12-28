@@ -38,7 +38,7 @@ def points_to_confirm(response: Response, ontology: Ontology) -> list[str]:
         return []
     ir = response.ir
     return [*_ranges_left_out(ir, ontology), *_places_left_out(ir, ontology), *_wholes_left_out(ir),
-            *_values_left_out(ir), *_percents_written_whole(ir), *_top_not_chosen(ir), *_graded_before_choosing(ir),
+            *_ranges_in_rows(ir), *_values_left_out(ir), *_percents_written_whole(ir), *_top_not_chosen(ir), *_graded_before_choosing(ir),
             *_ranked_before_having(ir), *_last_place_first(ir), *_off_the_default_date(ir, ontology),
             *_later_orders_of_new_customers(ir, ontology)]
 
@@ -203,6 +203,18 @@ def _top_not_chosen(ir: IR) -> Iterator[str]:
                 f"{dimension.ref}: 상위와 나머지가 모두 행으로 나온다. 질문이 상위만 물었으면 having에 "
                 f"{dimension.ref} = true를 적고, 둘을 견주는 질문이면 그대로 답한다"
             )
+
+
+def _ranges_in_rows(ir: IR) -> Iterator[str]:
+    """두 기준으로 나누면서, 질문이 구간을 짚은 기준을 열로 두지 않은 것."""
+    if ir.spread is not None or ir.limit is not None or len(ir.shown_metrics) != 1 or len(ir.dimensions) != 2:
+        return
+    ranged = [ref for ref in ir.dimensions if isinstance(ref, DimensionRef | EntityDimension) and ref.bins]
+    if ranged:
+        yield (
+            f"{ranged[-1].ref}: 구간이 행으로 나온다. 결과 표의 모양에 따라 열로 둘 기준이면 spread에 적고, 질문이 "
+            "행이나 다른 모양을 말했으면 그대로 답한다"
+        )
 
 
 def _places_left_out(ir: IR, ontology: Ontology) -> Iterator[str]:

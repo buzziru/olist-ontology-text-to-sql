@@ -150,6 +150,7 @@ OPTIONAL: dict[str, set[str]] = {
     "ambiguous_terms": {"options.metric", "options.rule"},
     "defined_terms": set(),
     "calculation_rules": set(),
+    "table_shape": set(),
     "reference_dates": set(),
     "parameters": {"max_days_between"},
     "excluded_columns": set(),

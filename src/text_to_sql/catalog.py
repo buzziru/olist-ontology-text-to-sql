@@ -27,15 +27,6 @@ _UNCLEAR = """\
   질문의 나머지 부분이 뜻을 정해 주면 되묻지 않는다.
 """
 
-_TABLE_SHAPE = """\
-- 나누는 기준이 하나면 그 값들을 행으로 둔다. 기준이 둘이고 질문이 한쪽에서 볼 값을 모두 짚었거나 전체에서 고를
-  개수를 정했으면(상위 몇 개), 그 값을 열로 두고 다른 기준을 행으로 둔다. 둘 다 그러면 먼저 말한 기준을 행으로 둔다.
-  그 밖에는 둘 다 행으로 둔다. 행마다 따로 고르거나 두 기준의 조합에서 고르는 것도 그렇다.
-- 행의 대상마다 하나로 정해지는 등급이나 그룹은 나누는 기준이 아니라 열 하나로 낸다.
-- 질문이 행이나 열, 앞 표의 모양을 말했으면 그대로 따른다. "표로 보여 줘"는 모양을 말한 것이 아니다. 값끼리의 차이나
-  증감률을 함께 물으면 견주는 값과 차이를 한 행에 둔다.
-"""
-
 _RULES = """\
 - `reject`: 묻는 것이 데이터나 온톨로지에 없거나 IR로 적을 수 없을 때. 한 표에 놓을 지표들이 서로 다른
   차원으로 나뉘거나 조건이 다른 것은 거절할 까닭이 아니다. 지표마다 `split_by`와 `filters`로 적는다.
@@ -164,12 +155,16 @@ def dimension_values(con: duckdb.DuckDBPyConnection, ontology: Ontology) -> dict
 
 def system_prompt(ontology: Ontology, values: Values) -> str:
     """질문을 응답으로 옮기는 지시와 온톨로지. 같은 온톨로지와 값에서는 늘 같은 글이 나온다."""
-    return _join([_INSTRUCTIONS + _UNCLEAR + _RULES + _USING_DEFINITIONS + "\n결과 표의 모양:\n\n" + _TABLE_SHAPE], _definitions(ontology, values))
+    return _join([_INSTRUCTIONS + _UNCLEAR + _RULES + _USING_DEFINITIONS + "\n결과 표의 모양:\n\n" + _table_shape(ontology)], _definitions(ontology, values))
 
 
-def schema_prompt(tables: Sequence[str]) -> str:
-    """기준선에 주는 글. 테이블 구조와 결과 표의 꼴만 있고 온톨로지에서 온 것은 없다."""
-    return _join([_SQL_INSTRUCTIONS + _SCHEMA_UNCLEAR + _SQL_RULES + _TABLE_SHAPE, _tables(tables)], {})
+def _table_shape(ontology: Ontology) -> str:
+    return "".join(f"- {rule.description}\n" for rule in ontology.table_shape.values())
+
+
+def schema_prompt(ontology: Ontology, tables: Sequence[str]) -> str:
+    """기준선에 주는 글. 테이블 구조와 결과 표의 꼴만 있고, 온톨로지에서는 표의 모양만 싣는다."""
+    return _join([_SQL_INSTRUCTIONS + _SCHEMA_UNCLEAR + _SQL_RULES + _table_shape(ontology), _tables(tables)], {})
 
 
 def sql_prompt(ontology: Ontology, values: Values, tables: Sequence[str]) -> str:
@@ -180,7 +175,7 @@ def sql_prompt(ontology: Ontology, values: Values, tables: Sequence[str]) -> str
         "업무 규칙": [_plain(item) for item in ontology.rules.values()],
         "개체": [_plain(item) for item in ontology.concepts.values()],
     }
-    instructions = _SQL_INSTRUCTIONS + _UNCLEAR + _SQL_RULES + _TABLE_SHAPE + _USING_DEFINITIONS + _DEFINED_RULES
+    instructions = _SQL_INSTRUCTIONS + _UNCLEAR + _SQL_RULES + _table_shape(ontology) + _USING_DEFINITIONS + _DEFINED_RULES
     return _join([instructions, _tables(tables)], sections)
 
 

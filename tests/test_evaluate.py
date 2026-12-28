@@ -193,7 +193,7 @@ def test_defined_sql_sees_tables_and_the_same_definitions(con: duckdb.DuckDBPyCo
 
 
 def test_schema_baseline_gets_nothing_from_the_ontology(con: duckdb.DuckDBPyConnection) -> None:
-    prompt = schema_prompt(table_definitions(con))
+    prompt = schema_prompt(ONTOLOGY, table_definitions(con))
     assert "CREATE TABLE gold.fact_orders" in prompt
     fields = ["null_labels", "group_with", "default_filters", "delivered'"]
     terms = [*ONTOLOGY.ambiguous_terms, *ONTOLOGY.defined_terms, *fields]
@@ -287,5 +287,5 @@ def test_a_percent_without_decimals_is_the_same_ir_as_one_decimal() -> None:
 
 def test_every_method_is_told_the_same_table_shape(con: duckdb.DuckDBPyConnection) -> None:
     tables = table_definitions(con)
-    for prompt in (schema_prompt(tables), sql_prompt(ONTOLOGY, {}, tables), system_prompt(ONTOLOGY, {})):
-        assert prompt.count("그 값을 열로 두고") == 1
+    for prompt in (schema_prompt(ONTOLOGY, tables), sql_prompt(ONTOLOGY, {}, tables), system_prompt(ONTOLOGY, {})):
+        assert all(prompt.count(rule.description) == 1 for rule in ONTOLOGY.table_shape.values())

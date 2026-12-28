@@ -21,6 +21,7 @@
 | `domain_knowledges/` | 도메인 사실(브라질 CEP 등) | |
 | `glossary.yaml` | `ambiguous_terms`는 여러 뜻으로 읽혀 별칭에 넣지 않고 되물을 말이고, `question`과 선택지의 `label`은 사용자에게 그대로 보인다. `defined_terms`는 되묻지 않고 `description`의 뜻으로 답하는 말이다. 선택지의 `metric`과 `rule`은 그 뜻에 해당하는 지표와 업무 규칙이고, 둘 다 없으면 온톨로지에 두지 않은 뜻이다 | |
 | `calculation_rules.yaml` | 질문에 말이 없어도 늘 적용하는 계산 기준. 지표나 차원 하나에만 걸리는 기준은 그 항목에 적고, 사용자가 쓰는 말의 뜻은 `glossary.yaml`에 적는다. 결과 표의 꼴은 컴파일러와 `catalog.py`의 "결과 표의 꼴"이 정한다 | |
+| `table_shape.yaml` | 결과 표에서 무엇을 행과 열로 둘지 정한 규칙. 모든 방식의 지시문에 같은 문장으로 싣는다 | |
 | `excluded_columns.yaml` | 차원과 지표로 쓰지 않기로 한 silver와 gold의 컬럼과 그 이유. 테이블을 통째로 빼면 테이블 이름만 적는다. 차원, 지표, 규칙, 관계, 식별자가 쓰는 컬럼과, `sql/gold/`의 정의가 계산하지 않고 그대로 옮겨 그 컬럼과 이어진 컬럼은 적지 않는다. 어디에도 들지 않는 컬럼이 있으면 테스트가 실패한다 | |
 | `ontology.yaml` | 분석에 쓰는 날짜(`reference_dates`)와 질문이 값을 정하는 파라미터(`parameters`). 다른 파일의 설명에는 날짜 대신 이 `id`를 적는다 | |
 

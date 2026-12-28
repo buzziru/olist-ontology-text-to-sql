@@ -278,8 +278,33 @@ def _without_blank_groups(ir: IR) -> IR:
     })
 
 
+def _with_split_ranges(ir: IR) -> IR:
+    """`split_by`로 시간 차원을 바꾼 지표에서, 원래 차원에 건 기간을 대신 쓴 차원에도 건다.
+
+    대신 쓴 차원의 기간을 IR에 적었으면 그대로 둔다.
+    """
+    refs = {ref.ref: ref.id for ref in ir.dimensions if isinstance(ref, DimensionRef)}
+
+    def ranged[M: Measure](measure: M) -> M:
+        ranges = [item for item in [*ir.filters, *measure.filters] if isinstance(item, TimeRangeFilter)]
+        written = {item.dimension for item in ranges}
+        added = [
+            item.model_copy(update={"dimension": target})
+            for ref, target in measure.split_by.items() if target is not None and target not in written
+            for item in ranges if item.dimension == refs.get(ref)
+        ]
+        return measure.model_copy(update={"filters": [*measure.filters, *added]}) if added else measure
+
+    def of_metric(metric: ResultMetric) -> ResultMetric:
+        calcs = [ranged(calc) if isinstance(calc, (Minus, Divide)) else calc for calc in metric.calc]
+        return ranged(metric.model_copy(update={"calc": calcs}))
+
+    return ir.model_copy(update={"metrics": [of_metric(metric) for metric in ir.metrics]})
+
+
 def compile_ir(ir: IR, ontology: Ontology, widened_from: date | None = None) -> Compiled:
     """`widened_from`은 이동평균의 앞부분을 채우려고 넓힌 IR의 첫 기간이다. 그 기간부터 빈 기간도 결과 행이 된다."""
+    ir = _with_split_ranges(ir)
     asked = ir
     ir = _without_blank_groups(_without_needless_total(ir, ontology))
     table = _Table(ir, ontology, widened_from=widened_from)
@@ -834,9 +859,14 @@ class _Table:
     def _first_period(self, metric: ResultMetric, calc: MovingAverage) -> date | None:
         """이동평균의 앞부분을 채울 때 집계를 시작할 기간. 채우지 않으면 `None`이다.
 
-        분석 시작일보다 앞서지 않는다. 시작일이 기간의 중간이면 그다음 기간이다."""
+        분석 시작일보다 앞서지 않는다. 시작일이 기간의 중간이면 그다음 기간이다. 다른 날짜로 나누면서 원래 날짜에 기간을
+        걸었으면 앞선 기간에는 그 조건에 맞는 행이 거의 없으므로 채우지 않는다."""
         ref = self._averaged_time(metric, calc)
         assert ref.grain is not None
+        [shown] = [item for item in self.dimensions if item.ref == calc.along]
+        ranged = {item.dimension for item in [*self._ir.filters, *metric.filters] if isinstance(item, TimeRangeFilter)}
+        if isinstance(shown, DimensionRef) and shown.id != ref.id and shown.id in ranged:
+            return None
         starts = [
             start for item in [*self._ir.filters, *metric.filters]
             if isinstance(item, TimeRangeFilter) and item.dimension == ref.id

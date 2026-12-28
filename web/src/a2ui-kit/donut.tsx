@@ -22,7 +22,8 @@ export function Donut({title, unit, slices, total}: {title: string; unit: string
   const [focused, setFocused] = useState<number | null>(null);
   const color = (place: number) => (slices[place]?.rest ? 'var(--a2-chart-muted)' : `var(--ts-chart-${place + 1})`);
   const starts = slices.map((_, place) => slices.slice(0, place).reduce((sum, slice) => sum + slice.value, 0) / total);
-  const shown = focused === null ? null : slices[focused];
+  const shown = slices[focused ?? 0];
+  const name = shown?.label ?? '';
   return (
     <figure className="a2-card a2-chart flex w-full min-w-0 flex-col gap-3 px-4 pb-4 pt-3.5">
       <figcaption className="flex items-start justify-between text-[13.5px] font-semibold tracking-tight">
@@ -50,10 +51,10 @@ export function Donut({title, unit, slices, total}: {title: string; unit: string
             ))}
           </g>
           <text x={80} y={76} textAnchor="middle" fill="var(--ink-2)" fontSize={9.5}>
-            {shown ? (shown.label.length > 14 ? `${shown.label.slice(0, 13)}…` : shown.label) : '전체'}
+            {name.length > 14 ? `${name.slice(0, 13)}…` : name}
           </text>
           <text x={80} y={92} textAnchor="middle" fill="var(--ink)" fontSize={14} fontWeight={600}>
-            {shown ? percent(shown.value, total) : formatNumber(Number(total.toFixed(2)), {unit: unit === '%' ? unit : undefined})}
+            {formatNumber(shown?.value, {unit})}
           </text>
         </svg>
         <table className="min-w-0 text-[13px]">

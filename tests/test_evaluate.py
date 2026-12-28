@@ -288,4 +288,4 @@ def test_a_percent_without_decimals_is_the_same_ir_as_one_decimal() -> None:
 def test_every_method_is_told_the_same_table_shape(con: duckdb.DuckDBPyConnection) -> None:
     tables = table_definitions(con)
     for prompt in (schema_prompt(tables), sql_prompt(ONTOLOGY, {}, tables), system_prompt(ONTOLOGY, {})):
-        assert prompt.count("짚은 값을 열로 두고") == 1
+        assert prompt.count("그 값을 열로 두고") == 1

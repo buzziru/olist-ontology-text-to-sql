@@ -1,0 +1,4 @@
+{"task": "feat/metric-units", "round": 2, "commit": "b1439efab06d0d3b302649702948a47d3023a82f", "date": "2026-12-28",
+ "evaluator": "code-evaluator", "rubric": ".claude/rubrics/code.md",
+ "inputs": ["src/text_to_sql/ir.py", "src/text_to_sql/validate.py", "tests/test_schema_types.py", "tests/test_units.py"],
+ "findings": []}

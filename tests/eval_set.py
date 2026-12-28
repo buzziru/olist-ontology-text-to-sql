@@ -23,7 +23,8 @@ class Pair(NamedTuple):
 
 EVAL = Path(__file__).resolve().parent.parent / "eval"
 SETS = read_sets(EVAL)
-DIALOGS = read_sets(EVAL / "dialogs")
+CORRECTIONS = {name: rows for name, rows in read_sets(EVAL / "dialogs").items() if name.endswith("_correction")}
+DIALOGS = {name: rows for name, rows in read_sets(EVAL / "dialogs").items() if name not in CORRECTIONS}
 QUESTIONS = [row for rows in SETS.values() for row in rows]
 ROWS = [row for _, row in eval_rows(EVAL)]
 PAIRS = [Pair(row["id"], i, ir, row["sql"][i], row.get("before", [])) for row in ROWS for i, ir in enumerate(row["ir"])]

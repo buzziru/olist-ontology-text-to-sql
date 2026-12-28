@@ -8,7 +8,7 @@ from typing import NamedTuple
 import duckdb
 import pytest
 from eval_rows import gold_ir, turns
-from eval_set import DIALOGS, PAIRS, QUESTIONS, ROWS, SETS, Item, Pair, Rows
+from eval_set import CORRECTIONS, DIALOGS, PAIRS, QUESTIONS, ROWS, SETS, Item, Pair, Rows
 from ir_checks import NO_MISMATCH, listed_forms, month_end_ranges, needs_mismatch
 from pydantic import BaseModel, create_model
 from rule_sql import LOADED as ONTOLOGY
@@ -381,6 +381,7 @@ def test_gold_ir_fits_ontology(pair: Pair) -> None:
 
 
 LINKS = {"조건", "기간", "차원", "지표", "앞 대상", "앞 묶음"}
+DEV_LINKS = {*LINKS, "표시"}
 
 
 def dialog_problems(dialogs: list[Item]) -> list[str]:
@@ -434,8 +435,24 @@ def test_broken_first_questions_are_found() -> None:
     assert len(dialog_problems([{"id": "M", "first": rejected, "turns": [ANSWER]}])) == 1
 
 
+def test_corrections_start_from_a_wrong_answer_and_keep_the_gold_of_the_question() -> None:
+    rows = {row["id"]: row for row in ROWS}
+    [corrections] = CORRECTIONS.values()
+    for dialog in corrections:
+        first = rows[dialog["first"]]
+        place = len(first.get("before", [])) + 1
+        fixing, *later = [rows[f"{dialog['id']}-{number}"] for number in range(place + 1, place + 3)]
+        given = fixing["before"][-1]
+        assert dialog["noticed"] and fixing["corrects"] and not any("corrects" in turn for turn in later)
+        assert (fixing["ir"], fixing["sql"]) == (first["ir"], first["sql"])
+        assert given["ir"] == [dialog["given"]]
+        wrong, right = (gold_ir(ir, fixing["before"][:-1], ONTOLOGY) for ir in (dialog["given"], *first["ir"]))
+        assert ir_key(wrong) != ir_key(right)
+        assert [turn["before"][-1]["ir"] for turn in later] == [first["ir"]]
+
+
 @pytest.mark.parametrize("name", DIALOGS)
 def test_each_dialog_set_covers_every_link_and_kind(name: str) -> None:
     turns = [turn for dialog in DIALOGS[name] for turn in dialog["turns"]]
-    assert {link for turn in turns for link in turn["links"]} == LINKS
+    assert {link for turn in turns for link in turn["links"]} == (DEV_LINKS if name == "dev" else LINKS)
     assert {turn["kind"] for turn in turns} == {"normal", "ambiguous", "reject"}

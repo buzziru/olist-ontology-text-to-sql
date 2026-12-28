@@ -38,8 +38,19 @@ def last_evaluated_commit(findings_dir: Path) -> str | None:
     return json.loads(rounds[-1].read_text(encoding="utf-8"))["commit"]
 
 
-def pick_base(explicit: str | None, findings_dir: Path) -> str | None:
-    return explicit or last_evaluated_commit(findings_dir)
+def is_merged(commit: str, cwd: PathLike) -> bool:
+    command = ["git", "merge-base", "--is-ancestor", commit, "origin/main"]
+    return subprocess.run(command, cwd=cwd, capture_output=True, check=False).returncode == 0
+
+
+def pick_base(explicit: str | None, findings_dir: Path, cwd: PathLike = ".") -> str:
+    """비교 기준 커밋. findings의 커밋이 이미 `origin/main`에 들었으면 같은 이름의 옛 브랜치 것이라 쓰지 않는다."""
+    if explicit:
+        return explicit
+    last = last_evaluated_commit(findings_dir)
+    if last and not is_merged(last, cwd):
+        return last
+    return git("merge-base", "origin/main", "HEAD", cwd=cwd)
 
 
 def review_dir(root: Path, task: str, head: str) -> Path:
@@ -52,7 +63,7 @@ def make(cwd: PathLike = ".", base: str | None = None) -> None:
     task = git("branch", "--show-current", cwd=cwd)
     head = git("rev-parse", "HEAD", cwd=cwd)
     outputs = json.loads((worktree / ".claude" / "harness" / "config.json").read_text(encoding="utf-8"))["outputs"]
-    base = pick_base(base, root / "_workspace" / "findings" / task) or git("merge-base", "origin/main", "HEAD", cwd=cwd)
+    base = pick_base(base, root / "_workspace" / "findings" / task, cwd)
     files = git("diff", "--name-only", f"{base}..{head}", cwd=cwd).splitlines()
     out = review_dir(root, task, head)
     out.mkdir(parents=True, exist_ok=True)

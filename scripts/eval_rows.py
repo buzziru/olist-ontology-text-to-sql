@@ -9,7 +9,7 @@ from text_to_sql.dialog import Result, Turn, resolve
 from text_to_sql.evaluate import Run
 from text_to_sql.ir import IR
 from text_to_sql.ontology import Ontology
-from text_to_sql.response import Answer, Clarification, GlossaryTerm, NewTerm
+from text_to_sql.response import Answer, Clarification, GlossaryTerm, NewTerm, Response
 
 type Row = dict[str, Any]
 
@@ -22,12 +22,18 @@ def read_sets(folder: Path) -> dict[str, list[Row]]:
 
 
 def turns(dialogs: list[Row], questions: list[Row]) -> list[Row]:
-    """턴마다 `MD01-2` 꼴의 id와, 앞 질문의 행을 차례로 담은 `before`를 붙인다. 첫 질문이 1이다."""
+    """턴마다 `MD01-2` 꼴의 id와, 앞 질문의 행을 차례로 담은 `before`를 붙인다. 첫 질문이 1이다.
+
+    `first`가 다른 대화의 턴이면 그 앞 대화까지 잇는다. `given`이 있으면 그 IR을 `first`의 답으로 준다. `corrects`인
+    턴의 정답은 `first`의 정답이다.
+    """
     by_id = {row["id"]: row for row in questions}
     found = []
     for dialog in dialogs:
-        before = [by_id[dialog["first"]]]
-        for number, turn in enumerate(dialog["turns"], start=2):
+        first = by_id[dialog["first"]]
+        before = [*first.get("before", []), {**first, "ir": [dialog["given"]]} if "given" in dialog else first]
+        for number, written in enumerate(dialog["turns"], start=len(before) + 1):
+            turn = {**written, "ir": first["ir"], "sql": first["sql"]} if written.get("corrects") else written
             found.append({"id": f"{dialog['id']}-{number}", "needs": [], **turn, "before": list(before)})
             before.append(turn)
     return found
@@ -52,12 +58,18 @@ def gold_turns(before: list[Row], run: Run, ontology: Ontology) -> list[Turn]:
             found.append(Turn(question, asked.model_dump_json(), asked))
             continue
         raw = row["ir"][0]
-        ir = gold_ir(raw, before[:number], ontology)
-        compiled = compile_ir(ir, ontology)
         text = json.dumps({"kind": "answer", "ir": raw}, ensure_ascii=False)
-        result = Result(*compiled.shown(run(compiled.sql())))
-        found.append(Turn(question, text, Answer(kind="answer", ir=ir), result))
+        answer = Answer(kind="answer", ir=gold_ir(raw, before[:number], ontology))
+        found.append(turn_of(question, text, answer, run, ontology))
     return found
+
+
+def turn_of(question: str, text: str, response: Response, run: Run, ontology: Ontology) -> Turn:
+    """주고받은 질문 하나. 답이면 IR을 컴파일해 실행한 결과를 붙인다."""
+    if not isinstance(response, Answer):
+        return Turn(question, text, response)
+    compiled = compile_ir(response.ir, ontology)
+    return Turn(question, text, response, Result(*compiled.shown(run(compiled.sql()))))
 
 
 def _clarification(row: Row, ontology: Ontology) -> Clarification:
@@ -78,8 +90,7 @@ def _resolved(raw: Row, before: list[IR | None], ontology: Ontology) -> IR:
 def eval_rows(folder: Path) -> list[tuple[str, Row]]:
     """`folder`의 문항과 `dialogs/`의 턴을 읽어, 온 파일의 이름과 함께 낸다."""
     sets, dialogs = read_sets(folder), read_sets(folder / "dialogs")
-    questions = [row for rows in sets.values() for row in rows]
-    return [
-        *((name, row) for name, rows in sets.items() for row in rows),
-        *((f"dialogs/{name}", turn) for name, rows in dialogs.items() for turn in turns(rows, questions)),
-    ]
+    found = [(name, row) for name, rows in sets.items() for row in rows]
+    for name, rows in dialogs.items():
+        found += [(f"dialogs/{name}", turn) for turn in turns(rows, [row for _, row in found])]
+    return found

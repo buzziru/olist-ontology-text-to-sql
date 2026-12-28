@@ -5,7 +5,8 @@
 `_workspace/tmp/<브랜치>/runs/`에 쓰고, 커밋하지 않은 변경이 있어도 돈다. 쓴 비용은 중간에 멈춰도
 `eval/costs.csv`에 한 줄로 더한다. 답을 받지 못한 문항이 남으면 점수를 내지 않고 받은 것만
 `_workspace/tmp/<브랜치>/runs/`에 쓴다. 같은 커밋에서 `--resume`에 그 파일을 주면 나머지만 묻는다.
-키는 `scripts/ask.py`와 같다.
+다중 턴에 `--chained`를 주면 정답 대신 LLM의 답을 앞 대화로 이어 가며 첫 질문부터 끝까지 묻는다. 이때 `--ids`에는
+대화의 id를 적는다. 키는 `scripts/ask.py`와 같다.
 """
 
 import argparse
@@ -23,6 +24,7 @@ from pathlib import Path
 from typing import Any
 
 import duckdb
+from chained import Dialogs, dialog_of, dialog_summary, first_questions, whole_dialogs
 from eval_rows import Row, eval_rows, gold_ir, gold_turns
 
 from text_to_sql.ask import Reply, ask, ask_checked
@@ -60,26 +62,40 @@ COST_COLUMNS: tuple[str, ...] = tuple("at model commit set methods questions rou
 def main(
     name: str, model: str, effort: Effort, ids: list[str], every_sentence: bool, rounds: int,
     methods: list[str], baselines: list[Path], only_new: bool, resume: Path | None,
+    chained: bool = False,
 ) -> None:
+    if chained and (not name.startswith(DIALOGS) or every_sentence or only_new):
+        raise SystemExit("--chained는 다중 턴 평가셋에만 쓰고 --every-sentence, --only-new와 함께 쓰지 않는다")
     changed = uncommitted()
     if changed and not ids:
         raise SystemExit(f"커밋하지 않은 변경이 있다.\n{changed}")
     commit = git("rev-parse", "--short", "HEAD") + "+" * bool(changed)
     set_name = name.replace("/", "-")
     run_name = "-".join(
-        [set_name, model.split("/")[-1], commit, effort, *methods, f"x{rounds}", *["every"] * every_sentence]
+        [set_name, model.split("/")[-1], commit, effort, *methods, f"x{rounds}"]
+        + ["every"] * every_sentence
+        + ["chained"] * chained
     )
     trial = trial_path(ROOT, git("rev-parse", "--abbrev-ref", "HEAD"), run_name, datetime.now(UTC))
     path = trial if ids else unused(EVAL / "runs" / f"{run_name}.jsonl")
     received = read_rows([resume] if resume else [])
-    if any((row["commit"], row["model"], row["effort"]) != (commit, model, effort) for row in received):
-        raise SystemExit(f"다른 커밋이나 모델, effort로 잰 파일이다: {resume}")
+    run = {"model": model, "commit": commit, "effort": effort, **({"chained": True} if chained else {})}
+    if any({key: row[key] for key in ("model", "commit", "effort", "chained") if key in row} != run
+           for row in received):
+        raise SystemExit(f"다른 커밋이나 모델, effort, 묻는 방식으로 잰 파일이다: {resume}")
     is_dialog = name.startswith(DIALOGS)
     if is_dialog and methods != ["ir"]:
         raise SystemExit("다중 턴은 IR 방식만 잰다")
     ontology = load_ontology()
     turn_rows = [row for set_, row in eval_rows(EVAL) if is_dialog and set_ == name]
+    if chained and any(row.get("corrects") for row in turn_rows):
+        raise SystemExit("바로잡는 대화는 앞 턴에 정해 둔 오답을 주므로 --chained로 재지 않는다")
     questions = [turn_question(row, ontology) for row in turn_rows] or load_questions(EVAL / f"{name}.jsonl")
+    if chained:
+        questions = sorted([*first_questions(turn_rows), *questions], key=lambda question: question.id)
+        if unknown := set(ids) - {dialog_of(question.id) for question in questions}:
+            raise SystemExit(f"없는 대화: {', '.join(sorted(unknown))}")
+        ids = [question.id for question in questions if dialog_of(question.id) in ids]
     questions = [question for question in questions if not ids or question.id in ids]
     kept = read_rows(baselines)
     if only_new:
@@ -96,8 +112,9 @@ def main(
     for question in questions:
         for sql in question.sql:
             run_select(con, sql)
-    chosen = {question.id for question in questions}
+    chosen = set() if chained else {question.id for question in questions}
     before = turns_before([row for row in turn_rows if row["id"] in chosen], lambda sql: run_select(con, sql), ontology)
+    dialogs = Dialogs()
     values = dimension_values(con, ontology)
     prompts = {
         "ir": system_prompt(ontology, values),
@@ -109,13 +126,16 @@ def main(
 
     def answer(job: Job) -> Record:
         method, round_, question, sentence = job
+        earlier = dialogs.before(round_, question.id) if chained else before.get(question.id, [])
         llm, cursor = connect(model, effort), con.cursor()
         llms.append(llm)
         started = time.monotonic()
 
         def reply_of() -> Reply[Response] | Reply[SqlResponse]:
+            if earlier is None:
+                raise StoppedEarly("앞 턴에 넘겨줄 답이 없어 묻지 않았다")
             if method == "ir":
-                return ask(sentence, prompts[method], llm, ontology, before.get(question.id, ()))
+                return ask(sentence, prompts[method], llm, ontology, earlier)
             check = sql_check(cursor, ontology if method == "sql" else None)
             return ask_checked(dialog_messages(prompts[method], sentence, ()), llm, SQL_RESPONSE, check)
 
@@ -127,6 +147,11 @@ def main(
             return grade_or_error(question, response, lambda sql: run_select(cursor, sql), ontology)
 
         graded, failed = grade_response(response)
+        if chained:
+            assert not isinstance(response, SqlAnswer)
+            dialogs.add(
+                round_, question.id, sentence, reply.raw, response, lambda sql: run_select(cursor, sql), ontology
+            )
         return {
             "id": question.id,
             "method": method,
@@ -139,6 +164,7 @@ def main(
             "right": graded.result,
             "right_at_first": right_at_first(reply, lambda response: grade_response(response)[0].result),
             "ir_right": graded.ir,
+            "display_right": graded.display,
             "attempts": [
                 {"text": attempt.text, "problems": attempt.problems, "doubts": attempt.doubts}
                 for attempt in reply.attempts
@@ -149,17 +175,20 @@ def main(
             "seconds": round(seconds, 1),
         }
 
-    jobs = remaining([
+    all_jobs = [
         (method, round_, question, sentence)
         for method in methods
         for round_ in range(1, rounds + 1)
         for question in questions
         for sentence in (question.sentences if every_sentence else question.sentences[:1])
-    ], received)
+    ]
+    if chained:
+        received = whole_dialogs(received, [(round_, question.id) for _, round_, question, _ in all_jobs])
+    jobs = remaining(all_jobs, received)
     note = "중간에 멈춤"
     try:
         records, missed = collect(answer, jobs)
-        note = "문항을 골라 시험" if ids else ""
+        note = ", ".join(["대화를 이어서"] * chained + ["문항을 골라 시험"] * bool(ids))
     finally:
         calls = [usage for llm in llms for usage in llm.calls]
         cost = sum(usage.cost(PRICES[model]) for usage in calls)
@@ -169,7 +198,6 @@ def main(
             "calls": len(calls), "cost": f"{cost:.4f}", "note": note,
         })
         print(f"이번 측정 ${cost:.4f}, 지금까지 ${total:.2f}. {cache_writes(calls, PRICES[model])}")
-    run = {"model": model, "commit": commit, "effort": effort}
     records = received + records
     if not records:
         raise SystemExit("\n".join(["받은 답이 없어 저장하지 않는다. 처음부터 다시 잰다.", *missed]))
@@ -184,6 +212,8 @@ def main(
     failed = [row for row in records if row["got"] and row["stopped"]]
     for row in failed:
         print(f"채점하다 오류가 나 틀린 것으로 적음: {row['method']} {row['round']}회 {row['id']}: {row['stopped']}")
+    if chained:
+        print(dialog_summary(records))
     print(summary(records + kept))
     for baseline in baselines if len(baselines) > 1 else []:
         ids_in_it = {row["id"] for row in read_rows([baseline])}
@@ -425,8 +455,9 @@ if __name__ == "__main__":
     parser.add_argument("--baseline", type=Path, nargs="+", default=[])
     parser.add_argument("--only-new", action="store_true", help="--baseline에 없거나 문장이 바뀐 문항만 잰다")
     parser.add_argument("--resume", type=Path, help="답을 받지 못한 문항이 남은 결과 파일. 나머지만 묻는다")
+    parser.add_argument("--chained", action="store_true", help="다중 턴에서 LLM의 답을 앞 대화로 이어 가며 묻는다")
     args = parser.parse_args()
     main(
         args.name, args.model, args.effort, args.ids, args.every_sentence, args.rounds, args.methods, args.baseline,
-        args.only_new, args.resume,
+        args.only_new, args.resume, args.chained,
     )

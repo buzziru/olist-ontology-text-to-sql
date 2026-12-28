@@ -27,6 +27,7 @@ from text_to_sql.aggregate import (
     without_value,
 )
 from text_to_sql.conditions import conditions_of
+from text_to_sql.display import display_name, display_value
 from text_to_sql.grouped import grouped_names, grouped_split, with_grouped
 from text_to_sql.ir import (
     BLANK_IN_TOTALS,
@@ -39,6 +40,7 @@ from text_to_sql.ir import (
     DimensionFilter,
     DimensionHaving,
     DimensionRef,
+    Display,
     Divide,
     Each,
     EntityDimension,
@@ -142,6 +144,7 @@ class Compiled:
     알리지 않는다. `left_out`은 값이 비어 결과에서 뺀 대상이고 마찬가지로 0이면 알리지 않는다.
     `spread`가 있으면 `query`는 열로 펼치기 전의 행을 내고 마지막 열이 열의 순서다. 이 값이 NULL인 행은 열을
     만들지 않고 행만 남긴다. `shown`으로 펼친다.
+    `displays`는 지표 열마다 질문이 정한 단위와 반올림이다. `shown`의 값은 바꾸지 않은 것이고 `displayed`가 바꾼다.
     """
 
     query: exp.Select
@@ -154,7 +157,21 @@ class Compiled:
     notes: list[str]
     without_values: list[WithoutValue]
     left_out: list[LeftOut]
+    displays: list[Display | None]
     spread: SpreadColumn | None = None
+
+    def displayed(self, rows: Sequence[tuple[object, ...]]) -> tuple[list[str], list[tuple[object, ...]]]:
+        """`query`를 실행한 행을 질문이 정한 단위와 자릿수로 바꾼, 사용자에게 보일 열 이름과 행."""
+        names, shown = self.shown(rows)
+        metrics = self.column_displays(len(names))
+        displays = [*[None] * (len(names) - len(metrics)), *metrics]
+        return [display_name(name, item) for name, item in zip(names, displays, strict=True)], [
+            tuple(display_value(value, item) for value, item in zip(row, displays, strict=True)) for row in shown
+        ]
+
+    def column_displays(self, width: int) -> list[Display | None]:
+        """`shown`이 낸 `width`개 열 가운데 지표 열마다의 표시. 열로 펼치면 지표 하나가 여러 열이 된다."""
+        return self.displays if self.spread is None else self.displays * (width - self.dimensions + 1)
 
     def shown(self, rows: Sequence[tuple[object, ...]]) -> tuple[list[str], list[tuple[object, ...]]]:
         """`query`를 실행한 행으로 만든, 보일 열 이름과 행."""
@@ -334,6 +351,7 @@ def compile_ir(ir: IR, ontology: Ontology, widened_from: date | None = None) -> 
         notes=notes_of(ir, ontology),
         without_values=[replace(item, query=_with_results(item.query, before)) for item in table.without_values],
         left_out=[replace(item, query=_with_results(item.query, before)) for item in _left_out(ir, asked, ontology)],
+        displays=[metric.display for metric in ir.shown_metrics],
         spread=table.spread_column(),
     )
 
@@ -402,7 +420,7 @@ class _Part:
     """결과 행에 결합할 집계 하나. 결과 열은 `names`와 `VALUE`다.
 
     `moved_back`이 있으면 결과 행의 그 시간 차원을 비교 기간으로 옮긴 값과 결합한다. `adds_rows`이면 이 집계에만 있는
-    차원값도 결과 행이 된다.
+    차원값도 결과 행이 된다. 비교 기간으로 옮긴 집계의 행은 원래 기간으로 되돌려, 비교하지 않는 집계에 있는 기간만 낸다.
     """
 
     query: exp.Select
@@ -498,7 +516,8 @@ class _Table:
         pair = next((ref for ref in self.dimensions if isinstance(ref, PairDimension) and ref not in rows), None)
         part = _Part(
             exp.select(), [ref.ref for ref in dimensions],
-            adds_rows=len(dimensions) == len(self.dimensions) and not moved, moved_back=moved,
+            adds_rows=len(dimensions) == len(self.dimensions) and not (moved and len(dimensions) == 1),
+            moved_back=moved,
         )
         if part.adds_rows and before is None:
             self._rows_from.append((dimensions, filters))
@@ -1058,10 +1077,13 @@ def _joined(
     columns = [value.as_(name, quoted=True) for name, value in metrics.items()]
     every: exp.Query | None = None
     if names:
-        for alias, part in zip(aliases, parts, strict=True):
-            if part.adds_rows:
-                rows = exp.select(*(_output(name) for name in names)).from_(alias)
-                every = rows if every is None else exp.union(every, rows, distinct=True)
+        adding = [(alias, part) for alias, part in zip(aliases, parts, strict=True) if part.adds_rows]
+        current = [alias for alias, part in adding if not part.moved_back]
+        for alias, part in adding:
+            rows = _moved_rows(alias, part, names, current) if part.moved_back else (
+                exp.select(*(_output(name) for name in names)).from_(alias)
+            )
+            every = rows if every is None else exp.union(every, rows, distinct=True)
         query = exp.select(*(_output(name, _KEYS) for name in names), *columns).from_(_KEYS)
     else:
         query = exp.select(*columns)
@@ -1088,6 +1110,19 @@ def _joined(
 def _moved_key(name: str, part: _Part) -> exp.Expr:
     key = _output(name, _KEYS)
     return exp.cast(key - part.moved_back[name], "date") if name in part.moved_back else key
+
+
+def _moved_rows(alias: str, part: _Part, names: list[str], current: list[str]) -> exp.Select:
+    """비교 기간의 집계에 있는 차원값을, 그 기간과 비교하는 원래 기간마다 한 행으로 낸다.
+
+    2월 28일의 값은 3월 28~31일이 모두 비교하므로 네 행이 되고, 1월 31일과 비교하는 날은 없어 행이 없다."""
+    [(time, interval)] = part.moved_back.items()
+    periods = [exp.select(_output(time)).distinct().from_(name) for name in current]
+    shown = exp.union(*periods, distinct=True) if len(periods) > 1 else periods[0]
+    now = _output(time, "periods")
+    return exp.select(*(now if name == time else _output(name, alias) for name in names)).from_(alias).join(
+        shown.subquery("periods"), on=exp.cast(now - interval, "date").eq(_output(time, alias))
+    )
 
 
 def _shown_time(day: exp.Expr, grain: Grain) -> exp.Expr:

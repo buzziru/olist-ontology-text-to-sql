@@ -9,6 +9,7 @@ from rule_sql import LOADED as ONTOLOGY
 
 from text_to_sql.baseline import SqlAnswer, run_select, sql_check, table_definitions
 from text_to_sql.catalog import schema_prompt, sql_prompt
+from text_to_sql.compare import ir_key
 from text_to_sql.config import DB_PATH
 from text_to_sql.evaluate import Grade, Question, confidence, grade, load_questions
 from text_to_sql.ir import IR
@@ -39,7 +40,8 @@ def rows_of(con: duckdb.DuckDBPyConnection, sql: str) -> list[tuple[object, ...]
 )
 def test_gold_answers_are_right(question: Question, con: duckdb.DuckDBPyConnection) -> None:
     for ir, sql in zip(question.ir, question.sql, strict=True):
-        assert graded(question, Answer(kind="answer", ir=ir), con) == Grade(True, True)
+        found = graded(question, Answer(kind="answer", ir=ir), con)
+        assert (found.result, found.ir) == (True, True)
         assert graded(question, SqlAnswer(kind="answer", sql=sql), con) == Grade(True)
 
 
@@ -202,3 +204,79 @@ def test_schema_baseline_gets_nothing_from_the_ontology(con: duckdb.DuckDBPyConn
 def test_confidence_interval() -> None:
     low, high = confidence(32, 40)
     assert (round(low, 3), round(high, 3)) == (0.652, 0.895)
+
+
+class DisplayCase(NamedTuple):
+    asked: dict[str, Any] | None
+    given: dict[str, Any] | None
+    follows: bool | None
+
+
+THOUSAND = {"unit": "thousand", "decimals": 1}
+DISPLAY_CASES = {
+    "그대로": DisplayCase(THOUSAND, THOUSAND, True),
+    "빠뜨림": DisplayCase(THOUSAND, None, False),
+    "다른 단위": DisplayCase(THOUSAND, {"unit": "million", "decimals": 1}, False),
+    "다른 자릿수": DisplayCase(THOUSAND, {"unit": "thousand", "decimals": 0}, False),
+    "정하지 않은 자릿수": DisplayCase({"unit": "thousand"}, THOUSAND, True),
+    "정하지 않은 단위": DisplayCase({"decimals": 1}, THOUSAND, False),
+    "묻지 않음": DisplayCase(None, THOUSAND, None),
+}
+
+
+@pytest.mark.parametrize("case", DISPLAY_CASES.values(), ids=DISPLAY_CASES.keys())
+def test_an_answer_must_follow_the_display_the_question_asked(
+    case: DisplayCase, con: duckdb.DuckDBPyConnection
+) -> None:
+    question = BY_ID["D32"]
+    [gold] = question.ir
+
+    def shown(display: dict[str, Any] | None) -> IR:
+        raw = gold.model_dump(mode="json", serialize_as_any=True)
+        raw["metrics"][0]["display"] = display
+        return IR.model_validate(raw)
+
+    asked = question.model_copy(update={"ir": [shown(case.asked)]})
+    graded = grade(asked, Answer(kind="answer", ir=shown(case.given)), lambda sql: con.sql(sql).fetchall(), ONTOLOGY)
+    assert (graded.result, graded.display) == (case.follows is not False, case.follows)
+
+
+SHARE_BY_DIVIDE = {"type": "divide", "metric": "product_amount", "split_by": {"grade": None}}
+PERCENT = {"unit": "percent", "decimals": 0}
+
+
+class PercentCase(NamedTuple):
+    calc: list[dict[str, Any]]
+    displays: list[dict[str, Any] | None]
+    is_right: bool
+
+
+PERCENT_CASES = {
+    "같은 값을 다른 계산으로": PercentCase([SHARE_BY_DIVIDE], [None, PERCENT, PERCENT], True),
+    "다른 열에 붙임": PercentCase([{"type": "share"}], [None, None, PERCENT], False),
+}
+
+
+@pytest.mark.parametrize("case", PERCENT_CASES.values(), ids=PERCENT_CASES.keys())
+def test_the_displayed_column_is_found_by_its_value(case: PercentCase, con: duckdb.DuckDBPyConnection) -> None:
+    question = BY_ID["D32"]
+
+    def shown(calc: list[dict[str, Any]], displays: list[dict[str, Any] | None]) -> IR:
+        raw = question.ir[0].model_dump(mode="json", serialize_as_any=True)
+        raw["metrics"][1]["calc"] = calc
+        for metric, display in zip(raw["metrics"], displays, strict=True):
+            metric["display"] = display
+        return IR.model_validate(raw)
+
+    asked = question.model_copy(update={"ir": [shown([{"type": "share"}], [None, PERCENT, PERCENT])]})
+    answer = Answer(kind="answer", ir=shown(case.calc, case.displays))
+    graded = grade(asked, answer, lambda sql: con.sql(sql).fetchall(), ONTOLOGY)
+    assert (graded.result, graded.display) == (case.is_right, case.is_right)
+
+
+def test_a_percent_without_decimals_is_the_same_ir_as_one_decimal() -> None:
+    def key(**display: object) -> str:
+        metric = {"id": "late_delivery_rate", "display": {"unit": "percent", **display}}
+        return ir_key(IR.model_validate({"metrics": [metric]}))
+
+    assert key() == key(decimals=1) != key(decimals=0)

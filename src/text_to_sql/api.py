@@ -10,7 +10,9 @@
 import hashlib
 import hmac
 import os
+from contextlib import suppress
 from datetime import UTC, date, datetime, timedelta, timezone
+from ipaddress import IPv6Address, IPv6Network, ip_address
 from typing import Annotated
 
 import duckdb
@@ -73,7 +75,14 @@ def _today() -> date:
 
 
 def _visitor(request: Request, key: bytes) -> str:
-    """방문자의 IP를 되돌릴 수 없게 바꾼 값. Cloud Run은 접속한 IP를 `X-Forwarded-For`의 끝에 붙인다."""
+    """방문자의 IP를 되돌릴 수 없게 바꾼 값. Cloud Run은 접속한 IP를 `X-Forwarded-For`의 끝에 붙인다.
+
+    IPv6는 한 회선이 /64 안의 주소를 마음대로 바꿔 쓸 수 있어 /64로 묶는다.
+    """
     forwarded = request.headers.get("x-forwarded-for", "").split(",")[-1].strip()
     address = forwarded or (request.client.host if request.client else "")
+    with suppress(ValueError):
+        ip = ip_address(address)
+        if isinstance(ip, IPv6Address):
+            address = str(ip.ipv4_mapped or IPv6Network((ip, 64), strict=False))
     return hmac.new(key, address.encode(), hashlib.sha256).hexdigest()[:32]

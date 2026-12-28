@@ -1,0 +1,7 @@
+{"task": "feat/table-shape", "round": 5, "commit": "2a85df316483357a5638291b425d19843d6f250e", "date": "2026-12-28",
+ "evaluator": "code-evaluator", "rubric": ".claude/rubrics/code.md",
+ "inputs": ["src/text_to_sql/ir.py", "tests/test_compiler_results_db.py", "tests/test_ir.py"],
+ "findings": [
+  {"id": "F1", "item": "R5", "severity": "must", "file": "src/text_to_sql/ir.py", "line": 1702, "summary": "요일 행에서 나눌 지표에만 기간을 건 비율이, 나누어질 지표에 같은 날짜의 시간대나 요일 조건이 있으면 거절되지 않는다(기준 2). 질문 '2018년 상반기에 요일별로 전체 주문 가운데 저녁 6시 이후 주문의 비율은?'. IR: {\"metrics\": [{\"id\": \"order_count\", \"name\": \"evening_ratio\", \"filters\": [{\"kind\": \"dimension\", \"dimension\": {\"id\": \"purchase_date\", \"grain\": \"hour\"}, \"op\": \">=\", \"value\": 18}], \"calc\": [{\"type\": \"divide\", \"metric\": \"order_count\", \"filters\": [{\"kind\": \"time_range\", \"dimension\": \"purchase_date\", \"start\": \"2018-01-01\", \"end\": \"2018-07-01\"}]}]}], \"dimensions\": [{\"id\": \"purchase_date\", \"grain\": \"day_of_week\"}]}. 기대하는 값은 '나눌 지표에만 조건을 건 차원이 있다' 거절이고, 나올 값은 전체 기간의 저녁 주문 수를 상반기 주문 수로 나눈 요일별 비율이다. divide의 조건에서는 _is_extracted로 뽑은 값의 조건을 가르지만 matched에서는 가르지 않아, 시간대 조건이 purchase_date에 기간을 건 것으로 친다. 코드를 읽어 판정했고 실행하지는 않았다."},
+  {"id": "F2", "item": "R5", "severity": "should", "file": "src/text_to_sql/ir.py", "line": 1010, "summary": "LLM이 읽는 Divide 설명이 바뀐 동작과 다르다. 'split_by를 적지 않으면 열에 있는 같은 지표의 것을 따른다'에는 바꾸기 전 차원에 조건을 걸면 따르지 않는다는 예외가 없고, 1018행의 '결과를 그 차원으로 나눴으면 행마다 한 값만 세므로 받는다'는 이제 거절하는 요일과 시간대 행에는 맞지 않는다."}
+ ]}

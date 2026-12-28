@@ -27,6 +27,9 @@ DROP = {"id": "product_amount", "name": "drop", "calc": [
 SHARE = {"id": "customer_count", "name": "share", "calc": [{"type": "share"}]}
 MONTHS = [{"id": "purchase_date", "grain": "month"}]
 PRODUCTS = [{"id": "order_item_count"}]
+COHORT = {"id": "first_purchase_date", "grain": "month"}
+MONTHS_LATER = {"elapsed": {"start": "first_purchase_date", "end": "purchase_date", "unit": "month"}, "name": "months"}
+SELLER_COHORT = {"id": "seller_first_sale_date", "grain": "quarter"}
 PHOTOS = {"id": "product_photo_count", "bins": [2, 4, 6]}
 SELLER_GRADE = {"metric": "order_count", "per": "seller", "bins": [10, 50], "name": "grade"}
 WEIGHTS = {"id": "product_weight", "bins": [500, 1000]}
@@ -158,6 +161,19 @@ CASES = {
     "행의 상품마다 하나인 구간": Asked({"metrics": PRODUCTS, "dimensions": [PHOTOS, {"id": "product"}]}, 0),
     "판매자 등급을 월로 나눔": Asked({"metrics": PRODUCTS, "dimensions": [*MONTHS, SELLER_GRADE]}, 1),
     "행의 판매자가 파는 상품의 구간": Asked({"metrics": PRODUCTS, "dimensions": [{"id": "seller"}, PHOTOS]}, 1),
+    "코호트와 구매 월이 모두 행": Asked({"metrics": CUSTOMERS, "dimensions": [COHORT, *MONTHS]}, 1),
+    "구매 월을 먼저 적은 코호트": Asked({"metrics": CUSTOMERS, "dimensions": [*MONTHS, COHORT]}, 1),
+    "이름을 붙인 코호트와 지난 기간": Asked(
+        {"metrics": CUSTOMERS, "dimensions": [{**COHORT, "name": "cohort"}, MONTHS_LATER]}, 1),
+    "판매자 코호트": Asked({"metrics": PRODUCTS, "dimensions": [SELLER_COHORT, *MONTHS]}, 1),
+    "구매 월을 열로 편 코호트": Asked(
+        {"metrics": CUSTOMERS, "dimensions": [COHORT, *MONTHS], "spread": {"dimension": "purchase_date"}}, 0),
+    "재는 값이 둘인 코호트": Asked({"metrics": [*CUSTOMERS, *PRODUCTS], "dimensions": [COHORT, *MONTHS]}, 0),
+    "코호트를 주로 나눔": Asked({"metrics": CUSTOMERS, "dimensions": [COHORT, *STATE]}, 0),
+    "코호트를 요일로 나눔": Asked(
+        {"metrics": CUSTOMERS, "dimensions": [COHORT, {"id": "purchase_date", "grain": "day_of_week"}]}, 0),
+    "시작 시점이 아닌 두 날짜": Asked(
+        {"metrics": PRODUCTS, "dimensions": [*MONTHS, {"id": "delivered_date", "grain": "month"}]}, 0),
     "기준이 구간 하나뿐": Asked({"metrics": PRODUCTS, "dimensions": [PHOTOS]}, 0),
     "구간 없는 두 기준": Asked({"metrics": PRODUCTS, "dimensions": [*MONTHS, {"id": "product_category"}]}, 0),
     "구간을 짚었지만 지표가 둘": Asked(
@@ -175,10 +191,10 @@ def test_choices_left_out_are_found(case: Asked) -> None:
     assert len(points_to_confirm(answer, ONTOLOGY)) == case.points
 
 
-def test_no_gold_ir_is_asked_to_put_its_ranges_in_columns() -> None:
+def test_no_gold_ir_is_asked_to_change_its_table_shape() -> None:
     irs = {(pair.id, pair.position): pair.model(ONTOLOGY) for pair in PAIRS}
     asked = [
         key for key, ir in irs.items()
-        if any("구간이 행으로" in point for point in points_to_confirm(Answer(kind="answer", ir=ir), ONTOLOGY))
+        if any("행으로 나온다" in point for point in points_to_confirm(Answer(kind="answer", ir=ir), ONTOLOGY))
     ]
     assert asked == []

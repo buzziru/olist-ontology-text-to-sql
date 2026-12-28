@@ -18,6 +18,8 @@ data_type: timestamp
 
 null_label: 배송 완료 판매 없음
 
+is_start: true
+
 time_grains:
   - day
   - month

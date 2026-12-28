@@ -140,7 +140,7 @@ OPTIONAL: dict[str, set[str]] = {
         "identity.counted_by"},
     "relationships": {"min_sources", "min_targets", "null_label"},
     "metrics": {"default_time_dimension"},
-    "dimensions": {"aggregatable", "description", "group_with", "labels", "null_label", "result_notes"},
+    "dimensions": {"aggregatable", "description", "group_with", "is_start", "labels", "null_label", "result_notes"},
     "rules": {"applies_when", "unknown_when"},
     "constraints": {
         "applies_when", "attributes", "conditions", "conditions.tolerance", "conditions.when", "null_policy",

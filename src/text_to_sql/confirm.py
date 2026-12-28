@@ -27,7 +27,7 @@ from text_to_sql.ir import (
     per_concepts,
 )
 from text_to_sql.joins import groups_by_value
-from text_to_sql.ontology import CUSTOMER, FIRST_PURCHASE_DATE, ORDER_CUSTOMER, PURCHASE_NUMBER, Ontology
+from text_to_sql.ontology import CUSTOMER, FIRST_PURCHASE_DATE, ORDER_CUSTOMER, PURCHASE_NUMBER, Ontology, TimeDimension
 from text_to_sql.response import Answer, Response
 
 _LEAST_PERCENT = 5
@@ -39,7 +39,8 @@ def points_to_confirm(response: Response, ontology: Ontology) -> list[str]:
         return []
     ir = response.ir
     return [*_ranges_left_out(ir, ontology), *_places_left_out(ir, ontology), *_wholes_left_out(ir),
-            *_ranges_in_rows(ir, ontology), *_values_left_out(ir), *_percents_written_whole(ir), *_top_not_chosen(ir), *_graded_before_choosing(ir),
+            *_ranges_in_rows(ir, ontology), *_cohort_times_in_rows(ir, ontology),
+            *_values_left_out(ir), *_percents_written_whole(ir), *_top_not_chosen(ir), *_graded_before_choosing(ir),
             *_ranked_before_having(ir), *_last_place_first(ir), *_off_the_default_date(ir, ontology),
             *_later_orders_of_new_customers(ir, ontology)]
 
@@ -223,6 +224,39 @@ def _ranges_in_rows(ir: IR, ontology: Ontology) -> Iterator[str]:
             f"{ranged[-1].ref}: 구간이 행으로 나온다. 결과 표의 모양에 따라 열로 둘 기준이면 spread에 적고, 질문이 "
             "행이나 다른 모양을 말했으면 그대로 답한다"
         )
+
+
+def _cohort_times_in_rows(ir: IR, ontology: Ontology) -> Iterator[str]:
+    """고객이나 판매자의 시작 시점으로 묶은 표에서, 날짜나 지난 기간을 열로 두지 않은 것."""
+    if ir.spread is not None or ir.limit is not None or len(ir.shown_metrics) != 1 or len(ir.dimensions) != 2:
+        return
+    first, second = ir.dimensions
+    for start, time in ((first, second), (second, first)):
+        if _is_start(start, ontology) and _is_passing_time(time, ontology):
+            yield (
+                f"{start.ref}: 시작 시점으로 묶은 코호트 표인데 {time.ref}도 행으로 나온다. 코호트 표의 양식대로 "
+                f"{time.ref}를 spread에 적고, 질문이 행이나 다른 모양을 말했으면 그대로 답한다"
+            )
+
+
+def _time_dimension(ref: Dimension, ontology: Ontology) -> TimeDimension | None:
+    if not isinstance(ref, DimensionRef) or ref.id is None or (ref.grain is not None and ref.grain.is_extracted):
+        return None
+    dimension = ontology.dimensions.get(ref.id)
+    return dimension if isinstance(dimension, TimeDimension) else None
+
+
+def _is_start(ref: Dimension, ontology: Ontology) -> bool:
+    dimension = _time_dimension(ref, ontology)
+    return dimension is not None and dimension.is_start
+
+
+def _is_passing_time(ref: Dimension, ontology: Ontology) -> bool:
+    """시작 시점이 아닌 날짜거나 두 시점 사이에 지난 기간인지 본다. 요일과 시간대는 아니다."""
+    if isinstance(ref, DimensionRef) and ref.elapsed is not None:
+        return True
+    dimension = _time_dimension(ref, ontology)
+    return dimension is not None and not dimension.is_start
 
 
 def _is_set_by(row: Dimension, ref: DimensionRef | EntityDimension, ontology: Ontology) -> bool:

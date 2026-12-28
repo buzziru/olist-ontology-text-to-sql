@@ -216,6 +216,7 @@ class TimeDimension(_Dimension):
     aliases: list[Text | GrainAlias]
     source: AttributeRef
     data_type: Literal["timestamp", "date"]
+    is_start: bool = False
     time_grains: Annotated[list[Annotated[Grain, Field(strict=False)]], Field(min_length=1)]
 
     @property

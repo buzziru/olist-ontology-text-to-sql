@@ -87,10 +87,22 @@ def test_values_left_out_are_counted_in_the_notes(con: duckdb.DuckDBPyConnection
 
 def test_slow_query_ends_with_a_message(con: duckdb.DuckDBPyConnection, monkeypatch: pytest.MonkeyPatch) -> None:
     api = client(con, Scripted(ir(), ir()))
-    monkeypatch.setattr(service_module, "_SECONDS", 0.05)
+    monkeypatch.setattr(service_module, "MAX_SECONDS", 0.05)
     monkeypatch.setattr(service_module.Compiled, "sql", lambda _: "SELECT sum(a.i * b.i) FROM range(1000000) a(i), range(1000000) b(i)")
     assert "멈췄습니다" in ask(api)["message"]
     monkeypatch.undo()
+    assert ask(api)["kind"] == "answer"
+
+
+LONG_AGO = {"kind": "time_range", "dimension": "purchase_date", "last": {"n": 3000, "unit": "year"}}
+
+
+def test_very_long_period_is_answered_and_a_failed_query_is_told(con: duckdb.DuckDBPyConnection) -> None:
+    too_many = ir(dimensions=[STATE], limit={"n": 10**30}, order_by=[{"by": "order_count"}])
+    api = client(con, Scripted(ir(filters=[LONG_AGO]), too_many, ir()))
+    [(orders,)] = con.execute("SELECT count(*) FROM gold.fact_orders WHERE order_status = 'delivered'").fetchall()
+    assert ask(api)["table"]["rows"] == [[orders]]
+    assert "조회하지 못했습니다" in ask(api)["message"]
     assert ask(api)["kind"] == "answer"
 
 

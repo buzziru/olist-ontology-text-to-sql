@@ -3,6 +3,7 @@
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
+from itertools import takewhile
 
 from sqlglot import exp
 
@@ -897,8 +898,9 @@ class _Table:
         if not starts or max(starts) < analysis_start:
             return None
         unit = PeriodUnit(ref.grain.value)
-        begins = [moved_back(period_start(max(starts), unit), count, unit) for count in range(-1, calc.n)]
-        return min((day for day in begins if day >= analysis_start), default=None)
+        first = period_start(max(starts), unit)
+        begins = (moved_back(first, count, unit) for count in range(-1, calc.n))
+        return min(takewhile(lambda day: day >= analysis_start, begins), default=None)
 
     def _in_its_periods(self, value: exp.Expr, metric: ResultMetric, calc: MovingAverage) -> exp.Expr:
         """지표에 건 기간 조건이 받지 않는 기간의 값을 비운다. 그런 기간의 행은 다른 지표가 만든다."""

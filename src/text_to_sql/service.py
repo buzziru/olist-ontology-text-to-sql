@@ -25,7 +25,7 @@ from text_to_sql.signed import InvalidDialog, Said, read_signed, sign
 
 MAX_TURNS = 5
 MAX_ROWS = 1000
-_SECONDS = 10
+MAX_SECONDS = 10
 
 type Cell = str | int | float | bool | None
 
@@ -117,7 +117,10 @@ class Service:
             _log.exception("LLM의 답을 받지 못함")
             return Failed(message="지금은 답을 받지 못했습니다. 잠시 뒤에 다시 물어봐 주세요.")
         except duckdb.InterruptException:
-            return Failed(message=f"조회가 {_SECONDS}초 안에 끝나지 않아 멈췄습니다. 기간이나 조건을 좁혀 물어봐 주세요.")
+            return Failed(message=f"조회가 {MAX_SECONDS}초 안에 끝나지 않아 멈췄습니다. 기간이나 조건을 좁혀 물어봐 주세요.")
+        except duckdb.Error:
+            _log.exception("SQL을 실행하지 못함")
+            return Failed(message="이 질문은 조회하지 못했습니다. 다르게 물어봐 주세요.")
 
     def _turns(self, said: Sequence[Said]) -> list[Turn]:
         turns: list[Turn] = []
@@ -133,7 +136,7 @@ class Service:
 
     def _run(self, sql: str) -> list[tuple[object, ...]]:
         with self.con.cursor() as cursor:
-            return fetch_within(cursor, sql, _SECONDS)
+            return fetch_within(cursor, sql, MAX_SECONDS)
 
     def _shown(self, reply: Reply[Response], response: Response, dialog: str | None) -> Reaction:
         match response:

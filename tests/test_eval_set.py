@@ -8,7 +8,7 @@ from typing import NamedTuple
 import duckdb
 import pytest
 from eval_rows import gold_ir, turns
-from eval_set import DIALOGS, PAIRS, QUESTIONS, ROWS, SETS, Item, Pair, Rows
+from eval_set import CORRECTIONS, DIALOGS, PAIRS, QUESTIONS, ROWS, SETS, Item, Pair, Rows
 from ir_checks import NO_MISMATCH, listed_forms, month_end_ranges, needs_mismatch
 from pydantic import BaseModel, create_model
 from rule_sql import LOADED as ONTOLOGY
@@ -432,6 +432,22 @@ def test_broken_first_questions_are_found() -> None:
     assert len(dialog_problems([{"id": "M", "first": "D02", "turns": []}] * 2)) == 1
     rejected = next(row["id"] for row in QUESTIONS if row["kind"] == "reject")
     assert len(dialog_problems([{"id": "M", "first": rejected, "turns": [ANSWER]}])) == 1
+
+
+def test_corrections_start_from_a_wrong_answer_and_keep_the_gold_of_the_question() -> None:
+    rows = {row["id"]: row for row in ROWS}
+    [corrections] = CORRECTIONS.values()
+    for dialog in corrections:
+        first = rows[dialog["first"]]
+        place = len(first.get("before", [])) + 1
+        fixing, *later = [rows[f"{dialog['id']}-{number}"] for number in range(place + 1, place + 3)]
+        given = fixing["before"][-1]
+        assert dialog["noticed"] and fixing["corrects"] and not any("corrects" in turn for turn in later)
+        assert (fixing["ir"], fixing["sql"]) == (first["ir"], first["sql"])
+        assert given["ir"] == [dialog["given"]]
+        wrong, right = (gold_ir(ir, fixing["before"][:-1], ONTOLOGY) for ir in (dialog["given"], *first["ir"]))
+        assert ir_key(wrong) != ir_key(right)
+        assert [turn["before"][-1]["ir"] for turn in later] == [first["ir"]]
 
 
 @pytest.mark.parametrize("name", DIALOGS)

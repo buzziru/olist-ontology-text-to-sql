@@ -88,6 +88,8 @@ def main(
         raise SystemExit("다중 턴은 IR 방식만 잰다")
     ontology = load_ontology()
     turn_rows = [row for set_, row in eval_rows(EVAL) if is_dialog and set_ == name]
+    if chained and any(row.get("corrects") for row in turn_rows):
+        raise SystemExit("바로잡는 대화는 앞 턴에 정해 둔 오답을 주므로 --chained로 재지 않는다")
     questions = [turn_question(row, ontology) for row in turn_rows] or load_questions(EVAL / f"{name}.jsonl")
     if chained:
         questions = sorted([*first_questions(turn_rows), *questions], key=lambda question: question.id)

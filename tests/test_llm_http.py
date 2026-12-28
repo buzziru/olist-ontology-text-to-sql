@@ -94,12 +94,13 @@ def test_waits_as_long_as_the_server_says() -> None:
     assert slept == [7]
 
 
-def test_does_not_wait_longer_than_a_minute() -> None:
+@pytest.mark.parametrize("told", ["9", "61", "0", "-1", "1.5", "Wed, 21 Oct 2026 07:28:00 GMT"])
+def test_uses_its_own_delay_when_the_told_one_is_too_long_or_unreadable(told: str) -> None:
     slept: list[float] = []
-    server, sent = endpoint([httpx2.Response(429, headers={"retry-after": "61"}), OK], slept)
-    with pytest.raises(APIFailed, match="429"):
-        server.post({}, Reply)
-    assert (sent(), slept) == (1, [])
+    server, sent = endpoint([httpx2.Response(429, headers={"retry-after": told}), OK], slept)
+    assert server.post({}, Reply) == Reply(a=1)
+    assert sent() == 2
+    assert 0.375 <= slept[0] <= 0.5
 
 
 def test_key_is_not_shown() -> None:

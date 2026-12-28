@@ -10,19 +10,18 @@ from pydantic import BaseModel, ValidationError
 
 _RETRIES = 5
 _FIRST_DELAY, _MAX_DELAY = 0.5, 8.0
-_MAX_TOLD_DELAY = 60
 _TIMEOUT = httpx2.Timeout(600, connect=5)
 
 
 class APIFailed(Exception):
-    """API가 오류나 모양이 다른 답을 보냈거나, 보내고 받지 못했다. 문구에 키가 들지 않는다."""
+    """API가 오류나 모양이 다른 답을 보냈거나, 보내고 받지 못했다."""
 
 
 @dataclass
 class Endpoint:
     """한 제공사의 API. 잠시 뒤에 될 수 있는 실패는 다섯 번까지 다시 보낸다.
 
-    서버가 1분 넘게 기다리라고 하면 다시 보내지 않는다.
+    서버가 알려 준 시간이 8초를 넘으면 따르지 않고 자체 간격으로 보낸다.
     """
 
     url: str
@@ -46,7 +45,7 @@ class Endpoint:
                     return _read(response, reply)
                 failure = APIFailed(f"{response.status_code}: {response.text[:500]}")
                 delay = _told_delay(response) or _backoff(attempt)
-                again = _temporary(response) and delay <= _MAX_TOLD_DELAY
+                again = _temporary(response)
             if attempt == _RETRIES or not again:
                 raise failure
             self.sleep(delay)
@@ -69,7 +68,7 @@ def _temporary(response: httpx2.Response) -> bool:
 
 def _told_delay(response: httpx2.Response) -> int:
     told = response.headers.get("retry-after", "")
-    return int(told) if told.isdecimal() else 0
+    return int(told) if told.isdecimal() and int(told) <= _MAX_DELAY else 0
 
 
 def _backoff(attempt: int) -> float:

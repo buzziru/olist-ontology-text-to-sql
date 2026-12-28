@@ -4,7 +4,7 @@
 
 ## 지금 상태
 
-- PR 82(6단계 PR 2, Cloud Run 배포)까지 병합됐다(`main`은 `2e0b007`). 공개 주소는 `https://demo-api-845319709726.us-central1.run.app`이다. 사용자가 `deploy/setup.sh`를 다시 돌려 배포가 `main`으로 제한됐다.
+- PR 83(콜드 스타트 줄이기)까지 병합됐다(`main`은 `2412838`). 공개 주소는 `https://demo-api-845319709726.us-central1.run.app`이다. 사용자가 `deploy/setup.sh`를 다시 돌려 배포가 `main`으로 제한됐다.
 - Google Cloud 프로젝트 id는 `olist-ontology`, 데모의 Claude 키는 개발에 쓰는 키와 같은 것(둘 다 사용자 결정).
 - 저장소 이름은 `buzziru/olist-ontology-text-to-sql`이지만 이 클라우드 세션의 `gh api`는 `buzziru/text-to-sql`을 쓴다.
 
@@ -27,7 +27,7 @@
 
 원인: gVisor에서 캐시를 비우고 재면 시작에 약 10초이고, 그 가운데 `anthropic` 5.2초, `openai` 1초가 모듈 파일을 읽는 시간이다.
 
-GitHub PR 83으로 열었고 병합을 기다린다. 병합하면 자동 배포가 끝난 뒤 16분 넘게 부르지 않고 `/health`를 두 번 이상 잰다. 결과가 어떻든 다음은 PR 3 프런트엔드다.
+GitHub PR 83으로 병합됐다. 자동 배포가 끝난 뒤 16분 넘게 부르지 않고 `/health`를 두 번 이상 잰다. 결과가 어떻든 다음은 PR 3 프런트엔드다.
 
 기준
 - 서버가 `anthropic`과 `openai` 패키지를 불러오지 않는다. gVisor에서 잰 시작 시간이 줄어든다.

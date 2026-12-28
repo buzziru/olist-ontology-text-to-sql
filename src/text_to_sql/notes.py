@@ -112,7 +112,7 @@ SAME_DAY_NOTE = "같은 날의 배송 완료 주문은 한 번의 구매로 묶�
 def notes_of(ir: IR, ontology: Ontology) -> list[str]:
     kinds = (_overlap_notes, _dimension_notes, _disordered_notes, _month_end_notes, _cut_week_notes,
              _same_day_notes, _judged_only_notes)
-    return [note for notes in kinds for note in notes(ir, ontology)]
+    return [note for notes in kinds for note in notes(ir, ontology)] + _rounded_share_notes(ir)
 
 
 def _overlap_notes(ir: IR, ontology: Ontology) -> list[str]:
@@ -138,6 +138,17 @@ def _overlap_notes(ir: IR, ontology: Ontology) -> list[str]:
         if any(ontology.counts_again(item, node.concept) for node in nodes):
             names[label_of(item)] = None
     return [f"{name}: 한 대상을 여러 행에서 셀 수 있어, 행의 합이 전체보다 클 수 있다." for name in names]
+
+
+def _rounded_share_notes(ir: IR) -> list[str]:
+    """모든 행의 비중을 반올림해 보일 때의 안내. 행을 골라 내면 합이 원래 100%가 아니므로 붙이지 않는다."""
+    rounds = any(
+        metric.calc and isinstance(metric.calc[-1], Share) and metric.display and metric.display.rounds_to is not None
+        for metric in ir.shown_metrics
+    )
+    if not rounds or not ir.dimensions or ir.having or ir.limit:
+        return []
+    return ["비중을 반올림해, 더하면 100%와 조금 다를 수 있다."]
 
 
 def _judged_only_notes(ir: IR, ontology: Ontology) -> list[str]:

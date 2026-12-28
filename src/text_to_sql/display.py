@@ -24,7 +24,8 @@ def display_value(value: object, display: Display | None) -> object:
     number = Decimal(str(value))
     if display.unit is not None:
         number *= _UNITS[display.unit][1]
-    if display.decimals is None:
+    decimals = display.rounds_to
+    if decimals is None:
         return number
-    rounded = number.quantize(Decimal(1).scaleb(-display.decimals), rounding=ROUND_HALF_UP)
-    return rounded if display.decimals >= 0 else rounded.quantize(Decimal(1))
+    rounded = number.quantize(Decimal(1).scaleb(-decimals), rounding=ROUND_HALF_UP)
+    return rounded if decimals >= 0 else rounded.quantize(Decimal(1))

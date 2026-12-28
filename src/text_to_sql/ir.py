@@ -1055,12 +1055,18 @@ class Display(_Model):
 
     보일 때만 바꾸고 `filters`, `having`, `order_by`와 계산에는 바꾸지 않은 값을 쓴다. 조건의 값도 바꾸지 않은 단위로
     적는다. `unit`은 thousand면 천, ten_thousand면 만, million이면 백만으로 나누고, percent면 비율에 100을 곱한다.
-    `decimals`는 반올림해 남길 소수 자릿수다. 정수면 0이고, 음수면 정수 자리에서 반올림한다(백의 자리까지는 -2).
+    `decimals`는 반올림해 남길 소수 자릿수다. 질문이 자릿수를 말하지 않으면 비우고, 그러면 percent는 소수 한 자리다.
+    정수면 0이고, 음수면 정수 자리에서 반올림한다(백의 자리까지는 -2).
     화폐를 바꾸는 단위는 없다.
     """
 
     unit: DisplayUnit | None = None
     decimals: int | None = Field(default=None, ge=-6, le=6)
+
+    @property
+    def rounds_to(self) -> int | None:
+        """반올림해 남길 소수 자릿수. 반올림하지 않으면 `None`이다."""
+        return 1 if self.decimals is None and self.unit == "percent" else self.decimals
 
     @model_validator(mode="after")
     def _check(self) -> Self:

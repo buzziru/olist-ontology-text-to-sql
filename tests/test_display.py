@@ -21,6 +21,7 @@ CASES = {
     "만 단위": Shown(63286, {"unit": "ten_thousand"}, "6.3286"),
     "백만 단위": Shown(10577147.11, {"unit": "million", "decimals": 2}, "10.58"),
     "퍼센트": Shown(0.3399900800595133, {"unit": "percent", "decimals": 1}, "34.0"),
+    "자릿수를 말하지 않은 퍼센트": Shown(0.11519, {"unit": "percent"}, "11.5"),
     "5는 올림": Shown(2.5, {"decimals": 0}, "3"),
     "음수의 5": Shown(-2.5, {"decimals": 0}, "-3"),
     "백의 자리": Shown(1250, {"decimals": -2}, "1300"),
@@ -68,3 +69,29 @@ def test_the_condition_and_the_query_use_the_unchanged_value() -> None:
     plain = compile_ir(IR.model_validate(ir), ONTOLOGY)
     shown = compile_ir(IR.model_validate({**ir, "metrics": [AMOUNT]}), ONTOLOGY)
     assert (plain.sql(), plain.conditions) == (shown.sql(), shown.conditions)
+
+
+class Noted(NamedTuple):
+    calc: list[dict[str, Any]]
+    display: dict[str, Any] | None
+    rest: dict[str, Any]
+    is_noted: bool
+
+
+SHARE: dict[str, Any] = {"type": "share"}
+PERCENT = {"unit": "percent"}
+NOTED = {
+    "퍼센트": Noted([SHARE], PERCENT, {}, True),
+    "자릿수만": Noted([SHARE], {"decimals": 2}, {}, True),
+    "반올림하지 않음": Noted([SHARE], None, {}, False),
+    "비중이 아닌 비율": Noted([{"type": "divide", "metric": "order_count"}], PERCENT, {}, False),
+    "누적 비중": Noted([SHARE, {"type": "running_total", "along": "year"}], PERCENT, {}, False),
+    "상위 몇 개": Noted([SHARE], PERCENT, {"limit": {"n": 1}, "order_by": [{"by": "비율"}]}, False),
+}
+
+
+@pytest.mark.parametrize("case", NOTED.values(), ids=NOTED.keys())
+def test_rounded_shares_say_that_the_sum_can_differ(case: Noted) -> None:
+    metric = {"id": "product_amount", "name": "비율", "calc": case.calc, "display": case.display}
+    notes = compile_ir(IR.model_validate({"metrics": [metric], "dimensions": [YEAR], **case.rest}), ONTOLOGY).notes
+    assert any("100%와 조금 다를 수 있다" in note for note in notes) == case.is_noted

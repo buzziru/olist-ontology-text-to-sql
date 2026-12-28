@@ -550,3 +550,11 @@ def test_ratio_numerator_counts_within_denominator(
 
 def test_only_the_product_catalog_has_no_default_date() -> None:
     assert {id_ for id_, item in BASE_METRICS.items() if item.default_time_dimension is None} == {"product_count"}
+
+
+def test_dimensions_metrics_and_rules_read_only_gold() -> None:
+    """배포한 DB의 계정은 gold만 읽는다."""
+    tables = {id_: LOADED.dimension_table(id_) for id_ in DIMENSIONS}
+    tables |= {id_: rule.scope.table for id_, rule in RULES.items()}
+    tables |= {id_: item.source.table for id_, item in METRICS.items() if isinstance(item, BaseMetric)}
+    assert {id_: table for id_, table in tables.items() if not table.startswith("gold.")} == {}

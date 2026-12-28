@@ -2,7 +2,7 @@
 
 import { useMemo } from "react";
 import type { CSSProperties, ReactNode } from "react";
-import { areaY, barX, defineChart, dot, lineY } from "@tanstack/charts";
+import { areaY, barX, cell, defineChart, dot, lineY, link, text } from "@tanstack/charts";
 import type { ChartGradient, ChartTheme } from "@tanstack/charts";
 import { crosshair } from "@tanstack/charts/crosshair";
 import { scaleBand } from "@tanstack/charts/scales/band";
@@ -229,7 +229,7 @@ export function LineChart(props: ChartProps) {
       ],
       scales: {
         x: {
-          scale: () => scalePoint<string>().domain(xDomain(rows)).padding(0.25),
+          scale: scalePoint<string>().domain(xDomain(rows)).padding(0.25),
           axis: xTicks,
         },
         y: {
@@ -276,7 +276,7 @@ export function BarChart(props: ChartProps) {
         scales: {
           x: { scale: scaleLinear, nice: true, grid: GRID, axis: VALUE_AXIS },
           y: {
-            scale: () => scaleBand<string>().domain(xDomain(rows)).padding(0.32),
+            scale: scaleBand<string>().domain(xDomain(rows)).padding(0.32),
             axis: {
               ...xTicks,
               ticks: {
@@ -306,6 +306,276 @@ export function BarChart(props: ChartProps) {
     <ChartFrame title={title} empty={rows.length === 0}>
       <Plot>
         <Chart definition={definition} height={rows.length * 30 + 40} ariaLabel={title} />
+      </Plot>
+    </ChartFrame>
+  );
+}
+
+type HeatmapProps = {
+  title: string;
+  subtitle: string;
+  label: string;
+  unit: string;
+  xs: string[];
+  ys: string[];
+  values: (number | null)[][];
+  low: number;
+  high: number;
+  clipped: boolean;
+};
+
+/** `clipped` means some cells are above `high`: they keep the darkest shade. */
+export function Heatmap(props: HeatmapProps) {
+  const { title, subtitle, label, unit, xs, ys, values, low, high, clipped } = props;
+  const rows = useMemo(
+    () =>
+      ys.flatMap((y, i) =>
+        xs.flatMap((x, j) => {
+          const value = values[i][j];
+          return value === null ? [] : [{ x, y, value }];
+        }),
+      ),
+    [xs, ys, values],
+  );
+  const definition = useMemo(() => {
+    const strength = (v: number) => Math.max(0, Math.min(1, (v - low) / (high - low || 1)));
+    const shade = (v: unknown) => {
+      const pct = Math.round(4 + Math.pow(typeof v === "number" ? strength(v) : 0, 0.8) * 96);
+      return `color-mix(in oklch, var(--ts-chart-1) ${pct}%, var(--a2-heat-low))`;
+    };
+    const showText = xs.length <= 12 && rows.length <= 160;
+    return defineChart({
+      svgAnimation: true,
+      marks: [
+        cell(rows, {
+          x: "x",
+          y: "y",
+          color: "value",
+          key: (r) => `${r.y}\u0000${r.x}`,
+          inset: 1.5,
+          radius: 4,
+          states: [
+            { when: { focus: "primary" }, style: { stroke: "var(--a2-chart-focus)", strokeWidth: 1.5 } },
+          ],
+        }),
+        ...(showText
+          ? [
+              text(rows, {
+                x: "x",
+                y: "y",
+                text: (r) => formatTick(r.value),
+                fill: (r) => (strength(r.value) > 0.55 ? "var(--a2-heat-ink-hi)" : "var(--a2-heat-ink-lo)"),
+                fontSize: 11,
+                fontWeight: 600,
+              }),
+            ]
+          : []),
+      ],
+      scales: {
+        x: {
+          scale: scaleBand<string>().domain(xs).padding(0),
+          axis: { ...xTicks, ticks: { size: 0, padding: 6 } },
+        },
+        y: {
+          scale: scaleBand<string>().domain(ys).padding(0),
+          axis: { ...xTicks, ticks: { size: 0, padding: 8 } },
+        },
+      },
+      color: {
+        resolver: {
+          id: "a2-heat",
+          resolve: () => ({
+            type: "a2-heat",
+            kind: "continuous",
+            domain: [low, high],
+            range: [shade(low), shade(high)],
+            map: shade,
+          }),
+        },
+      },
+      theme: { ...THEME, focusRing: false },
+      tooltip: {
+        use: tooltip,
+        content: (points) => {
+          const d = points[0]?.datum;
+          return d
+            ? {
+                title: `${d.y} · ${d.x}`,
+                rows: [{ label, value: formatNumber(d.value, { unit }), color: shade(d.value) }],
+              }
+            : { rows: [] };
+        },
+      },
+    });
+  }, [rows, xs, ys, low, high, label, unit]);
+  return (
+    <ChartFrame
+      title={title}
+      subtitle={subtitle}
+      empty={rows.length === 0}
+      aside={
+        <div className="flex items-center gap-2 pt-0.5 text-[11.5px] tabular-nums text-muted-foreground">
+          <span>{formatTick(low)}</span>
+          <span
+            className="h-1.5 w-20 rounded-full"
+            style={{ background: "linear-gradient(90deg, var(--a2-heat-low), var(--ts-chart-1))" }}
+          />
+          <span>
+            {formatTick(high)}
+            {clipped ? " 이상" : ""}
+          </span>
+        </div>
+      }
+    >
+      <Plot>
+        <Chart definition={definition} height={ys.length * 28 + 36} ariaLabel={title} />
+      </Plot>
+    </ChartFrame>
+  );
+}
+
+type SparklineProps = {
+  label: string;
+  unit: string;
+  value: number;
+  values: number[];
+  delta: number | null;
+  deltaUnit: string;
+  against: string;
+};
+
+export function Sparkline({ label, unit, value, values, delta, deltaUnit, against }: SparklineProps) {
+  const definition = useMemo(() => {
+    const rows = values.map((v, i) => ({ i, v }));
+    const low = Math.min(...values);
+    const stroke = "var(--ts-chart-1)";
+    return defineChart({
+      svgAnimation: true,
+      marks: [
+        areaY(rows, { x: "i", y1: () => low, y2: "v", fill: "url(#a2-fade-0)", fillOpacity: 1 }),
+        lineY(rows, { x: "i", y: "v", stroke, strokeWidth: 1.75 }),
+        dot(rows.slice(-1), {
+          x: "i",
+          y: "v",
+          r: 2.75,
+          fill: stroke,
+          stroke: "var(--a2-surface)",
+          strokeWidth: 1.5,
+        }),
+      ],
+      scales: {
+        x: { scale: scaleLinear, axis: false },
+        y: { scale: scaleLinear, axis: false },
+      },
+      gradients: FADES,
+      margin: { top: 4, right: 4, bottom: 2, left: 2 },
+      theme: THEME,
+    });
+  }, [values]);
+  return (
+    <div className="a2-card a2-chart flex w-full min-w-0 flex-col gap-2 px-4 py-3">
+      <div className="truncate text-[12.5px] text-muted-foreground">{label}</div>
+      <div className="flex flex-col gap-0.5">
+        <span className="text-[20px] font-semibold tracking-tight">
+          {formatNumber(value)}
+          <span className="ml-0.5 text-[13px] font-medium">{unit}</span>
+        </span>
+        {delta === null ? null : (
+          <span className="text-[12px] tabular-nums text-muted-foreground">
+            {against} {delta > 0 ? "+" : ""}
+            {formatNumber(delta)}
+            {deltaUnit}
+          </span>
+        )}
+      </div>
+      {values.length > 1 ? <Chart definition={definition} height={44} ariaLabel={label} /> : null}
+    </div>
+  );
+}
+
+type Step = { label: string; from: number; to: number; kind: "total" | "part" | "up" | "down" };
+
+const STEP = {
+  total: { name: "합계", color: "var(--ts-chart-1)" },
+  part: { name: "몫", color: "color-mix(in oklch, var(--ts-chart-1) 50%, var(--a2-surface))" },
+  up: { name: "증가", color: "var(--a2-positive)" },
+  down: { name: "감소", color: "var(--a2-negative)" },
+} as const;
+
+/** Horizontal, so that category names and period names both fit beside the bars. */
+export function Waterfall({ title, unit, steps }: { title: string; unit: string; steps: Step[] }) {
+  const definition = useMemo(() => {
+    const joins = steps.slice(1).map((step, i) => ({ at: steps[i].to, above: steps[i].label, below: step.label }));
+    const change = (s: Step) => s.to - s.from;
+    const signed = (s: Step) => (s.kind === "up" ? "+" : "");
+    const highest = Math.max(0, ...steps.flatMap((s) => [s.from, s.to]));
+    const lowest = Math.min(0, ...steps.flatMap((s) => [s.from, s.to]));
+    return defineChart({
+      svgAnimation: true,
+      marks: [
+        link(joins, {
+          x1: "at",
+          x2: "at",
+          y1: "above",
+          y2: "below",
+          stroke: "var(--a2-chart-muted)",
+          strokeOpacity: () => 0.5,
+          strokeDasharray: "2 3",
+        }),
+        barX(steps, {
+          x1: "from",
+          x2: "to",
+          y: "label",
+          fill: (s) => STEP[s.kind].color,
+          radius: 3,
+          maxThickness: 22,
+        }),
+        text(steps, {
+          x: (s) => Math.max(s.from, s.to),
+          y: "label",
+          text: (s) => `${signed(s)}${formatTick(change(s))}`,
+          anchor: () => "start",
+          dx: () => 6,
+          fill: () => "var(--a2-chart-fg)",
+          fontSize: 12,
+        }),
+      ],
+      scales: {
+        x: {
+          scale: scaleLinear().domain([lowest, highest + (highest - lowest) * 0.12]),
+          grid: GRID,
+          axis: VALUE_AXIS,
+        },
+        y: {
+          scale: scaleBand<string>().domain(steps.map((s) => s.label)).padding(0.32),
+          axis: {
+            ...xTicks,
+            ticks: { size: 0, padding: 10, format: (v: string) => (v.length > 24 ? `${v.slice(0, 23)}…` : v) },
+          },
+        },
+      },
+      theme: THEME,
+      tooltip: {
+        use: tooltip,
+        content: (points) => {
+          const s = points.map((p) => p.datum).find((d): d is Step => "kind" in d);
+          if (!s) return { rows: [] };
+          return {
+            title: s.label,
+            rows: [
+              { label: STEP[s.kind].name, value: `${signed(s)}${formatNumber(change(s), { unit })}`, color: STEP[s.kind].color },
+              ...(s.kind === "total" ? [] : [{ label: "여기까지", value: formatNumber(s.to, { unit }) }]),
+            ],
+          };
+        },
+      },
+    });
+  }, [steps, unit]);
+  const kinds = (["up", "down", "part", "total"] as const).filter((kind) => steps.some((s) => s.kind === kind));
+  return (
+    <ChartFrame title={title} legend={kinds.map((kind) => ({ label: STEP[kind].name, color: STEP[kind].color }))}>
+      <Plot>
+        <Chart definition={definition} height={steps.length * 30 + 40} ariaLabel={title} />
       </Plot>
     </ChartFrame>
   );

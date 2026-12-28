@@ -2,8 +2,12 @@
 
 import { useMemo } from "react";
 import {
+  createFilteredRowModel,
   createPaginatedRowModel,
   createSortedRowModel,
+  columnFilteringFeature,
+  filterFn_includesString,
+  globalFilteringFeature,
   rowPaginationFeature,
   rowSortingFeature,
   sortFn_alphanumeric,
@@ -12,25 +16,46 @@ import {
   useTable,
 } from "@tanstack/react-table";
 import type { ColumnDef } from "@tanstack/react-table";
-import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, ChevronsUpDown } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, ChevronsUpDown, Search } from "lucide-react";
 import { formatNumber, hasFraction } from "./format";
 import { Button } from "./ui/button";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "./ui/table";
 import { cn } from "./utils";
 
+type Tone = "positive" | "negative" | "neutral";
 type Row = Record<string, unknown>;
-type Col = { key: string; label: string; format: "text" | "number" };
+type Col = { key: string; label: string; format: "text" | "number" | "badge"; tones: Record<string, Tone> };
 type Total = Record<string, unknown> | null;
 
 const tableFeats = tableFeatures({
   rowSortingFeature,
   rowPaginationFeature,
+  columnFilteringFeature,
+  globalFilteringFeature,
   sortedRowModel: createSortedRowModel(),
   paginatedRowModel: createPaginatedRowModel(),
+  filteredRowModel: createFilteredRowModel(),
+  filterFns: { includesString: filterFn_includesString },
   sortFns: { alphanumeric: sortFn_alphanumeric, basic: sortFn_basic },
 });
 
 const PAGE = 10;
+
+const TONE: Record<Tone, string> = {
+  positive:
+    "bg-[color-mix(in_oklch,var(--a2-positive)_13%,transparent)] text-(--a2-positive) border-[color-mix(in_oklch,var(--a2-positive)_24%,transparent)]",
+  negative:
+    "bg-[color-mix(in_oklch,var(--a2-negative)_13%,transparent)] text-(--a2-negative) border-[color-mix(in_oklch,var(--a2-negative)_24%,transparent)]",
+  neutral: "bg-black/5 dark:bg-white/8 text-muted-foreground border-(--a2-line)",
+};
+
+function Badge({ tone, children }: { tone: Tone; children: string }) {
+  return (
+    <span className={cn("inline-flex h-6 items-center rounded-full border px-2.5 text-[12.5px] font-medium", TONE[tone])}>
+      {children}
+    </span>
+  );
+}
 
 export function DataTable({ columns, rows, total }: { columns: Col[]; rows: Row[]; total: Total }) {
   const fixed = useMemo(
@@ -43,7 +68,11 @@ export function DataTable({ columns, rows, total }: { columns: Col[]; rows: Row[
         id: c.key,
         accessorFn: (row: Row) => (row[c.key] ?? undefined) as never,
         header: c.label,
-        cell: (ctx) => formatNumber(ctx.row.original[c.key], { fixed: fixed.has(c.key) }),
+        cell: (ctx) => {
+          const shown = formatNumber(ctx.row.original[c.key], { fixed: fixed.has(c.key) });
+          const tone = c.format === "badge" ? c.tones[shown] : undefined;
+          return tone ? <Badge tone={tone}>{shown}</Badge> : shown;
+        },
         sortFn: c.format === "number" ? "basic" : "alphanumeric",
         sortUndefined: "last",
       })),
@@ -54,17 +83,34 @@ export function DataTable({ columns, rows, total }: { columns: Col[]; rows: Row[
     features: tableFeats,
     columns: cols,
     data: rows,
-    initialState: { pagination: { pageIndex: 0, pageSize: PAGE }, sorting: [] },
+    globalFilterFn: "includesString",
+    getColumnCanGlobalFilter: () => true,
+    initialState: { pagination: { pageIndex: 0, pageSize: PAGE }, sorting: [], globalFilter: "" },
   });
 
   const { pageIndex, pageSize: size } = table.state.pagination;
   const pageCount = Math.max(1, table.getPageCount());
-  const from = pageIndex * size + 1;
-  const to = Math.min(rows.length, (pageIndex + 1) * size);
+  const searched = String(table.state.globalFilter ?? "");
+  const filtered = table.getFilteredRowModel().rows.length;
+  const from = filtered === 0 ? 0 : pageIndex * size + 1;
+  const to = Math.min(filtered, (pageIndex + 1) * size);
   const showPager = rows.length > size;
 
   return (
     <div className="a2-card flex w-full min-w-0 flex-col overflow-hidden">
+      {showPager ? (
+        <label className="relative m-3 mb-2.5 w-56 max-w-[calc(100%-1.5rem)] self-end">
+          <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+          <input
+            type="search"
+            value={searched}
+            onChange={(e) => table.setGlobalFilter(e.target.value)}
+            placeholder="행 검색"
+            aria-label="표에서 행 검색"
+            className="h-8 w-full rounded-lg border border-(--a2-line) bg-transparent pr-2 pl-8 text-[13px] outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+          />
+        </label>
+      ) : null}
       <div className="min-w-0">
         <Table className="text-[14px]">
           <TableHeader>
@@ -131,8 +177,15 @@ export function DataTable({ columns, rows, total }: { columns: Col[]; rows: Row[
                 })}
               </TableRow>
             ))}
+            {filtered === 0 ? (
+              <TableRow className="hover:bg-transparent">
+                <TableCell colSpan={columns.length} className="h-16 text-center text-muted-foreground">
+                  찾는 행이 없습니다
+                </TableCell>
+              </TableRow>
+            ) : null}
           </TableBody>
-          {total ? (
+          {total && !searched ? (
             <TableFooter className="border-(--a2-line) bg-transparent">
               <TableRow className="hover:bg-transparent">
                 {columns.map((c, i) => (
@@ -140,7 +193,7 @@ export function DataTable({ columns, rows, total }: { columns: Col[]; rows: Row[
                     key={c.key}
                     className={cn("h-10 px-4 py-2 tabular-nums", c.format === "number" && "text-right")}
                   >
-                    {total[c.key] == null && c.format === "text"
+                    {total[c.key] == null && c.format !== "number"
                       ? i === 0
                         ? "합계"
                         : ""
@@ -155,7 +208,7 @@ export function DataTable({ columns, rows, total }: { columns: Col[]; rows: Row[
       {showPager ? (
         <div className="flex items-center justify-between gap-3 border-t border-(--a2-line) px-4 py-2">
           <span className="text-[12.5px] text-muted-foreground tabular-nums">
-            {rows.length.toLocaleString("ko-KR")}행 중 {from}~{to}행
+            {filtered.toLocaleString("ko-KR")}행 중 {from}~{to}행
           </span>
           <div className="flex items-center gap-1">
             <Button

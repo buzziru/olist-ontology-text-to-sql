@@ -1,12 +1,27 @@
 """결과의 모양마다 무엇으로 그리는지."""
 
-from typing import Any
+from typing import Any, NamedTuple
 
+import duckdb
 import pytest
+from rule_sql import LOADED
 
 from text_to_sql.compiler import NO_DATA
-from text_to_sql.screen import MAX_BARS, MAX_LINES, messages
-from text_to_sql.service import Answered, Cell, Clarified, Column, Failed, Reaction, Rejected, Table, TermToClarify
+from text_to_sql.config import DB_PATH
+from text_to_sql.ontology import CategoryDimension
+from text_to_sql.screen import MAX_BARS, MAX_HEATMAP, MAX_STEPS, TONES, messages
+from text_to_sql.service import (
+    Across,
+    Answered,
+    Cell,
+    Clarified,
+    Column,
+    Failed,
+    Reaction,
+    Rejected,
+    Table,
+    TermToClarify,
+)
 from text_to_sql.values import Grain
 
 STATE = Column(title="고객 주(State)", kind="dimension", empty="주 없음")
@@ -31,7 +46,8 @@ def drawn(reaction: Reaction) -> dict[str, dict[str, Any]]:
     created = message["createSurface"]
     root, *parts = created["components"]
     inner = [item["child"] for part in parts if part["component"] == "Accordion" for item in part["items"]]
-    assert root["children"] + inner == [part["id"] for part in parts]
+    inner += [child for part in parts if part["component"] == "Grid" for child in part["children"]]
+    assert sorted(root["children"] + inner) == sorted(part["id"] for part in parts)
     assert all(part["id"].isidentifier() for part in parts)
     return {part["component"]: part for part in parts}
 
@@ -79,11 +95,11 @@ def test_period_without_data_is_a_gap_and_not_a_line() -> None:
 ONLY_TABLES: dict[str, Answered] = {
     "범주가 많음": answered([STATE, ORDERS], [[str(i), i] for i in range(MAX_BARS + 1)]),
     "선이 많음": answered([STATE, MONTH, ORDERS], [
-        [str(i), month, 1] for i in range(MAX_LINES + 1) for month in ("2017-01-01", "2017-02-01")]),
-    "차원 셋": answered([STATE, MONTH, WEEKDAY, ORDERS], [["SP", "2017-01-01", "월", 1], ["SP", "2017-02-01", "화", 2]]),
+        [str(i), month, 1] for i in range(MAX_HEATMAP[0] + 1) for month in ("2017-01-01", "2017-02-01")]),
+    "차원 셋": answered([STATE, MONTH, WEEKDAY, ORDERS], [["SP", "2017-01-01", "월", 1], ["RJ", "2017-02-01", "화", 2]]),
     "행이 잘림": answered([STATE, ORDERS], [["SP", 1], ["RJ", 2]], row_count=2000),
     "범주 하나": answered([STATE, ORDERS], [["SP", 1]]),
-    "기간 하나": answered([STATE, MONTH, ORDERS], [["SP", "2017-01-01", 1], ["RJ", "2017-01-01", 1]]),
+    "기간 하나": answered([STATE, MONTH, ORDERS], [["SP", "2017-01-01", 1]]),
     "글인 지표": answered([STATE, ORDERS], [["SP", "가"], ["RJ", "나"]]),
 }
 
@@ -124,3 +140,144 @@ def test_other_replies() -> None:
     assert drawn(Clarified(dialog=None, terms=terms))["Clarify"]["terms"] == [term.model_dump() for term in terms]
     assert drawn(Rejected(dialog=None, missing=["광고비"], reason="없다"))["Alert"]["message"] == "없다"
     assert drawn(Failed(message="잠시 뒤에"))["Alert"]["message"] == "잠시 뒤에"
+
+
+STATUS = Column(title="주문 상태", kind="dimension", dimension="order_status")
+ELAPSED = Column(title="경과 개월", kind="dimension", elapsed="month")
+SALES = Column(title="상품 매출(단위: 헤알)", kind="metric", makes_whole=True)
+
+
+def steps(parts: dict[str, dict[str, Any]]) -> list[tuple[str, float, float, str]]:
+    return [(step["label"], step["from"], step["to"], step["kind"]) for step in parts["Waterfall"]["steps"]]
+
+
+def test_status_is_a_badge_with_its_tone() -> None:
+    parts = drawn(answered([STATUS, ORDERS], [["canceled", 1], ["delivered", 9]]))
+    [status, orders] = parts["DataTable"]["columns"]
+    assert (status["format"], status["tones"]["delivered"], status["tones"]["canceled"]) == (
+        "badge", "positive", "negative")
+    assert (orders["format"], orders["tones"]) == ("number", {})
+
+
+def test_every_value_with_a_badge_has_a_tone() -> None:
+    with duckdb.connect(str(DB_PATH), read_only=True) as con:
+        statuses = con.execute("SELECT DISTINCT order_status FROM gold.fact_orders").fetchall()
+    assert TONES["order_status"].keys() == {value for value, in statuses}
+    late = LOADED.dimensions["late_delivery_status"]
+    assert isinstance(late, CategoryDimension) and late.labels
+    assert TONES["late_delivery_status"].keys() == set(late.labels.values())
+
+
+def test_categories_without_an_asked_order_are_largest_first() -> None:
+    parts = drawn(answered([STATUS, ORDERS], [["canceled", 1], ["delivered", 9]]))
+    assert cells(parts) == [["delivered", 9], ["canceled", 1]]
+    assert [point["x"] for point in parts["BarChart"]["data"]] == ["delivered", "canceled"]
+
+
+def test_weekday_by_hour_is_a_heatmap_in_time_order() -> None:
+    hour = Column(title="시간대", kind="dimension", grain=Grain.HOUR)
+    rows: list[list[Cell]] = [[day, hours, 1] for day in ("일요일", "월요일") for hours in (10, 9, 2)]
+    chart = drawn(answered([WEEKDAY, hour, ORDERS], rows))["Heatmap"]
+    assert (chart["ys"], chart["xs"]) == (["월요일", "일요일"], ["2", "9", "10"])
+
+
+def test_cohort_is_shaded_without_its_first_month() -> None:
+    table = Table(
+        columns=[MONTH, *(Column(title=str(month), kind="metric", is_ratio=True) for month in range(3))],
+        rows=[["2018-06-01", 1.0, 0.004, 0.002], ["2018-07-01", 1.0, 0.003, 0.0], ["2018-08-01", 1.0, 0.0, 0.0]],
+        row_count=3, total=None, across=Across(by=ELAPSED, metric=Column(title="리텐션", kind="metric", is_ratio=True)),
+    )
+    reply = Answered(dialog=None, ir={}, sql="", table=table, basis=[], conditions=[], notes=[])
+    chart = drawn(reply)["Heatmap"]
+    assert (chart["title"], chart["xs"], chart["ys"]) == (
+        "리텐션 (%)", ["0개월", "1개월", "2개월"], ["2018-06", "2018-07", "2018-08"])
+    assert [column["label"] for column in drawn(reply)["DataTable"]["columns"]] == [
+        "구매 월", "0개월 (%)", "1개월 (%)", "2개월 (%)"]
+    assert chart["values"] == [[100, 0.4, 0.2], [100, 0.3, None], [100, None, None]]
+    assert (chart["low"], chart["high"], chart["clipped"]) == (0.2, 0.4, True)
+
+
+def test_several_metrics_over_time_have_small_trends() -> None:
+    rate = Column(title="지연율", kind="metric", is_ratio=True)
+    [message] = messages(answered([MONTH, ORDERS, rate], [["2017-01-01", 100, 0.1], ["2017-02-01", 90, 0.12]]), "s")
+    parts = message["createSurface"]["components"]
+    orders, late = [part for part in parts if part["component"] == "Sparkline"]
+    assert (orders["values"], orders["delta"], orders["deltaUnit"], orders["against"]) == (
+        [100, 90], -10.0, "%", "전월 대비")
+    assert (late["value"], late["delta"], late["deltaUnit"]) == (12, 2, "%p")
+    assert parts[0]["children"][1:3] == ["trends", "part_4"]
+
+
+def test_change_from_the_previous_period_is_a_waterfall() -> None:
+    change = Column(title="증감", kind="metric", role="difference", of=1)
+    rows: list[list[Cell]] = [["2017-01-01", 10, 4], ["2017-02-01", 7, -3], ["2017-03-01", 9, 2]]
+    assert steps(drawn(answered([MONTH, SALES, change], rows))) == [
+        ("2017-01", 0, 10, "total"), ("2017-02", 10, 7, "down"), ("2017-03", 7, 9, "up"),
+        ("2017-03 값", 0, 9, "total")]
+
+
+def test_change_from_last_year_is_not_joined() -> None:
+    change = Column(title="증감", kind="metric", role="difference", of=1)
+    parts = drawn(answered([MONTH, SALES, change], [["2017-01-01", 10, 4], ["2017-02-01", 7, 5]]))
+    assert "Waterfall" not in parts
+    assert "LineChart" in parts
+
+
+class Compared(NamedTuple):
+    column: Column
+    sp: int
+    rj: int
+
+
+@pytest.mark.parametrize("other", [
+    Compared(Column(title="증감", kind="metric", role="difference", of=1), 2, -1),
+    Compared(Column(title="작년", kind="metric", role="previous", of=1), 8, 6),
+])
+def test_change_by_category_joins_the_two_periods(other: Compared) -> None:
+    parts = drawn(answered([STATE, SALES, other.column], [["SP", 10, other.sp], ["RJ", 5, other.rj]]))
+    assert steps(parts) == [
+        ("비교 기간", 0, 14, "total"), ("SP", 14, 16, "up"), ("RJ", 16, 15, "down"), ("이번 기간", 0, 15, "total")]
+
+
+def test_only_the_change_is_stacked_from_zero() -> None:
+    change = Column(title="매출 증감", kind="metric", makes_whole=True, is_change=True)
+    assert steps(drawn(answered([STATE, change], [["SP", 3], ["RJ", -1]]))) == [
+        ("SP", 0, 3, "up"), ("RJ", 3, 2, "down"), ("전체 증감", 0, 2, "total")]
+
+
+def test_running_total_is_a_waterfall() -> None:
+    running = Column(title="누적", kind="metric", role="running_total", of=1)
+    assert steps(drawn(answered([MONTH, SALES, running], [["2017-01-01", 1, 1], ["2017-02-01", 2, 3]]))) == [
+        ("2017-01", 0, 1, "up"), ("2017-02", 1, 3, "up"), ("누적", 0, 3, "total")]
+
+
+def test_shares_are_parts_of_the_whole() -> None:
+    share = Column(title="매출 비중", kind="metric", is_ratio=True, makes_whole=True)
+    parts = drawn(answered([STATE, share], [["SP", 0.7], ["RJ", 0.3]]))
+    assert steps(parts) == [("SP", 0, 70, "part"), ("RJ", 70, 100, "part"), ("전체", 0, 100, "total")]
+    assert cells(parts) == [["SP", 70], ["RJ", 30]]
+
+
+def test_two_shares_are_not_one_whole() -> None:
+    share = Column(title="비중", kind="metric", is_ratio=True, makes_whole=True)
+    assert "Waterfall" not in drawn(answered([STATE, share, share], [["SP", 0.7, 0.5], ["RJ", 0.3, 0.5]]))
+
+
+def test_rows_that_overlap_are_not_a_whole() -> None:
+    parts = drawn(answered([STATE, SALES], [["SP", 6], ["RJ", 6]], total=[None, 10]))
+    assert "Waterfall" not in parts
+
+
+def test_small_parts_are_one_step() -> None:
+    count = MAX_STEPS + 3
+    rows: list[list[Cell]] = [[str(i), count - i] for i in range(count)]
+    found = steps(drawn(answered([STATE, SALES], rows, total=[None, sum(range(count + 1))])))
+    assert len(found) == MAX_STEPS + 1
+    assert found[-2][0] == "그 밖 4개"
+    assert found[-1][2] == sum(range(count + 1))
+
+
+def test_dimension_with_one_value_is_left_out_of_the_picture() -> None:
+    parts = drawn(answered([MONTH, STATE, ORDERS], [["2017-01-01", "SP", 2], ["2017-01-01", "RJ", 1]]))
+    assert parts["BarChart"]["data"] == [{"x": "SP", "y": 2}, {"x": "RJ", "y": 1}]
+    assert len(parts["DataTable"]["columns"]) == 3

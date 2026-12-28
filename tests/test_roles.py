@@ -1,0 +1,53 @@
+"""지표 열의 관계를 IR에서 구한 결과."""
+
+from typing import Any, NamedTuple
+
+import pytest
+from rule_sql import LOADED
+
+from text_to_sql.ir import IR
+from text_to_sql.roles import is_change, makes_whole, role_of
+
+SALES = {"id": "product_amount"}
+CHANGE = {"type": "change", "time_dimension": "purchase_date", "shift": 1, "unit": "month"}
+ONLY_SP = [{"kind": "dimension", "dimension": {"id": "customer_state"}, "op": "=", "value": "SP"}]
+
+
+def by(dimension: str, *metrics: dict[str, Any], **rest: object) -> IR:
+    dates = {"kind": "time_range", "dimension": "purchase_date", "start": "2018-01-01", "end": "2018-02-01"}
+    return IR.model_validate({"metrics": metrics, "dimensions": [{"id": dimension}], "filters": [dates], **rest})
+
+
+@pytest.mark.parametrize("output", ["difference", "previous"])
+def test_change_belongs_to_the_same_metric(output: str) -> None:
+    ir = by("product_category", {**SALES, "name": "change", "calc": [{**CHANGE, "output": output}]}, SALES)
+    assert (role_of(ir, 0), role_of(ir, 1)) == ((output, 1), None)
+
+
+def test_other_conditions_are_another_metric() -> None:
+    change = {**SALES, "name": "change", "calc": [{**CHANGE, "output": "difference"}]}
+    ir = by("product_category", {**SALES, "name": "sp", "filters": ONLY_SP}, change)
+    assert role_of(ir, 1) is None
+
+
+def test_growth_rate_has_no_role() -> None:
+    ir = by("product_category", SALES, {**SALES, "name": "rate", "calc": [{**CHANGE, "output": "pct_change"}]})
+    assert (role_of(ir, 1), is_change(ir, 1), makes_whole(ir, 1, LOADED)) == (None, False, False)
+
+
+class Whole(NamedTuple):
+    ir: IR
+    whole: bool
+
+
+@pytest.mark.parametrize("case", [
+    Whole(by("product_category", SALES), True),
+    Whole(by("product_category", {**SALES, "calc": [{"type": "share"}], "name": "share"}), True),
+    Whole(by("product_category", {**SALES, "calc": [{**CHANGE, "output": "difference"}], "name": "change"}), True),
+    Whole(by("product_category", SALES, order_by=[{"by": "product_amount"}], limit={"n": 3}), False),
+    Whole(by("product_category", {"id": "order_count"}), False),
+    Whole(by("customer_state", {"id": "order_count"}), True),
+    Whole(by("customer_state", {"id": "average_order_value"}), False),
+])
+def test_rows_add_up_only_when_none_is_missing_or_counted_twice(case: Whole) -> None:
+    assert makes_whole(case.ir, 0, LOADED) is case.whole

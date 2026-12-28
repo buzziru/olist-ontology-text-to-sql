@@ -20,6 +20,7 @@ from text_to_sql.ir import (
     OrderScope,
     PairDimension,
     PeriodUnit,
+    ResultMetric,
     RunningTotal,
     SegmentFilter,
     Share,
@@ -119,28 +120,32 @@ def notes_of(ir: IR, titles: dict[str, str], ontology: Ontology) -> list[str]:
     ]
 
 
+def counts_again(metric: ResultMetric, ir: IR, ontology: Ontology) -> bool:
+    """한 대상을 결과의 여러 행에서 셀 수 있어, 행마다의 값을 더하면 전체보다 클 수 있는지 본다."""
+    if isinstance(metric, ValueAggregate):
+        counted = {ref.id for ref in value_dimensions(metric, ontology)}
+        rows = metric.split(ir.dimensions)
+        return metric.aggregate == "count_distinct" and any(
+            not isinstance(ref, DimensionRef) or ref.id not in counted for ref in rows
+        )
+    item = ontology.metrics[metric.id]
+    if isinstance(item, RatioMetric):
+        return False
+    if item.aggregation.counts_items and any(isinstance(ref, PairDimension) for ref in ir.dimensions):
+        return True
+    nodes = [node for ref in metric.split(ir.dimensions) for node in dimension_nodes(ref, ontology)]
+    return any(ontology.counts_again(item, node.concept) for node in nodes)
+
+
 def _overlap_notes(ir: IR, titles: dict[str, str], ontology: Ontology) -> list[str]:
     """행마다 센 값을 더하면 전체보다 클 수 있는 지표의 안내."""
     names: dict[str, None] = {}
     for metric in ir.shown_metrics:
         if metric.each or metric.top or not all(isinstance(calc, (Share, RunningTotal)) for calc in metric.calc):
             continue
-        if isinstance(metric, ValueAggregate):
-            counted = {ref.id for ref in value_dimensions(metric, ontology)}
-            rows = metric.split(ir.dimensions)
-            if metric.aggregate == "count_distinct" and any(
-                not isinstance(ref, DimensionRef) or ref.id not in counted for ref in rows
-            ):
-                names[titles[metric.ref]] = None
-            continue
-        item = ontology.metrics[metric.id]
-        if isinstance(item, RatioMetric):
-            continue
-        if item.aggregation.counts_items and any(isinstance(ref, PairDimension) for ref in ir.dimensions):
-            names[label_of(item)] = None
-        nodes = [node for ref in metric.split(ir.dimensions) for node in dimension_nodes(ref, ontology)]
-        if any(ontology.counts_again(item, node.concept) for node in nodes):
-            names[label_of(item)] = None
+        if counts_again(metric, ir, ontology):
+            title = titles[metric.ref] if isinstance(metric, ValueAggregate) else label_of(ontology.metrics[metric.id])
+            names[title] = None
     return [f"{name}: 한 대상을 여러 행에서 셀 수 있어, 행의 합이 전체보다 클 수 있다." for name in names]
 
 

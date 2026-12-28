@@ -37,6 +37,12 @@
   --a2-tooltip-fg: var(--ink);
   --a2-tooltip-border: 1px solid var(--rule);
   --a2-tooltip-shadow: 0 6px 20px rgb(0 0 0 / 12%);
+  --a2-positive: oklch(0.52 0.13 160);
+  --a2-negative: oklch(0.56 0.2 22);
+  --a2-chart-focus: var(--ink);
+  --a2-heat-low: oklch(0.965 0.006 250);
+  --a2-heat-ink-hi: oklch(0.2 0.02 250);
+  --a2-heat-ink-lo: oklch(0.32 0.01 250);
   --ts-chart-1: var(--series-1);
   --ts-chart-2: var(--series-2);
   --ts-chart-3: var(--series-3);
@@ -72,6 +78,11 @@
     --series-4: #d28e05;
     --series-5: #e24d8b;
     --series-6: #0aac23;
+    --a2-positive: oklch(0.78 0.15 160);
+    --a2-negative: oklch(0.7 0.18 18);
+    --a2-heat-low: oklch(0.27 0.01 250);
+    --a2-heat-ink-hi: oklch(0.18 0.02 250);
+    --a2-heat-ink-lo: oklch(0.86 0.01 250);
     --sh-class: #e0b36a;
     --sh-string: #6cc9a9;
     --sh-keyword: #82b8f2;

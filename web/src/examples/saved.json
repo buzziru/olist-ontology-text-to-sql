@@ -3,12 +3,12 @@
   "question": "2017년 월별 주문 수는?",
   "reply": {
    "kind": "answer",
-   "dialog": "W3sicXVlc3Rpb24iOiIyMDE364WEIOyblOuzhCDso7zrrLgg7IiY64qUPyIsInRleHQiOiJgYGBqc29uXG57XG4gIFwia2luZFwiOiBcImFuc3dlclwiLFxuICBcImlyXCI6IHtcbiAgICBcIm1ldHJpY3NcIjogW1xuICAgICAgeyBcImlkXCI6IFwib3JkZXJfY291bnRcIiB9XG4gICAgXSxcbiAgICBcImRpbWVuc2lvbnNcIjogW1xuICAgICAgeyBcImlkXCI6IFwicHVyY2hhc2VfZGF0ZVwiLCBcImdyYWluXCI6IFwibW9udGhcIiB9XG4gICAgXSxcbiAgICBcImZpbHRlcnNcIjogW1xuICAgICAge1xuICAgICAgICBcImtpbmRcIjogXCJ0aW1lX3JhbmdlXCIsXG4gICAgICAgIFwiZGltZW5zaW9uXCI6IFwicHVyY2hhc2VfZGF0ZVwiLFxuICAgICAgICBcInN0YXJ0XCI6IFwiMjAxNy0wMS0wMVwiLFxuICAgICAgICBcImVuZFwiOiBcIjIwMTgtMDEtMDFcIlxuICAgICAgfVxuICAgIF1cbiAgfVxufVxuYGBgIn1d.6526fae7d84c7077e2a7fdd04d23934bf66fc7dc2cdb0c00751ad75e990651e2",
+   "dialog": "W3sicXVlc3Rpb24iOiIyMDE364WEIOyblOuzhCDso7zrrLgg7IiY64qUPyIsInRleHQiOiJgYGBqc29uXG57XG4gIFwia2luZFwiOiBcImFuc3dlclwiLFxuICBcImlyXCI6IHtcbiAgICBcIm1ldHJpY3NcIjogW1xuICAgICAge1xuICAgICAgICBcImlkXCI6IFwib3JkZXJfY291bnRcIlxuICAgICAgfVxuICAgIF0sXG4gICAgXCJkaW1lbnNpb25zXCI6IFtcbiAgICAgIHtcbiAgICAgICAgXCJpZFwiOiBcInB1cmNoYXNlX2RhdGVcIixcbiAgICAgICAgXCJncmFpblwiOiBcIm1vbnRoXCJcbiAgICAgIH1cbiAgICBdLFxuICAgIFwiZmlsdGVyc1wiOiBbXG4gICAgICB7XG4gICAgICAgIFwia2luZFwiOiBcInRpbWVfcmFuZ2VcIixcbiAgICAgICAgXCJkaW1lbnNpb25cIjogXCJwdXJjaGFzZV9kYXRlXCIsXG4gICAgICAgIFwic3RhcnRcIjogXCIyMDE3LTAxLTAxXCIsXG4gICAgICAgIFwiZW5kXCI6IFwiMjAxOC0wMS0wMVwiXG4gICAgICB9XG4gICAgXVxuICB9XG59XG5gYGAifV0=.b31b5400c10e574f98250e7f0df0f3baa73143b95c7e214090995bfa93535e5c",
    "screen": [
     {
      "version": "1.0",
      "createSurface": {
-      "surfaceId": "answer_7b592135f4594a62acfe478db253e599",
+      "surfaceId": "answer_52a73e7afe434de2b5c333d00b201d23",
       "catalogId": "https://github.com/buzziru/olist-ontology-text-to-sql/web/catalog/v1",
       "components": [
        {
@@ -94,12 +94,14 @@
          {
           "key": "c0",
           "label": "구매 월",
-          "format": "text"
+          "format": "text",
+          "tones": {}
          },
          {
           "key": "c1",
           "label": "주문 수 (건)",
-          "format": "number"
+          "format": "number",
+          "tones": {}
          }
         ],
         "rows": [
@@ -191,12 +193,12 @@
   "question": "2017년 상품 매출 상위 10개 상품 카테고리는?",
   "reply": {
    "kind": "answer",
-   "dialog": "W3sicXVlc3Rpb24iOiIyMDE364WEIOyDge2SiCDrp6Tstpwg7IOB7JyEIDEw6rCcIOyDge2SiCDsubTthYzqs6DrpqzripQ_IiwidGV4dCI6ImBgYGpzb25cbntcbiAgXCJraW5kXCI6IFwiYW5zd2VyXCIsXG4gIFwiaXJcIjoge1xuICAgIFwibWV0cmljc1wiOiBbXG4gICAgICB7IFwiaWRcIjogXCJwcm9kdWN0X2Ftb3VudFwiIH1cbiAgICBdLFxuICAgIFwiZGltZW5zaW9uc1wiOiBbXG4gICAgICB7IFwiaWRcIjogXCJwcm9kdWN0X2NhdGVnb3J5XCIgfVxuICAgIF0sXG4gICAgXCJmaWx0ZXJzXCI6IFtcbiAgICAgIHtcbiAgICAgICAgXCJraW5kXCI6IFwidGltZV9yYW5nZVwiLFxuICAgICAgICBcImRpbWVuc2lvblwiOiBcInB1cmNoYXNlX2RhdGVcIixcbiAgICAgICAgXCJzdGFydFwiOiBcIjIwMTctMDEtMDFcIixcbiAgICAgICAgXCJlbmRcIjogXCIyMDE4LTAxLTAxXCJcbiAgICAgIH1cbiAgICBdLFxuICAgIFwib3JkZXJfYnlcIjogW1xuICAgICAgeyBcImJ5XCI6IFwicHJvZHVjdF9hbW91bnRcIiwgXCJkaXJlY3Rpb25cIjogXCJkZXNjXCIgfVxuICAgIF0sXG4gICAgXCJsaW1pdFwiOiB7IFwiblwiOiAxMCB9XG4gIH1cbn1cbmBgYCJ9XQ==.8acbe45de5066af5ae87c915d22237e95c8ebb8ddcdc6274165b0988dad3740f",
+   "dialog": "W3sicXVlc3Rpb24iOiIyMDE364WEIOyDge2SiCDrp6Tstpwg7IOB7JyEIDEw6rCcIOyDge2SiCDsubTthYzqs6DrpqzripQ_IiwidGV4dCI6ImBgYGpzb25cbntcbiAgXCJraW5kXCI6IFwiYW5zd2VyXCIsXG4gIFwiaXJcIjoge1xuICAgIFwibWV0cmljc1wiOiBbXG4gICAgICB7XG4gICAgICAgIFwiaWRcIjogXCJwcm9kdWN0X2Ftb3VudFwiXG4gICAgICB9XG4gICAgXSxcbiAgICBcImRpbWVuc2lvbnNcIjogW1xuICAgICAge1xuICAgICAgICBcImlkXCI6IFwicHJvZHVjdF9jYXRlZ29yeVwiXG4gICAgICB9XG4gICAgXSxcbiAgICBcImZpbHRlcnNcIjogW1xuICAgICAge1xuICAgICAgICBcImtpbmRcIjogXCJ0aW1lX3JhbmdlXCIsXG4gICAgICAgIFwiZGltZW5zaW9uXCI6IFwicHVyY2hhc2VfZGF0ZVwiLFxuICAgICAgICBcInN0YXJ0XCI6IFwiMjAxNy0wMS0wMVwiLFxuICAgICAgICBcImVuZFwiOiBcIjIwMTgtMDEtMDFcIlxuICAgICAgfVxuICAgIF0sXG4gICAgXCJvcmRlcl9ieVwiOiBbXG4gICAgICB7XG4gICAgICAgIFwiYnlcIjogXCJwcm9kdWN0X2Ftb3VudFwiLFxuICAgICAgICBcImRpcmVjdGlvblwiOiBcImRlc2NcIlxuICAgICAgfVxuICAgIF0sXG4gICAgXCJsaW1pdFwiOiB7XG4gICAgICBcIm5cIjogMTBcbiAgICB9XG4gIH1cbn1cbmBgYCJ9XQ==.c001e46650dafe577a3ca42faa011e21757c8146381f9fa4be5d4a00f92eec5f",
    "screen": [
     {
      "version": "1.0",
      "createSurface": {
-      "surfaceId": "answer_355f69d8722a4641b4fc63b400c6fa84",
+      "surfaceId": "answer_c842723e55144012b92c07e413c979f9",
       "catalogId": "https://github.com/buzziru/olist-ontology-text-to-sql/web/catalog/v1",
       "components": [
        {
@@ -275,12 +277,14 @@
          {
           "key": "c0",
           "label": "상품 카테고리",
-          "format": "text"
+          "format": "text",
+          "tones": {}
          },
          {
           "key": "c1",
           "label": "상품 매출 (헤알)",
-          "format": "number"
+          "format": "number",
+          "tones": {}
          }
         ],
         "rows": [
@@ -364,12 +368,12 @@
   "question": "배송이 늦은 주문과 제때 도착한 주문의 평균 리뷰 점수를 비교해줘",
   "reply": {
    "kind": "answer",
-   "dialog": "W3sicXVlc3Rpb24iOiLrsLDshqHsnbQg64qm7J2AIOyjvOusuOqzvCDsoJzrlYwg64-E7LCp7ZWcIOyjvOusuOydmCDtj4nqt6Ag66as67ewIOygkOyImOulvCDruYTqtZDtlbTspJgiLCJ0ZXh0IjoiYGBganNvblxue1xuICBcImtpbmRcIjogXCJhbnN3ZXJcIixcbiAgXCJpclwiOiB7XG4gICAgXCJtZXRyaWNzXCI6IFtcbiAgICAgIHtcbiAgICAgICAgXCJpZFwiOiBcImF2ZXJhZ2VfcmV2aWV3X3Njb3JlXCJcbiAgICAgIH1cbiAgICBdLFxuICAgIFwiZGltZW5zaW9uc1wiOiBbXG4gICAgICB7XG4gICAgICAgIFwiaWRcIjogXCJsYXRlX2RlbGl2ZXJ5X3N0YXR1c1wiXG4gICAgICB9XG4gICAgXSxcbiAgICBcImZpbHRlcnNcIjogW1xuICAgICAge1xuICAgICAgICBcImtpbmRcIjogXCJkaW1lbnNpb25cIixcbiAgICAgICAgXCJkaW1lbnNpb25cIjoge1xuICAgICAgICAgIFwiaWRcIjogXCJsYXRlX2RlbGl2ZXJ5X3N0YXR1c1wiXG4gICAgICAgIH0sXG4gICAgICAgIFwib3BcIjogXCJpc19ub3RfbnVsbFwiXG4gICAgICB9XG4gICAgXVxuICB9XG59XG5gYGAifV0=.e147c55ed053b54d99fa380dd86321bf7f878dc237fe11174691036e9e44a17c",
+   "dialog": "W3sicXVlc3Rpb24iOiLrsLDshqHsnbQg64qm7J2AIOyjvOusuOqzvCDsoJzrlYwg64-E7LCp7ZWcIOyjvOusuOydmCDtj4nqt6Ag66as67ewIOygkOyImOulvCDruYTqtZDtlbTspJgiLCJ0ZXh0IjoiYGBganNvblxue1xuICBcImtpbmRcIjogXCJhbnN3ZXJcIixcbiAgXCJpclwiOiB7XG4gICAgXCJtZXRyaWNzXCI6IFtcbiAgICAgIHsgXCJpZFwiOiBcImF2ZXJhZ2VfcmV2aWV3X3Njb3JlXCIgfVxuICAgIF0sXG4gICAgXCJkaW1lbnNpb25zXCI6IFtcbiAgICAgIHsgXCJpZFwiOiBcImxhdGVfZGVsaXZlcnlfc3RhdHVzXCIgfVxuICAgIF0sXG4gICAgXCJmaWx0ZXJzXCI6IFtcbiAgICAgIHtcbiAgICAgICAgXCJraW5kXCI6IFwiZGltZW5zaW9uXCIsXG4gICAgICAgIFwiZGltZW5zaW9uXCI6IHsgXCJpZFwiOiBcImxhdGVfZGVsaXZlcnlfc3RhdHVzXCIgfSxcbiAgICAgICAgXCJvcFwiOiBcImlzX25vdF9udWxsXCJcbiAgICAgIH1cbiAgICBdXG4gIH1cbn1cbmBgYCJ9XQ==.0c36b5a7eac384ba22873b15286058eb8684a28240e08c766e652caefd07f5ef",
    "screen": [
     {
      "version": "1.0",
      "createSurface": {
-      "surfaceId": "answer_27651777abac4cbf9b326fe9ac1700d4",
+      "surfaceId": "answer_4278534aee734bd8973a4241e641b0f3",
       "catalogId": "https://github.com/buzziru/olist-ontology-text-to-sql/web/catalog/v1",
       "components": [
        {
@@ -400,12 +404,12 @@
         "unit": "점",
         "data": [
          {
-          "x": "지연",
-          "y": 2.2718225983388183
-         },
-         {
           "x": "정시 도착",
           "y": 4.290589164793965
+         },
+         {
+          "x": "지연",
+          "y": 2.2718225983388183
          }
         ]
        },
@@ -416,22 +420,27 @@
          {
           "key": "c0",
           "label": "배송 지연 여부",
-          "format": "text"
+          "format": "badge",
+          "tones": {
+           "정시 도착": "positive",
+           "지연": "negative"
+          }
          },
          {
           "key": "c1",
           "label": "평균 리뷰 점수 (점)",
-          "format": "number"
+          "format": "number",
+          "tones": {}
          }
         ],
         "rows": [
          {
-          "c0": "지연",
-          "c1": 2.2718225983388183
-         },
-         {
           "c0": "정시 도착",
           "c1": 4.290589164793965
+         },
+         {
+          "c0": "지연",
+          "c1": 2.2718225983388183
          }
         ],
         "total": null
@@ -485,7 +494,7 @@
     {
      "version": "1.0",
      "createSurface": {
-      "surfaceId": "answer_53ba67169c8d44958a069ca8716086e3",
+      "surfaceId": "answer_a32dcc4e40014443b9a837c928724b80",
       "catalogId": "https://github.com/buzziru/olist-ontology-text-to-sql/web/catalog/v1",
       "components": [
        {
@@ -1122,17 +1131,20 @@
          {
           "key": "c0",
           "label": "결제 수단",
-          "format": "text"
+          "format": "text",
+          "tones": {}
          },
          {
           "key": "c1",
           "label": "구매 월",
-          "format": "text"
+          "format": "text",
+          "tones": {}
          },
          {
           "key": "c2",
           "label": "주문 수 (건)",
-          "format": "number"
+          "format": "number",
+          "tones": {}
          }
         ],
         "rows": [
@@ -1352,111 +1364,6 @@
           "c2": 1119
          },
          {
-          "c0": "debit_card",
-          "c1": "2016-10",
-          "c2": 2
-         },
-         {
-          "c0": "debit_card",
-          "c1": "2017-01",
-          "c2": 9
-         },
-         {
-          "c0": "debit_card",
-          "c1": "2017-02",
-          "c2": 13
-         },
-         {
-          "c0": "debit_card",
-          "c1": "2017-03",
-          "c2": 30
-         },
-         {
-          "c0": "debit_card",
-          "c1": "2017-04",
-          "c2": 25
-         },
-         {
-          "c0": "debit_card",
-          "c1": "2017-05",
-          "c2": 29
-         },
-         {
-          "c0": "debit_card",
-          "c1": "2017-06",
-          "c2": 26
-         },
-         {
-          "c0": "debit_card",
-          "c1": "2017-07",
-          "c2": 20
-         },
-         {
-          "c0": "debit_card",
-          "c1": "2017-08",
-          "c2": 33
-         },
-         {
-          "c0": "debit_card",
-          "c1": "2017-09",
-          "c2": 43
-         },
-         {
-          "c0": "debit_card",
-          "c1": "2017-10",
-          "c2": 51
-         },
-         {
-          "c0": "debit_card",
-          "c1": "2017-11",
-          "c2": 65
-         },
-         {
-          "c0": "debit_card",
-          "c1": "2017-12",
-          "c2": 62
-         },
-         {
-          "c0": "debit_card",
-          "c1": "2018-01",
-          "c2": 109
-         },
-         {
-          "c0": "debit_card",
-          "c1": "2018-02",
-          "c2": 68
-         },
-         {
-          "c0": "debit_card",
-          "c1": "2018-03",
-          "c2": 74
-         },
-         {
-          "c0": "debit_card",
-          "c1": "2018-04",
-          "c2": 94
-         },
-         {
-          "c0": "debit_card",
-          "c1": "2018-05",
-          "c2": 49
-         },
-         {
-          "c0": "debit_card",
-          "c1": "2018-06",
-          "c2": 179
-         },
-         {
-          "c0": "debit_card",
-          "c1": "2018-07",
-          "c2": 234
-         },
-         {
-          "c0": "debit_card",
-          "c1": "2018-08",
-          "c2": 270
-         },
-         {
           "c0": "voucher",
           "c1": "2016-10",
           "c2": 9
@@ -1562,6 +1469,111 @@
           "c2": 179
          },
          {
+          "c0": "debit_card",
+          "c1": "2016-10",
+          "c2": 2
+         },
+         {
+          "c0": "debit_card",
+          "c1": "2017-01",
+          "c2": 9
+         },
+         {
+          "c0": "debit_card",
+          "c1": "2017-02",
+          "c2": 13
+         },
+         {
+          "c0": "debit_card",
+          "c1": "2017-03",
+          "c2": 30
+         },
+         {
+          "c0": "debit_card",
+          "c1": "2017-04",
+          "c2": 25
+         },
+         {
+          "c0": "debit_card",
+          "c1": "2017-05",
+          "c2": 29
+         },
+         {
+          "c0": "debit_card",
+          "c1": "2017-06",
+          "c2": 26
+         },
+         {
+          "c0": "debit_card",
+          "c1": "2017-07",
+          "c2": 20
+         },
+         {
+          "c0": "debit_card",
+          "c1": "2017-08",
+          "c2": 33
+         },
+         {
+          "c0": "debit_card",
+          "c1": "2017-09",
+          "c2": 43
+         },
+         {
+          "c0": "debit_card",
+          "c1": "2017-10",
+          "c2": 51
+         },
+         {
+          "c0": "debit_card",
+          "c1": "2017-11",
+          "c2": 65
+         },
+         {
+          "c0": "debit_card",
+          "c1": "2017-12",
+          "c2": 62
+         },
+         {
+          "c0": "debit_card",
+          "c1": "2018-01",
+          "c2": 109
+         },
+         {
+          "c0": "debit_card",
+          "c1": "2018-02",
+          "c2": 68
+         },
+         {
+          "c0": "debit_card",
+          "c1": "2018-03",
+          "c2": 74
+         },
+         {
+          "c0": "debit_card",
+          "c1": "2018-04",
+          "c2": 94
+         },
+         {
+          "c0": "debit_card",
+          "c1": "2018-05",
+          "c2": 49
+         },
+         {
+          "c0": "debit_card",
+          "c1": "2018-06",
+          "c2": 179
+         },
+         {
+          "c0": "debit_card",
+          "c1": "2018-07",
+          "c2": 234
+         },
+         {
+          "c0": "debit_card",
+          "c1": "2018-08",
+          "c2": 270
+         },
+         {
           "c0": "결제 기록 없음",
           "c1": "2016-09",
           "c2": 1
@@ -1623,7 +1635,7 @@
     {
      "version": "1.0",
      "createSurface": {
-      "surfaceId": "answer_12d7438225d444d5b8c5b969cce6c5ed",
+      "surfaceId": "answer_a90bec5900be4b7e8227af67f833845e",
       "catalogId": "https://github.com/buzziru/olist-ontology-text-to-sql/web/catalog/v1",
       "components": [
        {

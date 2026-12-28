@@ -4,7 +4,7 @@ import {CommonSchemas} from '@a2ui/web_core/v1_0';
 import {Fragment, useState} from 'react';
 import {z} from 'zod';
 import {Accordion, Alert, CodeBlock, StatGroup} from '@/a2ui-kit/blocks';
-import {BarChart, LineChart} from '@/a2ui-kit/charts';
+import {BarChart, Heatmap, LineChart, Sparkline, Waterfall} from '@/a2ui-kit/charts';
 import {DataTable} from '@/a2ui-kit/table';
 
 /** `src/text_to_sql/screen.py`의 `CATALOG`와 같아야 한다. */
@@ -21,6 +21,17 @@ const Stack = createComponentImplementation(
   {name: 'Stack', schema: z.object({children: CommonSchemas.ChildList})},
   ({props, buildChild}) => (
     <div className="stack">
+      {(props.children as string[]).map(id => (
+        <Fragment key={id}>{buildChild(id)}</Fragment>
+      ))}
+    </div>
+  ),
+);
+
+const Grid = createComponentImplementation(
+  {name: 'Grid', schema: z.object({children: CommonSchemas.ChildList})},
+  ({props, buildChild}) => (
+    <div className="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-3">
       {(props.children as string[]).map(id => (
         <Fragment key={id}>{buildChild(id)}</Fragment>
       ))}
@@ -54,6 +65,57 @@ const kit = [
   createComponentImplementation({name: 'BarChart', schema: chart}, ({props}) => <BarChart {...props} />),
   createComponentImplementation(
     {
+      name: 'Heatmap',
+      schema: z.object({
+        title: z.string(),
+        subtitle: z.string(),
+        label: z.string(),
+        unit: z.string(),
+        xs: z.array(z.string()),
+        ys: z.array(z.string()),
+        values: z.array(z.array(z.number().nullable())),
+        low: z.number(),
+        high: z.number(),
+        clipped: z.boolean(),
+      }),
+    },
+    ({props}) => <Heatmap {...props} />,
+  ),
+  createComponentImplementation(
+    {
+      name: 'Sparkline',
+      schema: z.object({
+        label: z.string(),
+        unit: z.string(),
+        value: z.number(),
+        values: z.array(z.number()),
+        delta: z.number().nullable(),
+        deltaUnit: z.string(),
+        against: z.string(),
+      }),
+    },
+    ({props}) => <Sparkline {...props} />,
+  ),
+  createComponentImplementation(
+    {
+      name: 'Waterfall',
+      schema: z.object({
+        title: z.string(),
+        unit: z.string(),
+        steps: z.array(
+          z.object({
+            label: z.string(),
+            from: z.number(),
+            to: z.number(),
+            kind: z.enum(['total', 'part', 'up', 'down']),
+          }),
+        ),
+      }),
+    },
+    ({props}) => <Waterfall {...props} />,
+  ),
+  createComponentImplementation(
+    {
       name: 'StatGroup',
       schema: z.object({items: z.array(z.object({label: z.string(), value: cell, unit: z.string()}))}),
     },
@@ -63,7 +125,14 @@ const kit = [
     {
       name: 'DataTable',
       schema: z.object({
-        columns: z.array(z.object({key: z.string(), label: z.string(), format: z.enum(['text', 'number'])})),
+        columns: z.array(
+          z.object({
+            key: z.string(),
+            label: z.string(),
+            format: z.enum(['text', 'number', 'badge']),
+            tones: z.record(z.enum(['positive', 'negative', 'neutral'])),
+          }),
+        ),
         rows: z.array(z.record(cell)),
         total: z.record(cell).nullable(),
       }),
@@ -147,6 +216,6 @@ const Clarify = createComponentImplementation(
 export const catalog = new Catalog(
   ID,
   '1.0',
-  [Stack, Scope, Notes, Clarify, ...kit],
+  [Stack, Grid, Scope, Notes, Clarify, ...kit],
   [],
 );

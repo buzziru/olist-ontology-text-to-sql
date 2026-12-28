@@ -911,7 +911,7 @@ class MovingAverage(_Model):
     결과를 시간 차원 하나로만 나눈 개수와 합 지표는 집계할 행이 없는 기간의 값을 0으로 본다. 범위의 처음 `n` - 1개
     행은 범위보다 앞선 기간의 값으로 채우므로 시간 범위를 넓혀 적지 않는다. 나머지 차원마다 따로
     계산한다. `along`의 기간은 `DimensionFilter`로 고르지 않고 `TimeRangeFilter`로 적는다. 그 가운데 일부 행만
-    보이려면 `DimensionHaving`으로 고른다.
+    보이려면 `DimensionHaving`으로 고른다. 하루를 빼는 조건과 요일이나 시간대를 고르는 조건은 `Change`와 같다.
     """
 
     type: Literal["moving_average"]

@@ -485,14 +485,14 @@ INVALID = {
             "output": "previous"}]}],
         "dimensions": [STATE]}),
     "change로 비교할 시간 차원을 dimension 조건으로 좁힌다": Invalid(
-        "change로 비교할 시간 차원의 기간은 time_range로, 보일 행은 having으로 적는다",
+        "change로 볼 시간 차원의 기간은 time_range로, 보일 행은 having으로 적는다",
         {
         "metrics": [{"id": "order_count", "calc": [{
             "type": "change", "time_dimension": "purchase_date", "shift": 1, "unit": "month",
             "output": "previous"}]}],
         "dimensions": [MONTH], "filters": [dimension_filter(MONTH, "=", "2018-03-01")]}),
     "change로 비교할 지표의 split_by 차원을 dimension 조건으로 좁힌다": Invalid(
-        "change로 비교할 시간 차원의 기간은 time_range로, 보일 행은 having으로 적는다",
+        "change로 볼 시간 차원의 기간은 time_range로, 보일 행은 having으로 적는다",
         {
         "metrics": [{"id": "order_count", "split_by": {"purchase_date": "delivered_date"},
                      "filters": [dimension_filter({"id": "delivered_date", "grain": "month"}, "in", ["2018-03-01"])],
@@ -500,14 +500,14 @@ INVALID = {
                                "output": "previous"}]}],
         "dimensions": [MONTH]}),
     "change로 비교할 행을 dimension 조건으로 뺀다": Invalid(
-        "change로 비교할 시간 차원의 기간은 time_range로, 보일 행은 having으로 적는다",
+        "change로 볼 시간 차원의 기간은 time_range로, 보일 행은 having으로 적는다",
         {
         "metrics": [{"id": "order_count", "calc": [{
             "type": "change", "time_dimension": "purchase_date", "shift": 1, "unit": "month",
             "output": "previous"}]}],
         "dimensions": [MONTH], "filters": [dimension_filter(MONTH, "!=", "2018-03-01")]}),
     "일별 change에서 grain 없이 하루를 뺀다": Invalid(
-        "change로 비교할 시간 차원의 기간은 time_range로, 보일 행은 having으로 적는다",
+        "change로 볼 시간 차원의 기간은 time_range로, 보일 행은 having으로 적는다",
         {
         "metrics": [{"id": "review_count", "calc": [{
             "type": "change", "time_dimension": "review_created_date", "shift": 1, "unit": "day",
@@ -515,7 +515,7 @@ INVALID = {
         "dimensions": [{"id": "review_created_date", "grain": "day"}],
         "filters": [dimension_filter({"id": "review_created_date"}, "!=", "2018-03-10")]}),
     "나누지 않은 change에서 한 달을 뺀다": Invalid(
-        "change로 비교할 시간 차원의 기간은 time_range로, 보일 행은 having으로 적는다",
+        "change로 볼 시간 차원의 기간은 time_range로, 보일 행은 having으로 적는다",
         {
         "metrics": [{"id": "order_count", "calc": [{
             "type": "change", "time_dimension": "purchase_date", "shift": 1, "unit": "year",
@@ -649,6 +649,18 @@ INVALID = {
     "each의 주가 걸치는 달로 나눈다": Invalid(
         "each의 week 기간이 통째로 들지 않는 단위로 나눈 결과다: purchase_date",
         {"metrics": [{"id": "order_count", "each": each("week")}], "dimensions": [MONTH], "filters": [YEARS]}),
+    "작은 것부터 고르며 열의 수를 적지 않는다": Invalid(
+        "spread의 smallest_first는 n과 함께만 쓴다",
+        {"metrics": METRIC, "dimensions": [STATE, MONTH], "spread": {"dimension": "customer_state", "smallest_first": True}}),
+    "이동평균을 볼 달만 고른다": Invalid(
+        "moving_average로 볼 시간 차원의 기간은 time_range로, 보일 행은 having으로 적는다",
+        {"metrics": [{"id": "order_count", "calc": [{"type": "moving_average", "along": "purchase_date", "n": 3}]}],
+         "dimensions": [MONTH], "filters": [dimension_filter(MONTH, "in", ["2018-03-01", "2018-04-01"])]}),
+    "전국 누적을 주마다의 값으로 나눈다": Invalid(
+        "빼거나 나눌 지표의 split_by에도 그 차원을 null로 적고 rank는 쓰지 않는다",
+        {"metrics": [*METRIC, {"id": "product_amount", "name": "b", "split_by": {"customer_state": None}, "calc": [
+            {"type": "running_total", "along": "purchase_date"}, {"type": "divide", "metric": "order_count"}]}],
+         "dimensions": [STATE, MONTH]}),
     "나누지 않은 차원으로 누적한다": Invalid(
         "split_by로 나누지 않은 차원이 있는 지표에는 running_total을 쓰지 않는다",
         {"metrics": [*METRIC, {"id": "order_count", "name": "b", "split_by": {"purchase_date": None},

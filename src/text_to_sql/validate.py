@@ -24,6 +24,7 @@ from text_to_sql.ir import (
     MetricRef,
     MetricUse,
     Minus,
+    MovingAverage,
     PairDimension,
     Per,
     PerEntity,
@@ -35,6 +36,7 @@ from text_to_sql.ir import (
     TimeRangeFilter,
     ValueAggregate,
     compared_time,
+    operands_of,
     per_concepts,
     repeated_dimensions,
 )
@@ -97,7 +99,7 @@ def validate(ir: IR, ontology: Ontology) -> Problems:
         return Problems([], ["from_result: 이어받을 앞 결과가 없다"])
     checks = [
         ir_params_problems, _dimension_problems, _pair_problems, ir_value_problems, ir_per_problems, ir_order_problems,
-        ir_calc_problems, _top_problems, _spread_problems,
+        ir_calc_problems, _top_problems, _spread_problems, _periods_from_result_problems,
     ]
     rejected = [problem for check in checks for problem in check(ir, ontology)]
     if not rejected:
@@ -349,6 +351,19 @@ def _picks_one(item: DimensionFilter) -> bool:
     return item.op is Op.EQ or (item.op is Op.IN and isinstance(item.value, list) and len(set(item.value)) == 1)
 
 
+def _periods_from_result_problems(ir: IR, ontology: Ontology) -> Iterator[str]:
+    """앞 결과에 나온 기간만 세면서 그보다 앞선 기간의 값도 쓰는 계산. `dialog.resolve`가 앞 결과를 붙인 뒤에 드러난다."""
+    del ontology
+    for metric in ir.metrics:
+        for calc in metric.calc:
+            if isinstance(calc, (Change, MovingAverage)) and ir.leaves_out_periods_before(calc, metric):
+                yield (
+                    f"{metric.ref}: from_result로 앞 결과의 기간만 세면 {calc.type}에 쓸 앞 기간의 값이 빠진다. 그 "
+                    "from_result를 지우고, 앞 결과의 기간이 모두 드는 time_range를 filters에 적은 뒤, 앞 결과에 나온 "
+                    "기간의 값을 having에 in으로 적어 그 행만 보인다"
+                )
+
+
 def _spread_problems(ir: IR, ontology: Ontology) -> Iterator[str]:
     """열로 놓을 차원이 혼자 나뉘는지 본다."""
     for ref in ir.dimensions:
@@ -574,7 +589,7 @@ def _change_problems(metric: ResultMetric, change: Change, ir: IR, ontology: Ont
         return is_time and in_one_order(ontology.dimension_concept(id_), ontology)
 
     column = next((ref.ref for ref in change.compared_in(metric.split(ir.dimensions))), None)
-    for measure in (metric, *(calc for calc in metric.calc if isinstance(calc, (Minus, Divide)))):
+    for measure in (metric, *operands_of(metric)):
         dimensions = measure.split(ir.dimensions)
         moved = compared_time(change, column, dimensions)
         if moved is None or not is_order_time(moved):
@@ -584,7 +599,7 @@ def _change_problems(metric: ResultMetric, change: Change, ir: IR, ontology: Ont
             *(ref for ref in dimensions if isinstance(ref, DimensionRef)),
             *(
                 item.dimension for item in conditions
-                if isinstance(item, DimensionFilter) and item.value is not None and not item.op.is_negative
+                if isinstance(item, DimensionFilter) and not item.tests_blank and not item.op.is_negative
             ),
         ]
         fixed = [

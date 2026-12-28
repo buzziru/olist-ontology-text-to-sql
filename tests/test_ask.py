@@ -46,6 +46,13 @@ def test_problems_are_sent_back_once(wrong: str, named: str) -> None:
     assert named in llm.received[1][-1].content
 
 
+def test_rejected_response_is_sent_back_as_written() -> None:
+    written = f"먼저 지표를 고른다.\n{UNKNOWN_ID}"
+    llm = Scripted(written, GOOD)
+    ask("주문 수는?", "지시", llm, ONTOLOGY)
+    assert llm.received[1][2] == Message("assistant", written)
+
+
 def test_response_that_fails_twice_is_not_used() -> None:
     reply = ask("주문 수는?", "지시", Scripted(UNKNOWN_ID, UNKNOWN_ID), ONTOLOGY)
     assert reply.response is None

@@ -34,6 +34,7 @@ from text_to_sql.ir import (
     TimeRangeFilter,
     ValueAggregate,
     ValueDivisor,
+    conditions_on,
     per_concepts,
 )
 from text_to_sql.joins import (
@@ -790,18 +791,27 @@ def _has_group(ref: EntityDimension, scope: _Scope, ontology: Ontology) -> exp.E
     return exp.Exists(this=exp.select("1").from_(values).where(same, has_value))
 
 
+COLUMN_PLACE = "__column"
+
+
 def turn_table(turn: int) -> str:
     """앞 질문의 결과를 담는 CTE의 이름."""
     return f"turn_{turn}"
 
 
 def _in_result(condition: ResultFilter, scope: _Scope, ontology: Ontology) -> exp.Expr:
-    """차원값이 앞 결과에 나왔는지. 그 결과에 보인 값과 견주므로 빈 값과 묶은 구간도 고른다."""
+    """차원값이 앞 결과에 나왔는지. 그 결과에 보인 값과 견주므로 빈 값과 묶은 구간도 고른다.
+
+    열로 펼친 차원이면 열이 된 값만 나온 것이고, 행에 남은 차원은 고른 열에 값이 없어도 나온 것이다.
+    """
     table = turn_table(condition.turn)
-    same = [
+    same: list[exp.Expr] = [
         exp.NullSafeEQ(this=exp.column(column, table=table, quoted=True), expression=_shown(ref, scope, ontology, None))
         for column, ref in condition.matched.items()
     ]
+    spread = condition.source.spread
+    if spread is not None and spread.dimension in condition.matched:
+        same.append(exp.not_(exp.column(COLUMN_PLACE, table=table, quoted=True).is_(exp.null())))
     return exp.Exists(this=exp.select("1").from_(table).where(*same))
 
 
@@ -814,8 +824,7 @@ def _time_range(condition: TimeRangeFilter, scope: _Scope, ontology: Ontology) -
 def days_meeting(filters: list[Filter], dimension: str, ontology: Ontology) -> tuple[exp.Select, exp.Expr]:
     """시간 차원에 걸린 조건을 모두 만족하는 날을 내는 질의와 그 날짜 열. 시작과 끝이 있는 범위가 있어야 한다."""
     bounds = [
-        time_bounds(item, ontology) for item in filters
-        if isinstance(item, TimeRangeFilter) and item.dimension == dimension
+        time_bounds(item, ontology) for item in conditions_on(filters, dimension) if isinstance(item, TimeRangeFilter)
     ]
     first = max(start for start, _ in bounds if start is not None)
     last = min(end for _, end in bounds if end is not None) - timedelta(days=1)
@@ -826,11 +835,7 @@ def days_between(
     bounds: exp.Select, filters: list[Filter], dimension: str, ontology: Ontology
 ) -> tuple[exp.Select, exp.Expr]:
     """`bounds`의 `first`부터 `last`까지 가운데 시간 차원에 걸린 조건을 모두 만족하는 날을 내는 질의와 그 날짜 열."""
-    conditions = [
-        item for item in filters
-        if (isinstance(item, TimeRangeFilter) and item.dimension == dimension)
-        or (isinstance(item, DimensionFilter) and item.dimension.id == dimension)
-    ]
+    conditions = conditions_on(filters, dimension)
     scope = _Scope(dimension_node(dimension, ontology), [])
     day = _raw(dimension, scope, ontology)
     assert isinstance(day, exp.Column)
@@ -849,7 +854,7 @@ def _met_within_a_day(condition: TimeRangeFilter | DimensionFilter) -> TimeRange
     """시각에 건 조건을, 만족하는 시각이 있는 날을 고르는 조건으로 바꾼다. 모든 날에 그런 시각이 있으면 None이다."""
     if isinstance(condition, ResultFilter) and condition.dimension.grain is Grain.HOUR:
         return None
-    if isinstance(condition, TimeRangeFilter) or condition.value is None:
+    if isinstance(condition, TimeRangeFilter | ResultFilter) or condition.tests_blank:
         return condition
     if condition.dimension.grain is Grain.HOUR:
         return None

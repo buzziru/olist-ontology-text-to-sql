@@ -260,6 +260,12 @@ class DimensionFilter(_Model):
         return self
 
 
+    @property
+    def tests_blank(self) -> bool:
+        """값을 고르지 않고 비었는지만 보는 조건인지."""
+        return self.op in (Op.IS_NULL, Op.IS_NOT_NULL)
+
+
 class LastPeriod(_Model):
     """온톨로지가 정한 기준일의 전날까지인 최근 기간. 기준일은 포함하지 않는다.
 
@@ -1011,7 +1017,8 @@ class Divide(Measure):
 
     `filters`, `split_by`, `each`는 `Minus`처럼 나눌 지표에만 걸린다(그날 판매 수를 앞 기간의
     하루 평균으로 나눔). `split_by`를 적지 않으면 열에 있는 같은 지표의 것을 따른다. 같은
-    지표의 열이 둘 이상이거나 그 열이 `null`로 나누지 않은 값이면 따르지 않는다. 두 지표의 `filters`와
+    지표의 열이 둘 이상이거나, 그 열이 `null`로 나누지 않은 값이거나, `divide`의 `filters`에 바꾸기 전 차원의 조건을
+    적었으면 따르지 않는다(그달 도착 수를 그달 주문 수로 나눔). 두 지표의 `filters`와
     `split_by`가 같고 온톨로지에 그 비율 지표가 있으면 그 지표를 쓴다.
     같은 지표를 더 넓은 묶음의 값으로 나눌 때는 `share`를 쓴다. 행마다의 비율 옆에 전체 비율을 놓으려면
     나누어질 지표와 `divide`의 `split_by`에 모두 `null`을 적는다.
@@ -1019,7 +1026,8 @@ class Divide(Measure):
     `orders`는 나누어질 지표와 같게 적는다. 전체 주문 가운데 취소한 주문의 비율은 두 지표를 모두 `all`로 두고
     나누어질 지표의 `filters`에만 주문 상태를 건다. 나눌 지표에만 어떤 차원의 값이나 시간 범위를 조건으로 걸면
     나누어질 지표가 그 조건 밖의 값까지 세므로 거절한다. 결과를 그 차원으로 나눴으면 행마다 한 값만 세므로
-    받는다(주마다 SP 매출의 몇 배인지).
+    받는다(주마다 SP 매출의 몇 배인지). 같은 날짜라도 기간, 요일, 시간대는 서로 다른 조건이라, 요일로 나눈 결과의
+    기간은 두 지표에 모두 건다.
 
     `divide` 뒤의 `change`는 비교 기간에서도 비율을 구한 뒤 비교한다. 결과를 그 시간 차원으로 나누지
     않았으면 나눌 지표의 `filters`에 있는 기간도 함께 비교 기간으로 옮긴다.
@@ -1029,6 +1037,15 @@ class Divide(Measure):
     metric: str | ValueDivisor
 
 
+def conditions_on(filters: list[Filter], dimension: str | None) -> list[TimeRangeFilter | DimensionFilter]:
+    """차원의 값에 바로 건 조건. 경과 기간이나 개체별 지표의 조건은 들지 않는다."""
+    return [
+        item for item in filters
+        if (isinstance(item, TimeRangeFilter) and item.dimension == dimension)
+        or (isinstance(item, DimensionFilter) and item.dimension.id == dimension)
+    ]
+
+
 def _picks_period(condition: DimensionFilter, row_grain: Grain | None) -> bool:
     """시간 차원의 조건이 비교할 기간이나 행을 고르는 것이라 두 기간에 그대로 걸 수 없는지.
 
@@ -1036,7 +1053,7 @@ def _picks_period(condition: DimensionFilter, row_grain: Grain | None) -> bool:
     고른다.
     """
     grain = condition.dimension.grain
-    if condition.value is None or (grain is not None and grain.is_extracted):
+    if condition.tests_blank or (grain is not None and grain.is_extracted):
         return False
     leaves_out_days = condition.op.is_negative and grain in (None, Grain.DAY)
     return not leaves_out_days or row_grain is Grain.DAY
@@ -1265,7 +1282,7 @@ class Spread(_Model):
     표 모양의 규칙에 따라 열로 둘 차원을 여기에 적는다. 구간으로 묶은 차원도 적을 수 있다.
 
     `dimension`은 `dimensions`의 참조 이름이다. `n`은 열로 놓을 값의 수이고, 칸에 넣는 지표를 `calc`를 하기 전에 그
-    차원으로만 나눠 구한 값이 큰 것부터 고른다. 이때 빈 값은 고르지 않는다. 주문 요일을 행으로, 주문이 많은 고객
+    차원으로만 나눠 구한 값이 큰 것부터 고른다. `smallest_first`면 작은 것부터 고른다. 이때 빈 값은 고르지 않는다. 주문 요일을 행으로, 주문이 많은 고객
     주 3개를 열로 보려면 `dimensions`에 주문 요일과 customer_state를 두고 `spread`에 customer_state와 3을
     적는다. 다른 지표로 고르려면 `n`을 비우고, 그 지표의 순위를 `hidden`으로 두고 `having`으로 고른다. 그 차원에
     `having`을 걸면 조건에 맞는 값에서 고른다. `n`이 없으면 모든 값이 열이 된다. 열마다 조건을 적을 수 있으면 지표별
@@ -1275,6 +1292,13 @@ class Spread(_Model):
 
     dimension: str
     n: int | None = Field(default=None, ge=1)
+    smallest_first: bool = False
+
+    @model_validator(mode="after")
+    def _check(self) -> Self:
+        if self.smallest_first and self.n is None:
+            raise ValueError("spread의 smallest_first는 n과 함께만 쓴다")
+        return self
 
 
 class OrderBy(_Model):
@@ -1704,7 +1728,8 @@ class IR(_Model):
             matched |= {_condition(d) for d in rows if isinstance(d, DimensionRef)}
             if unmatched := _filtered_dimensions(divide.filters) - matched:
                 raise ValueError(
-                    f"나눌 지표에만 조건을 건 차원이 있다: {sorted({name for name, _ in unmatched})}. 나누어질 지표에도 조건을 건다"
+                    f"나눌 지표에만 조건을 건 차원이 있다: {sorted({name for name, _ in unmatched})}. 나누어질 지표에도 같은 조건을 건다. "
+                    "같은 날짜라도 기간, 요일, 시간대는 서로 다른 조건이다"
                 )
 
     @property
@@ -1868,26 +1893,45 @@ class IR(_Model):
                 "change.time_dimension이 dimensions에도, 시작과 끝이 있는 시간 범위에도 없어 비교할 기간이 없다"
             )
         column = grouped[0].ref if grouped else None
-        for measure in (metric, *(calc for calc in metric.calc if isinstance(calc, (Minus, Divide)))):
-            dimensions = measure.split(self.dimensions)
-            if column is None and change.compared_in(dimensions):
-                raise ValueError(
-                    "change를 하는 지표를 시간 차원으로 나누지 않았으면 나눌 지표도 그 차원으로 나누지 않는다"
-                )
-            time = compared_time(change, column, dimensions)
-            row_grain = grouped[0].grain if grouped else None
-            if time is not None and any(
-                isinstance(item, DimensionFilter) and item.dimension.id == time and _picks_period(item, row_grain)
-                for item in (*self.filters, *measure.filters)
-            ):
-                raise ValueError("change로 비교할 시간 차원의 기간은 time_range로, 보일 행은 having으로 적는다")
+        if column is None and any(change.compared_in(item.split(self.dimensions)) for item in operands_of(metric)):
+            raise ValueError(
+                "change를 하는 지표를 시간 차원으로 나누지 않았으면 나눌 지표도 그 차원으로 나누지 않는다"
+            )
+        self._check_periods_before(change, metric)
+
+    def _check_periods_before(self, calc: Change | MovingAverage, metric: ResultMetric) -> None:
+        if self.leaves_out_periods_before(calc, metric):
+            raise ValueError(f"{calc.type}로 볼 시간 차원의 기간은 time_range로, 보일 행은 having으로 적는다")
+
+    def leaves_out_periods_before(self, calc: Change | MovingAverage, metric: ResultMetric) -> bool:
+        """앞 기간의 값도 쓰는 계산인데, 행으로 볼 기간만 고른 조건이 앞 기간의 값을 빼는지."""
+        for measure in (metric, *operands_of(metric)):
+            dimensions = [ref for ref in measure.split(self.dimensions) if isinstance(ref, DimensionRef)]
+            if isinstance(calc, MovingAverage):
+                along = next((ref for ref in dimensions if ref.ref == calc.along), None)
+                time, grain = (along.id, along.grain) if along else (None, None)
+            else:
+                row = next(iter(calc.compared_in(metric.split(self.dimensions))), None)
+                time = compared_time(calc, row and row.ref, list(dimensions))
+                grain = row and row.grain
+            conditions = conditions_on([*self.filters, *measure.filters], time) if time is not None else []
+            if any(isinstance(item, DimensionFilter) and _picks_period(item, grain) for item in conditions):
+                return True
+        return False
 
     def _check_calc(self, calc: Calc, metric: ResultMetric, dimensions: dict[str, Dimension]) -> None:
         undivided = {ref for ref, target in metric.split_by.items() if target is None}
-        if (isinstance(calc, Share) and undivided) or (
-            isinstance(calc, (RunningTotal, MovingAverage, Step)) and calc.along in undivided
-        ):
+        follows_rows = isinstance(calc, (RunningTotal, MovingAverage, Step))
+        if (isinstance(calc, Share) and undivided) or (follows_rows and calc.along in undivided):
             raise ValueError(f"split_by로 나누지 않은 차원이 있는 지표에는 {calc.type}을 쓰지 않는다")
+        if follows_rows and undivided:
+            if any(isinstance(item, Rank) for item in metric.calc) or any(
+                item.split_by.get(ref, ref) is not None for item in operands_of(metric) for ref in undivided
+            ):
+                raise ValueError(
+                    f"split_by로 나누지 않은 차원이 있는 지표에 {calc.type}을 쓰면 빼거나 나눌 지표의 split_by에도 "
+                    "그 차원을 null로 적고 rank는 쓰지 않는다"
+                )
         if isinstance(calc, Share):
             if not dimensions:
                 raise ValueError("share는 결과를 차원으로 나눌 때만 쓴다")
@@ -1923,7 +1967,7 @@ class IR(_Model):
             if not dimensions:
                 raise ValueError("running_total은 결과를 차원으로 나눌 때만 쓴다")
             if undivided:
-                raise ValueError("split_by로 나누지 않은 차원이 있는 지표에는 running_total을 쓰지 않는다")
+                raise ValueError("split_by로 나누지 않은 차원이 있는 지표에는 largest_first를 쓰지 않는다")
             if any(isinstance(item, Share) and item.within for item in metric.calc):
                 raise ValueError("largest_first는 결과 전체에서 더하므로 within을 적은 share 뒤에 쓰지 않는다")
             if any(isinstance(item, Minus) for item in metric.calc[metric.calc.index(calc):]):
@@ -1942,6 +1986,7 @@ class IR(_Model):
                 raise ValueError("경과 기간을 따라가는 이동평균은 계산하지 않는다. 질문이 그것을 물으면 거절한다")
             if along.grain is None or along.grain.is_extracted:
                 raise ValueError(f"{calc.type}.along에 쓸 수 없는 차원이다: {calc.along}")
+            self._check_periods_before(calc, metric)
 
 
 class ResultFilter(DimensionFilter):

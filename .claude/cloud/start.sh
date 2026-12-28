@@ -15,6 +15,9 @@ if [ "$CLAUDE_CODE_REMOTE" = true ]; then
     echo "클라우드 환경을 갖추지 못했다. 아래 오류를 고치고 .claude/cloud/prepare.sh를 다시 돌린다."
     tail -n 5 "$log"
   fi
+  if [ ! -d web/node_modules ] && ! npm --prefix web ci --no-audit --no-fund >>"$log" 2>&1; then
+    echo "웹 화면의 의존성을 설치하지 못했다. npm --prefix web ci를 다시 돌린다."
+  fi
 elif [ -d "$HOME/.claude/rules" ] && ! diff -rq --strip-trailing-cr "$HOME/.claude/rules" .claude/rules/common >/dev/null; then
   echo "전역 규칙(~/.claude/rules)과 저장소의 사본(.claude/rules/common)이 다르다. 전역이 바뀌었으면 다음 작업 PR에서 사본을 맞춘다."
 fi

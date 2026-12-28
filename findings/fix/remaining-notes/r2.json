@@ -1,0 +1,4 @@
+{"task": "fix/remaining-notes", "round": 2, "commit": "03fd3fc0a4980bb0cd2d681fb05ef723ee651a16", "date": "2026-12-28",
+ "evaluator": "code-evaluator", "rubric": ".claude/rubrics/code.md",
+ "inputs": ["src/text_to_sql/ir.py"],
+ "findings": []}

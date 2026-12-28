@@ -1015,3 +1015,6 @@
 {"kind":"eval-start","date":"2026-12-28","at":"2026-12-28T02:48:12.552Z","task":"feat/multi-turn-test-review","agent":"sql-writer","commit":"05ce491b9cf776fd5dfad35ff2ea10a5c64a3bdf"}
 {"kind":"eval-start","date":"2026-12-28","at":"2026-12-28T02:54:18.089Z","task":"feat/multi-turn-test-review","agent":"code-evaluator","commit":"7ff58b06b388ecc8c16632d446d3ddcf906118a5"}
 {"kind":"eval-start","date":"2026-12-28","at":"2026-12-28T02:54:25.457Z","task":"feat/multi-turn-test-review","agent":"pr-reviewer","commit":"7ff58b06b388ecc8c16632d446d3ddcf906118a5"}
+{"kind":"round","date":"2026-12-28","at":"2026-12-28T02:56:36.087Z","task":"feat/multi-turn-test-review","n":1,"counts":[3,2]}
+{"kind":"eval-start","date":"2026-12-28","at":"2026-12-28T02:59:40.095Z","task":"feat/multi-turn-test-review","agent":"code-evaluator","commit":"b02ee84fef774ab5652ed194bf9327c2d2e4f32f"}
+{"kind":"eval-start","date":"2026-12-28","at":"2026-12-28T02:59:46.688Z","task":"feat/multi-turn-test-review","agent":"pr-reviewer","commit":"b02ee84fef774ab5652ed194bf9327c2d2e4f32f"}

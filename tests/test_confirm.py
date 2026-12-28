@@ -193,6 +193,8 @@ CASES = {
         {"type": "minus", "metric": "order_count", "split_by": BY_ARRIVAL}]}], "dimensions": MONTHS, "filters": [YEAR]}, 1),
     "나눌 지표의 날짜를 바꿔 나눔": Asked({"metrics": [ORDERS, {"id": "order_count", "name": "ratio", "calc": [
         {"type": "divide", "metric": "order_count", "split_by": BY_ARRIVAL}]}], "dimensions": MONTHS, "filters": [YEAR]}, 1),
+    "날짜를 바꿔 나눈 이동평균": Asked({"metrics": [ORDERS, ARRIVED, {**ARRIVED, "name": "smoothed", "calc": [
+        {"type": "moving_average", "along": "purchase_date", "n": 3}]}], "dimensions": MONTHS, "filters": [YEAR]}, 1),
     "기간 없이 날짜를 바꿔 나눔": Asked({"metrics": [ORDERS, ARRIVED], "dimensions": MONTHS}, 0),
     "날짜로 나누지 않은 전체 값": Asked(
         {"metrics": [ORDERS, {**ARRIVED, "split_by": {"purchase_date": None}}], "dimensions": MONTHS, "filters": [YEAR]}, 0),

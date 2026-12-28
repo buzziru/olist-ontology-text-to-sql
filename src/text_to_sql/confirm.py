@@ -240,10 +240,15 @@ def _cohort_times_in_rows(ir: IR, ontology: Ontology) -> Iterator[str]:
 
 
 def _rows_out_of_range(ir: IR, ontology: Ontology) -> Iterator[str]:
-    """날짜 조건을 건 시간 차원을 다른 날짜로 바꿔 나누면서, 바꾼 날짜에는 조건을 걸지 않은 지표."""
+    """날짜 조건을 건 시간 차원을 다른 날짜로 바꿔 나누면서, 바꾼 날짜에는 조건을 걸지 않은 지표.
+
+    이동평균은 뺀다. 두 날짜에 모두 기간을 걸면 범위의 앞부분을 채울 값이 없다.
+    """
     refs = {ref.ref: ref.id for ref in ir.dimensions if isinstance(ref, DimensionRef)}
     chosen = {having.dimension for having in ir.having if isinstance(having, DimensionHaving)}
     for metric in ir.metrics:
+        if any(isinstance(calc, MovingAverage) for calc in metric.calc):
+            continue
         for measure in (metric, *(calc for calc in metric.calc if isinstance(calc, (Minus, Divide)))):
             dated = {id_ for item in (*ir.filters, *measure.filters) for id_ in _dated(item, ontology)}
             for ref, target in measure.split_by.items():

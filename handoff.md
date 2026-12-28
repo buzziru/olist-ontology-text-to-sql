@@ -28,7 +28,7 @@ MU03-3은 보고 고친 문항이라 결과에 따로 적는다. IR 설명이 �
 진행: 문항을 모두 넣었다. 남은 빈틈은 MT05-3(전체에서 나눈 구간으로 지표 하나만 거르기)이다. 평가 1라운드(must 3, should 2)와 검토 1라운드(must 1, should 2)의 지적을 고쳤다.
 평가 2라운드는 must 0, should 0(`b02ee84`).
 PR 전 검토는 3라운드 ready(`b55ed08`). `signals.mjs`는 라운드와 PR을 시간순으로만 보인다(`log`, 사용자 결정). 다음 PR에 넣을 should: `guard.mjs`의 `branchStart`와 pr 줄의 `start`를 읽는 곳이 없으니 지운다. `eval-start`도 읽는 곳이 없고 58행 주석이 틀렸다.
-구매 간격 diff(`13cf4c9`)의 검토는 4라운드 ready(must 0, should 3). should: `elapsed`를 두 시간 차원 사이로만 정의한 옛 문장(`ir.py` 두 곳, `ontology/CLAUDE.md`), `ValueAggregate`의 per 설명에 구매로 한 번 세는 예외, `docs/ideas.md` 70행의 까닭. 평가 3라운드 결과와 함께 고친다. PR 본문에 테스트용 문항을 보고 설계한 예외를 적고, `median_days_to_second_purchase`의 별칭 "재구매 간격 중앙값"을 둘지 묻는다.
+구매 간격(`13cf4c9`, `2792a9d`): 검토 4라운드 ready(must 0, should 3), 평가 3라운드 must 0·should 3, 4라운드 must 0·should 0. should는 `each` 제한 하나만 남기고 모두 고쳤다. 남긴 것: `each`의 시간 차원으로 잰 `elapsed`(배송 기간, 구매 간격)로는 결과를 나누지 못한다(`ir.py`의 `_check_each`, 전부터 있던 제한). PR 본문에 테스트용 문항을 보고 설계한 예외를 적고, `median_days_to_second_purchase`의 별칭 "재구매 간격 중앙값"을 둘지 묻는다.
 남은 것: 테스트용 측정(앞 대화를 정답으로 99, 이어서 135, 바로잡는 대화 24, 약 $0.3)의 답을 받고 한 번 잰다 → 결과 커밋 → PR.
  먼저 더한 일(구현과 테스트를 마치고 push했다. 평가는 점검과 함께 받는다):
 

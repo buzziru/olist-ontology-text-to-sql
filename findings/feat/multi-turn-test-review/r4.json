@@ -1,0 +1,4 @@
+{"task": "feat/multi-turn-test-review", "round": 4, "commit": "2792a9d3dd2bc4c825237c81f196ca83501479da", "date": "2026-12-28",
+ "evaluator": "code-evaluator", "rubric": ".claude/rubrics/code.md",
+ "inputs": ["src/text_to_sql/ir.py", "tests/test_dialog_db.py", "tests/test_purchase_gap_db.py"],
+ "findings": []}

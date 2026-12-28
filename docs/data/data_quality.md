@@ -337,6 +337,26 @@ FROM silver.v_order_quality;
 - 차이가 0이 아닌 주문은 569건이고, 그 가운데 270건은 차이가 정확히 0.01이다.
 - 금액 컬럼이 DOUBLE이던 때에는 부동소수점 오차 때문에 0.01 차이인 주문 87건이 `> 0.01` 조건에 걸려 불일치가 386건으로 나왔다.
 - 결제 금액이 더 큰 260건 가운데 252건에 신용카드 결제가 들어 있다.
+- 배송비는 상품 항목마다 청구된다(2026-12-28 확인). 같은 상품이 여러 줄이라 배송비를 행마다 더한 값과 상품마다 한 번만 더한 값이 0.05 넘게 다른 `delivered` 주문이 6,797건이다. 0.05까지의 차이를 일치로 보면, 행마다 더한 값은 6,782건에서 결제 금액과 맞고 한 번만 더한 값은 2건에서만 맞는다.
+
+```sql
+WITH items AS (
+    SELECT order_id, SUM(price) AS price, SUM(freight_value) AS every_row
+    FROM gold.fact_order_items WHERE order_status = 'delivered' GROUP BY 1
+), once AS (
+    SELECT order_id, SUM(freight_value) AS once
+    FROM (SELECT DISTINCT order_id, seller_id, product_id, freight_value
+          FROM gold.fact_order_items WHERE order_status = 'delivered') GROUP BY 1
+), paid AS (
+    SELECT order_id, SUM(payment_value) AS paid FROM gold.fact_payments GROUP BY 1
+)
+SELECT
+    COUNT(*),
+    COUNT(*) FILTER (WHERE ABS(price + every_row - paid) <= 0.05),
+    COUNT(*) FILTER (WHERE ABS(price + once - paid) <= 0.05)
+FROM items JOIN once USING (order_id) JOIN paid USING (order_id)
+WHERE ABS(every_row - once) > 0.05;
+```
 
 **판단**
 

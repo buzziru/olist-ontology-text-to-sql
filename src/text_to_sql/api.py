@@ -1,0 +1,79 @@
+"""데모의 질문 API.
+
+    uv run uvicorn text_to_sql.api:from_environment --factory
+
+환경 변수: `ANTHROPIC_API_KEY`, `SIGNING_KEY`(앞 대화의 서명과 방문자를 가리는 값에 쓴다),
+`ALLOWED_ORIGINS`(부를 수 있는 웹 주소, 쉼표로 구분), `QUESTION_COUNTER`(`memory`면 질문 수를 저장하지 않는다.
+적지 않으면 Firestore에 저장한다).
+"""
+
+import hashlib
+import hmac
+import os
+from datetime import UTC, date, datetime, timedelta, timezone
+from typing import Annotated
+
+import duckdb
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.middleware.cors import CORSMiddleware
+from google.cloud import firestore
+from pydantic import BaseModel, StringConstraints
+
+from text_to_sql.config import SERVED_DB_PATH
+from text_to_sql.limits import DAILY_LIMIT, VISITOR_LIMIT, Counter, FirestoreCounter, MemoryCounter
+from text_to_sql.llm import HAIKU, connect
+from text_to_sql.ontology import load_ontology
+from text_to_sql.service import Reaction, Service
+from text_to_sql.signed import InvalidDialog
+
+_KOREA = timezone(timedelta(hours=9))
+_REFUSED = {
+    "visitor": f"한 사람이 하루에 물을 수 있는 {VISITOR_LIMIT}번을 모두 썼습니다. 예시 질문은 계속 볼 수 있습니다.",
+    "daily": f"오늘 받을 수 있는 질문 {DAILY_LIMIT}개를 모두 받았습니다. 예시 질문은 계속 볼 수 있습니다.",
+}
+
+
+class Asked(BaseModel):
+    """`dialog`는 이어서 물을 때 앞 답에서 받은 것이다."""
+
+    question: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)]
+    dialog: Annotated[str, StringConstraints(max_length=200_000)] | None = None
+
+
+def create_app(service: Service, counter: Counter, origins: list[str]) -> FastAPI:
+    app = FastAPI(title="Olist text-to-SQL")
+    app.add_middleware(CORSMiddleware, allow_origins=origins, allow_methods=["GET", "POST"], allow_headers=["*"])
+
+    @app.get("/health")
+    def health() -> dict[str, str]:
+        return {"status": "ok"}
+
+    @app.post("/questions")
+    def answer(asked: Asked, request: Request) -> Reaction:
+        if refusal := counter.admit(_visitor(request, service.key), _today()):
+            raise HTTPException(429, _REFUSED[refusal])
+        try:
+            return service.react(asked.question, asked.dialog)
+        except InvalidDialog as error:
+            raise HTTPException(400, "앞 대화를 이어갈 수 없습니다. 새로 물어봐 주세요.") from error
+
+    return app
+
+
+def from_environment() -> FastAPI:
+    con = duckdb.connect(str(SERVED_DB_PATH), read_only=True, config={"enable_external_access": "false"})
+    service = Service(con, load_ontology(), connect(HAIKU), os.environ["SIGNING_KEY"].encode())
+    in_memory = os.environ.get("QUESTION_COUNTER") == "memory"
+    counter = MemoryCounter() if in_memory else FirestoreCounter(firestore.Client())
+    return create_app(service, counter, os.environ["ALLOWED_ORIGINS"].split(","))
+
+
+def _today() -> date:
+    return datetime.now(UTC).astimezone(_KOREA).date()
+
+
+def _visitor(request: Request, key: bytes) -> str:
+    """방문자의 IP를 되돌릴 수 없게 바꾼 값. Cloud Run은 접속한 IP를 `X-Forwarded-For`의 끝에 붙인다."""
+    forwarded = request.headers.get("x-forwarded-for", "").split(",")[-1].strip()
+    address = forwarded or (request.client.host if request.client else "")
+    return hmac.new(key, address.encode(), hashlib.sha256).hexdigest()[:32]

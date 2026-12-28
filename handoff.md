@@ -123,3 +123,4 @@ GitHub PR 83으로 병합됐다. 자동 배포가 끝난 뒤 16분 넘게 부르
 - must 수정 확인(26395d3): 검토 ready(should 1: `spread`로 펼친 표의 CSV에 지표 이름이 없음 → 파일 이름에 표 제목을 쓰면 됨). 평가 r9.json must 2. F1: 1,000행 넘는 결과의 CSV는 앞의 1,000행만 담고 합계는 전체 값이다(재현함). F2: 다른 차원으로 바꿔 나눈 `split_by`까지 도넛에서 빠져 막대가 됨(틀린 값은 아님, `makes_whole`을 `None in metric.split_by.values()`로 좁히면 됨). PR 생성 검사(`pr-verdict`)가 마지막 라운드의 must로 막는다. 사용자에게 처리 방법을 물은 상태다. PR 본문 초안은 `_workspace/tmp/claude/funny-lovelace-ui1o45/body3.md`.
 - 비중만 물은 도넛의 가운데에 금액을 보이려고 한 번 더 조회하는 일은 사용자가 뺐다. 비중을 그대로 적는다.
 - 07a3dad: r9의 must 2와 검토 should를 고치고 `check` 통과. 이 diff만 평가(r10.json)를 받고 must가 없으면 PR을 연다.
+- 2026-12-28 화면 PR을 GitHub PR 84로 열었고 병합을 기다린다(평가 r10 must 0). 병합 뒤 차례: 자동 배포 확인 → Vercel 배포(사용자 계정, 먼저 묻는다) → `deploy.yml`의 `ALLOWED_ORIGINS` → 배포 서버에서 예시 답 다시 받기(LLM, 먼저 묻는다) → 공개 주소 확인. 그다음 작업 PR: 재구매율 해석과 빈 달, 넘긴 should(r8의 F3, F4, F6). 예시 질문의 결제 수단은 비중보다 금액으로 묻는 편이 낫다고 사용자에게 말했다.

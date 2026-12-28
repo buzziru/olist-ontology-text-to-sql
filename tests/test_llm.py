@@ -1,16 +1,20 @@
 import json
+from collections.abc import Callable
 from typing import Any
 
-import anthropic
 import httpx2
-import openai
 import pytest
 from pydantic import TypeAdapter
 
 from text_to_sql.llm import AnthropicLLM, Message, OpenAICompatibleLLM, Price, Received, StoppedEarly, Usage
+from text_to_sql.llm_http import Endpoint
 
 SCHEMA = TypeAdapter(dict[str, int])
 MESSAGES = [Message("system", "지시"), Message("user", "질문")]
+
+
+def endpoint(answer: Callable[[httpx2.Request], httpx2.Response]) -> Endpoint:
+    return Endpoint("http://test/v1", "test", client=httpx2.Client(transport=httpx2.MockTransport(answer)))
 
 
 def llm(stop_reason: str, sent: list[dict[str, Any]]) -> AnthropicLLM:
@@ -38,8 +42,7 @@ def llm(stop_reason: str, sent: list[dict[str, Any]]) -> AnthropicLLM:
             },
         )
 
-    http = anthropic.DefaultHttpxClient(transport=httpx2.MockTransport(answer))
-    return AnthropicLLM(anthropic.Anthropic(api_key="test", http_client=http), "claude-haiku-5-5")
+    return AnthropicLLM(endpoint(answer), "claude-haiku-5-5")
 
 
 def test_system_message_and_schema_are_cached_together() -> None:
@@ -87,9 +90,7 @@ def compatible(finish_reason: str, sent: list[dict[str, Any]]) -> OpenAICompatib
             },
         )
 
-    http = httpx2.Client(transport=httpx2.MockTransport(answer))
-    client = openai.OpenAI(api_key="test", base_url="http://test/v1", http_client=http)
-    return OpenAICompatibleLLM(client, "m", extra_body={"reasoning": {"enabled": True}})
+    return OpenAICompatibleLLM(endpoint(answer), "m", extra_body={"reasoning": {"enabled": True}})
 
 
 def test_compatible_server_gets_the_same_system_message() -> None:

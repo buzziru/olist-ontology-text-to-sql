@@ -2,7 +2,6 @@ import json
 from collections.abc import Sequence
 from typing import Any, NamedTuple
 
-import anthropic
 import pytest
 from pydantic import TypeAdapter
 from rule_sql import LOADED as ONTOLOGY
@@ -10,6 +9,7 @@ from scripted import Scripted
 
 from text_to_sql.ask import ask
 from text_to_sql.llm import InvalidResponse, Message, Received, StoppedEarly, parse
+from text_to_sql.llm_http import APIFailed
 from text_to_sql.response import Answer
 
 GOOD = '{"kind": "answer", "ir": {"metrics": [{"id": "order_count"}]}}'
@@ -172,12 +172,7 @@ class StopsAfterFirst(Scripted):
         return super().generate_response(messages, response_schema)
 
 
-class Disconnected(anthropic.APIError):
-    def __init__(self) -> None:
-        Exception.__init__(self, "끊김")
-
-
-@pytest.mark.parametrize("error", [StoppedEarly("length"), Disconnected()], ids=["stopped", "disconnected"])
+@pytest.mark.parametrize("error", [StoppedEarly("length"), APIFailed("끊김")], ids=["stopped", "disconnected"])
 def test_first_answer_is_kept_when_only_the_second_look_fails(error: Exception) -> None:
     ir = '{"metrics": [{"id": "seller_count"}], "dimensions": [{"id": "customer_state"}]}'
     llm = StopsAfterFirst(f'{{"kind": "answer", "ir": {ir}}}')

@@ -7,7 +7,8 @@ from pydantic import TypeAdapter
 
 from text_to_sql.confirm import changes_not_asked, points_to_confirm
 from text_to_sql.dialog import Turn, dialog_messages, resolve_response
-from text_to_sql.llm import API_ERRORS, LLM, InvalidResponse, Message, StoppedEarly
+from text_to_sql.llm import LLM, InvalidResponse, Message, StoppedEarly
+from text_to_sql.llm_http import APIFailed
 from text_to_sql.ontology import Ontology
 from text_to_sql.response import RESPONSE, Answer, Response, response_problems
 from text_to_sql.validate import missing_ids
@@ -120,7 +121,7 @@ def ask_checked[T](
         messages = [*messages, *turns, Message("user", _again(last.problems, doubts))]
         try:
             again = _attempt(messages, llm, schema, check)
-        except (StoppedEarly, *API_ERRORS):
+        except (StoppedEarly, APIFailed):
             if last.problems:
                 raise
             return Reply(attempts)

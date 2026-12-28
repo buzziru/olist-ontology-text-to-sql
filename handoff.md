@@ -12,14 +12,11 @@
 
 첫 PR의 범위는 아직 합의하지 않았다.
 
-1. **콜드 스타트 없이 백엔드와 DB를 쓸 수 있는 방식을 조사한다**(사용자 결정, 2026-12-28). 사용자가 앞에서 준 선택지(Databricks, ZeroGPU, Render, MotherDuck)가 좁았을 수 있다고 했으므로 그 안에서만 고르지 않는다.
-   - 이미 정해진 조건: 질문에 답할 때 LLM API를 부른다. DB는 읽기만 하고 작다. 프런트엔드는 Vercel의 Next.js다. 방문자는 인사 담당자와 면접관이다(`docs/plan.md`).
-   - 사용자가 정한 우선순위(2026-12-28): (1) 무료로 되는 방식이 먼저다. (2) Databricks는 보여 줄 수 있으면 좋지만 억지로 쓰지 않는다. (3) 돈이 든다면 다른 데모 앱도 함께 올릴 수 있을 때만 고려한다. 사용자의 데모 앱들이 이미 Hugging Face Space에 있어, 유료라면 Hugging Face가 유력하다.
-   - Hugging Face PRO를 볼 때: 무료 계정은 CPU Basic Space를 새로 만들 수 없고 PRO는 되는 것으로 보인다. 그러면 이 백엔드는 GPU 함수가 필요한 ZeroGPU 대신 CPU Basic의 Docker Space에 FastAPI로 올릴 수 있다. 48시간 동안 쓰지 않으면 잠들므로 하루 한 번 깨우면 되는지 본다. 확인할 것: PRO의 지금 가격, 이미 있는 무료 Space를 그대로 쓰거나 고쳐 쓸 수 있는지, 이미 있는 데모 앱의 하드웨어.
-   - 방식마다 볼 것: 쓰지 않다가 처음 부를 때 걸리는 시간(백엔드와 DB를 나눠서), 늘 켜 두는 비용, 무료 한도와 넘었을 때의 동작, FastAPI와 DuckDB가 도는지, 메모리 한도.
-   - 후보의 갈래: 늘 켜진 서버, 콜드 스타트가 짧은 서버리스, DB를 따로 두지 않고 백엔드에 DuckDB 파일을 함께 두기, 백엔드를 Vercel 함수로 두기, 브라우저에서 DuckDB를 돌리기. 조사하며 더 찾는다.
-   - 앞 조사는 `_workspace/reads/main/deploy_hosts.md`에 있다. Databricks와 ZeroGPU만 보았고, `docs.databricks.com`과 `huggingface.co`가 네트워크 허용 목록에 없어 원문은 열지 못했다. 조사를 맡기기 전에 후보의 문서 사이트가 열리는지 먼저 본다.
-2. **배포 방식을 추천하고 첫 PR의 범위와 기준을 사용자와 합의한다.** `docs/plan.md`의 배포 결정이 바뀌면 함께 고친다.
+1. **배포 방식 결정을 기다린다.** 조사는 마쳤다(2026-12-28). 메인의 추천은 Fly.io Free에 늘 켜 둔 Machine(512MB) 하나를 두고 gold만 담은 DuckDB 파일을 함께 싣는 것이고, 대안은 Vercel Python 함수다. 사용자는 아직 정하지 않았다.
+   - 조사 기록: `_workspace/reads/main/deploy_vercel_gcp.md`, `deploy_others.md`, `deploy_hosts.md`. Hugging Face, Render, Koyeb, Oracle은 원문을 열지 못했다.
+   - 사용자가 정한 우선순위: (1) 무료가 먼저다. (2) Databricks는 억지로 쓰지 않는다. (3) 유료는 다른 데모 앱도 함께 올릴 수 있을 때만 고려한다.
+   - 확인할 것: 512MB에서 FastAPI까지 올렸을 때의 메모리(FastAPI 없이 약 350MB), 카드 등록 뒤 $5를 넘는 청구를 막을 방법(Free 한도를 넘으면 Developer로 바뀌어 과금된다).
+2. **첫 PR의 범위와 기준을 사용자와 합의한다.** `docs/plan.md`의 배포 결정이 바뀌면 함께 고친다.
 3. **고른 곳에 실제로 접속해 확인한다.** 계정과 토큰은 사용자가 만들고, 토큰은 채팅으로 받지 않는다. 외부 서비스에 키나 데이터를 올리기 전에 묻는다.
 
 Databricks 방언을 확인할 때 경과 기간의 `month`를 본다. DuckDB의 `DATE_DIFF`는 달의 경계를 세는데, Databricks의 `DATEDIFF(MONTH, ...)`는 꽉 찬 달을 세는 것으로 안다(문서로 확인하지 않음).

@@ -12,9 +12,10 @@
 
 순서는 아래와 같고, 첫 PR의 범위는 아직 합의하지 않았다.
 
-1. **배포처 조사를 읽는다.** `reader`가 `_workspace/reads/main/deploy_hosts.md`에 쓰는 중이었다. 파일이 없거나 덜 됐으면 다시 맡긴다. 정할 것은 `docs/plan.md`의 계획(DB는 Databricks Free Edition, 백엔드는 ZeroGPU Gradio Space)을 그대로 갈지다. 물은 것은 일곱 가지다.
-   - Databricks: PAT를 만들 수 있는지, 그 PAT로 밖에서 SQL warehouse에 접속되는지, 할당량과 꺼지는 조건
-   - Hugging Face: ZeroGPU Space를 만들 수 있는 계정, 밖에서 부를 API(Gradio, FastAPI), GPU 함수 없이 도는지, 잠드는 조건과 CPU Basic으로도 되는지
+1. **배포처 조사는 끝났다**(`_workspace/reads/main/deploy_hosts.md`). 두 사이트가 네트워크 허용 목록에 없어 원문은 열지 못했고, 검색이 전한 문구로만 확인했다.
+   - Databricks: 막는 근거는 없고 비공식 접속 성공 사례가 하나 있다. 실제 접속으로 확인한다.
+   - ZeroGPU: GPU 함수가 없으면 시작 오류가 난다는 비공식 보고가 있고, 부르지 않는 GPU 함수를 두는 우회는 확실하지 않다. 무료 계정의 CPU Basic은 새로 만들 수 없는 것으로 보인다.
+   - 백엔드를 Render로 바꾸고 Databricks 접속부터 시험하자고 사용자에게 제안했다. 답을 기다린다. Render의 지금 조건은 조사하지 않았다.
 2. **배포 방식을 추천하고 첫 PR의 범위와 기준을 사용자와 합의한다.** 대안은 DB가 MotherDuck이나 백엔드 안의 DuckDB 파일, 백엔드가 Render다. `docs/plan.md`의 결정이 바뀌면 사용자가 정한다.
 3. **실제 접속을 확인한다.** 문서로 확인되지 않은 것만 한다. 사용자의 계정과 토큰이 필요하고, 외부 서비스에 키나 데이터를 올리기 전에 묻는다. 확인할 것은 `docs/plan.md`의 "6단계에서 먼저 확인할 것"에 있다. Vercel과 Hugging Face 커넥터는 `.claude/settings.json`에서 꺼져 있다.
 

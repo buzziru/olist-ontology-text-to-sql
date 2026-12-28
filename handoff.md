@@ -4,7 +4,7 @@
 
 ## 지금 상태
 
-- PR 81(백엔드)까지 병합됐다(`main`은 `3b2352d`). PR 2(Cloud Run 배포)를 `claude/funny-lovelace-ui1o45`에서 하고 있다. GitHub PR 82로 열었고 사용자의 확인과 병합을 기다린다. 공개 주소는 `https://demo-api-845319709726.us-central1.run.app`이다. 병합 뒤 사용자가 `deploy/setup.sh`를 한 번 더 돌려야 배포가 `main`으로 제한된다.
+- PR 82(6단계 PR 2, Cloud Run 배포)까지 병합됐다(`main`은 `2e0b007`). 공개 주소는 `https://demo-api-845319709726.us-central1.run.app`이다. 배포를 `main`으로 제한하려면 사용자가 Cloud Shell에서 `deploy/setup.sh`를 한 번 더 돌려야 한다(안내함, 아직 확인하지 못함).
 - Google Cloud 프로젝트 id는 `olist-ontology`, 데모의 Claude 키는 개발에 쓰는 키와 같은 것(둘 다 사용자 결정).
 - 저장소 이름은 `buzziru/olist-ontology-text-to-sql`이지만 이 클라우드 세션의 `gh api`는 `buzziru/text-to-sql`을 쓴다.
 
@@ -13,7 +13,7 @@
 구성은 Vercel(Next.js) → Cloud Run(FastAPI, 최소 인스턴스 0) → LLM API다. DB는 처음에 gold만 담은 DuckDB 파일을 함께 싣고 PR 4에서 BigQuery로 바꾼다. 주기적으로 깨우지 않고 콜드 스타트를 화면에 안내한다. Databricks는 뺀다.
 
 1. PR 1 백엔드(GitHub PR 81, 병합됨)
-2. PR 2 Cloud Run 배포: 프로젝트, 결제 계정, 지출 상한, 키 등록은 사용자가 한다. 자동 배포, 옛 이미지 삭제, 콜드 스타트 측정은 Claude가 한다. 키와 데이터를 올리기 전에 묻는다. Cloud Run이 `X-Forwarded-For`의 끝에 실제 IP를 붙이는지 확인한다.
+2. PR 2 Cloud Run 배포(GitHub PR 82, 병합됨)
 3. PR 3 프런트엔드: 화면 앞부분을 먼저 보이고 피드백을 받는다. 기준과 조건을 둘 곳, 데이터가 없는 기간의 행을 보일 방법, 요약을 어떻게 만들지 정한다.
 4. PR 4 BigQuery: bronze, silver, gold를 모두 올리고 서버 계정에는 gold 읽기 권한만 준다. 하루 조회량 상한을 건다. 평가셋 SQL의 결과가 DuckDB와 같아야 한다.
    - 개발용 정답 IR 124개를 sqlglot으로 바꿔 본 결과 고칠 곳: 날짜 목록의 `GENERATE_ARRAY`(19), 창 함수의 `NULLS LAST`(9), 집계로 쓴 `PERCENTILE_CONT`(1), 날짜 간격의 `RANGE`(1). `IS NOT DISTINCT FROM`으로 한 조인(88)이 되는지는 실행해 본다.
@@ -24,16 +24,6 @@
 ## 다음 작업 PR에서 먼저 볼 것
 
 - 콜드 스타트가 9.3초, 38.7초였다(2026-12-28, 두 번). 로컬 1GiB 컨테이너는 2.2초다. 원인을 모른다. 시작 단계마다의 시간을 로그로 남겨 어디가 긴지 보고(모듈 import, DB 파일 읽기, `dimension_values`, Firestore 연결), 그 뒤에 고친다. 이 세션에는 Cloud Run 로그를 읽을 권한이 없다.
-
-## PR 2의 기준
-
-- `main`에 병합하면 키 파일 없이 자동으로 배포된다.
-- 공개 주소에서 질문과 후속 질문에 답한다.
-- 방문자의 IP가 구분된다: `X-Forwarded-For`를 꾸며도 상한을 피하지 못하고, 다른 곳에서 부르면 따로 센다. 고친 대화를 보내면 LLM을 부르지 않고 횟수만 세므로 이것으로 확인한다.
-- 콜드 스타트 시간을 재서 안내 문구에 쓸 수 있다.
-- 최근 이미지 둘만 남는다. 최대 인스턴스는 2다.
-- IPv6 주소를 /64로 묶어 센다. (커밋함)
-- 날짜로 적을 수 없어 자른 기간을 조건 줄에 알리고, 자른 날에 말일 안내를 붙이지 않는다(PR 1 평가 r2 F1, F2). (커밋함)
 
 ## 다음에 측정하면 볼 것
 

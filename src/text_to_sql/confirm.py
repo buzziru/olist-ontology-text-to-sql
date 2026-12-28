@@ -26,7 +26,7 @@ from text_to_sql.ir import (
     TimeRangeFilter,
     per_concepts,
 )
-from text_to_sql.joins import groups_by_value
+from text_to_sql.joins import dimension_nodes, groups_by_value, per_dimensions, per_nodes
 from text_to_sql.ontology import CUSTOMER, FIRST_PURCHASE_DATE, ORDER_CUSTOMER, PURCHASE_NUMBER, Ontology, TimeDimension
 from text_to_sql.response import Answer, Response
 
@@ -260,16 +260,15 @@ def _is_passing_time(ref: Dimension, ontology: Ontology) -> bool:
 
 
 def _is_set_by(row: Dimension, ref: DimensionRef | EntityDimension, ontology: Ontology) -> bool:
-    """`row`가 개체를 하나씩 놓는 차원이고, `ref`의 값이 그 개체마다 하나인지 본다."""
-    if not isinstance(row, DimensionRef) or row.id not in ontology.concepts:
+    """`ref`의 값이 `row`의 값마다 하나로 정해지는지 본다. `row`는 개체나, `ref`의 등급을 매긴 차원이다."""
+    if not isinstance(row, DimensionRef):
         return False
-    if isinstance(ref, EntityDimension):
-        owners = per_concepts(ref.per)
-    elif ref.id is not None:
-        owners = [ontology.dimension_concept(ref.id)]
-    else:
+    if isinstance(ref, EntityDimension) and row.id in {same.id for same in per_dimensions(ref.per, ontology)}:
+        return True
+    if row.id not in ontology.concepts:
         return False
-    return not any(ontology.graph.fan_outs(row.id, owner) for owner in owners)
+    owners = per_nodes(ref.per, ontology) if isinstance(ref, EntityDimension) else dimension_nodes(ref, ontology)
+    return not any(ontology.graph.fan_outs(row.id, owner.concept) for owner in owners)
 
 
 def _places_left_out(ir: IR, ontology: Ontology) -> Iterator[str]:

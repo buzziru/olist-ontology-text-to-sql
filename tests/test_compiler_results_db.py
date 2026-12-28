@@ -411,6 +411,68 @@ SPLIT_CASES = [
         "WHERE first_sale_at >= '2018-01-01'", "",
     ),
     Case(
+        "subtracted_and_its_divisor_stay_in_the_range",
+        {"metrics": [{"id": "order_count", "name": "gap", "calc": [
+            {"type": "divide", "metric": "customer_count"},
+            {"type": "minus", "metric": "order_count", "split_by": {"purchase_date": "delivered_date"}}]}],
+         "dimensions": [MONTH], "filters": [HALF]},
+        f"""
+        , b AS (SELECT mon, COUNT(*) / COUNT(DISTINCT customer_unique_id) AS v FROM gold.fact_orders
+                JOIN (SELECT order_id, mon FROM d) USING (order_id) WHERE {IN_HALF} GROUP BY 1),
+        t AS (SELECT DATE_TRUNC('month', delivered_at)::DATE AS mon, COUNT(*) / COUNT(DISTINCT customer_unique_id) AS v
+              FROM gold.fact_orders WHERE order_status = 'delivered' AND {IN_HALF} AND delivered_at >= '2018-01-01' {{}}
+              GROUP BY 1)
+        SELECT mon, b.v - t.v FROM b FULL JOIN t USING (mon)""",
+        "AND delivered_at < '2018-07-01'", "",
+    ),
+    Case(
+        "divisor_split_by_another_date_stays_in_the_range",
+        {"metrics": [{"id": "order_count", "name": "ratio", "calc": [
+            {"type": "divide", "metric": "order_count", "split_by": {"purchase_date": "delivered_date"}}]}],
+         "dimensions": [MONTH], "filters": [HALF]},
+        f"""
+        , b AS (SELECT mon, COUNT(*) AS n FROM d WHERE {IN_HALF} GROUP BY 1),
+        t AS (SELECT DATE_TRUNC('month', delivered_at)::DATE AS mon, COUNT(*) AS n FROM d
+              WHERE {IN_HALF} AND delivered_at >= '2018-01-01' {{}} GROUP BY 1)
+        SELECT mon, COALESCE(b.n, 0) / t.n FROM b FULL JOIN t USING (mon)""",
+        "AND delivered_at < '2018-07-01'", "",
+    ),
+    Case(
+        "chosen_month_also_holds_for_the_replaced_date",
+        {"metrics": [{"id": "order_count"},
+                     {"id": "order_count", "name": "delivered", "split_by": {"purchase_date": "delivered_date"}}],
+         "dimensions": [MONTH],
+         "filters": [{"kind": "dimension", "dimension": MONTH, "op": "=", "value": "2018-03-01"}]},
+        """
+        , b AS (SELECT mon, COUNT(*) AS n FROM d WHERE mon = '2018-03-01' GROUP BY 1),
+        t AS (SELECT DATE_TRUNC('month', delivered_at)::DATE AS mon, COUNT(*) AS n FROM d
+              WHERE d.mon = '2018-03-01' {} GROUP BY 1)
+        SELECT mon, COALESCE(b.n, 0), COALESCE(t.n, 0) FROM b FULL JOIN t USING (mon)""",
+        "AND DATE_TRUNC('month', delivered_at) = '2018-03-01'", "",
+    ),
+    Case(
+        "chosen_state_does_not_move_to_the_replaced_state",
+        {"metrics": [{**SOLD, "split_by": {"customer_state": "seller_state"}}], "dimensions": [STATE],
+         "filters": [HALF, {"kind": "dimension", "dimension": STATE, "op": "=", "value": "SP"}]},
+        f"""
+        SELECT seller_state, COUNT(DISTINCT order_id) FROM i WHERE customer_state = 'SP' AND {IN_HALF} {{}} GROUP BY 1""",
+        "", "AND seller_state = 'SP'",
+    ),
+    Case(
+        "moving_average_by_another_date_is_filled_when_the_asked_range_has_no_start",
+        {"metrics": [{"id": "order_count", "name": "average", "split_by": {"purchase_date": "delivered_date"},
+                      "filters": [during("2018-01-01", "2018-07-01", "delivered_date")],
+                      "calc": [{"type": "moving_average", "along": "purchase_date", "n": 3}]}],
+         "dimensions": [MONTH],
+         "filters": [{"kind": "time_range", "dimension": "purchase_date", "end": "2018-09-01"}]},
+        """
+        , m AS (SELECT DATE_TRUNC('month', delivered_at)::DATE AS mon, COUNT(*) AS n FROM d
+                WHERE purchased_at < '2018-09-01' AND delivered_at < '2018-07-01' {} GROUP BY 1),
+        a AS (SELECT mon, AVG(n) OVER (ORDER BY mon ROWS 2 PRECEDING) AS v FROM m)
+        SELECT mon, v FROM a WHERE mon >= '2018-01-01'""",
+        "", "AND delivered_at >= '2018-01-01'",
+    ),
+    Case(
         "ratio_split_by_another_date_stays_in_the_range",
         {"metrics": [{"id": "late_delivery_rate", "split_by": {"purchase_date": "delivered_date"}}],
          "dimensions": [MONTH], "filters": [HALF]},

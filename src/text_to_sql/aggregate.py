@@ -344,7 +344,7 @@ def _count_of(nodes: list[Node], scope: _Scope, ontology: Ontology) -> exp.Expr:
 
 
 def _identity(entity: Node, ontology: Ontology) -> tuple[str, ...]:
-    return ontology.concepts[entity.concept].identity_columns
+    return ontology.concepts[entity.concept].counted_columns
 
 
 def _id_names(per: Per | None, ontology: Ontology) -> list[str]:

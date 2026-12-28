@@ -32,6 +32,8 @@ MONTHS_LATER = {"elapsed": {"start": "first_purchase_date", "end": "purchase_dat
 SELLER_COHORT = {"id": "seller_first_sale_date", "grain": "quarter"}
 PHOTOS = {"id": "product_photo_count", "bins": [2, 4, 6]}
 SELLER_GRADE = {"metric": "order_count", "per": "seller", "bins": [10, 50], "name": "grade"}
+CATEGORY_GRADE = {"metric": "product_amount", "per": "product_category", "bins": [1000, 5000], "name": "grade"}
+DELIVERY_DAYS = {"elapsed": {"start": "purchase_date", "end": "delivered_date", "unit": "day"}, "bins": [7, 14], "name": "days"}
 WEIGHTS = {"id": "product_weight", "bins": [500, 1000]}
 CUMULATIVE = {"id": "order_count", "name": "cumulative", "calc": [{"type": "running_total", "along": "purchase_date"}]}
 SMOOTHED = {"id": "order_count", "name": "smoothed", "calc": [
@@ -161,6 +163,13 @@ CASES = {
     "행의 상품마다 하나인 구간": Asked({"metrics": PRODUCTS, "dimensions": [PHOTOS, {"id": "product"}]}, 0),
     "판매자 등급을 월로 나눔": Asked({"metrics": PRODUCTS, "dimensions": [*MONTHS, SELLER_GRADE]}, 1),
     "행의 판매자가 파는 상품의 구간": Asked({"metrics": PRODUCTS, "dimensions": [{"id": "seller"}, PHOTOS]}, 1),
+    "행의 상품이 속한 카테고리의 등급": Asked(
+        {"metrics": PRODUCTS, "dimensions": [{"id": "product"}, CATEGORY_GRADE]}, 0),
+    "행의 카테고리마다 하나인 등급": Asked(
+        {"metrics": PRODUCTS, "dimensions": [{"id": "product_category"}, CATEGORY_GRADE]}, 0),
+    "카테고리 등급을 고객 주로 나눔": Asked({"metrics": PRODUCTS, "dimensions": [*STATE, CATEGORY_GRADE]}, 1),
+    "행의 주문마다 하나인 기간 구간": Asked({"metrics": PRODUCTS, "dimensions": [{"id": "order"}, DELIVERY_DAYS]}, 0),
+    "기간 구간을 고객 주로 나눔": Asked({"metrics": PRODUCTS, "dimensions": [*STATE, DELIVERY_DAYS]}, 1),
     "코호트와 구매 월이 모두 행": Asked({"metrics": CUSTOMERS, "dimensions": [COHORT, *MONTHS]}, 1),
     "구매 월을 먼저 적은 코호트": Asked({"metrics": CUSTOMERS, "dimensions": [*MONTHS, COHORT]}, 1),
     "이름을 붙인 코호트와 지난 기간": Asked(

@@ -113,6 +113,8 @@ whole AS (SELECT DISTINCT order_id, seller_id, km FROM d)
 """
 SCORE = {"aggregate": "avg", "of": "review_record_score", "per": "review", "name": "score"}
 WAIT = {"elapsed": {"start": "purchase_date", "end": "review_created_date", "unit": "day"}}
+SLOWEST = {"metric": "average_answer_hours", "per": "review", "top_percent": 10, "name": "slowest"}
+SEVERAL_ORDERS = {"kind": "metric", "metric": "order_count", "per": "review", "op": ">=", "value": 2}
 ONCE = [
     Case("review_scores", {"metrics": [SCORE]}, REVIEWS + "SELECT AVG(score) FROM r"),
     Case("median_review_scores", {"metrics": [SCORE | {"aggregate": "median"}]}, REVIEWS + "SELECT MEDIAN(score) FROM r"),
@@ -122,6 +124,14 @@ ONCE = [
     Case("answer_hours", {"metrics": [{"id": "average_answer_hours"}]}, REVIEWS + "SELECT AVG(hours) FROM r"),
     Case("answer_hours_by_score", {"metrics": [{"id": "average_answer_hours"}], "dimensions": ["review_record_score"]},
          REVIEWS + "SELECT score, AVG(hours) FROM r GROUP BY 1"),
+    Case("median_of_a_metric_per_review", {"metrics": [SCORE | {"aggregate": "median", "of": {"metric": "average_answer_hours"}}]},
+         REVIEWS + "SELECT MEDIAN(hours) FROM r"),
+    Case("top_reviews", {"metrics": [{"id": "review_count"}], "dimensions": [SLOWEST]},
+         REVIEWS + """SELECT top, COUNT(*) FROM (
+             SELECT ROW_NUMBER() OVER (ORDER BY hours DESC, review_id) <= CEIL(0.1 * COUNT(*) OVER ()) AS top FROM r) GROUP BY 1"""),
+    Case("reviews_of_several_orders", {"metrics": [{"id": "review_count"}], "filters": [SEVERAL_ORDERS]},
+         "SELECT COUNT(*) FROM (SELECT review_id FROM gold.fact_reviews WHERE order_status = 'delivered'"
+         " GROUP BY 1 HAVING COUNT(DISTINCT order_id) >= 2)"),
     Case("distance", {"metrics": [{"id": "average_distance_km"}]}, DISTANCES + "SELECT AVG(km) FROM whole"),
     Case("distance_by_category", {"metrics": [{"id": "average_distance_km"}], "dimensions": ["product_category"]},
          DISTANCES + "SELECT COALESCE(category, '카테고리 없음'), AVG(km) FROM d GROUP BY 1"),

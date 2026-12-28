@@ -15,6 +15,7 @@ from text_to_sql.ir import (
     DimensionFilter,
     DimensionRef,
     EntityDimension,
+    EntityMetric,
     Filter,
     FromResult,
     HasGroup,
@@ -290,9 +291,13 @@ def _unit_of_metric(metric: BaseMetric, ontology: Ontology) -> tuple[str, ...] |
 
 def _unit_of_values(metric: ValueAggregate | ValueDivisor, row: str, ontology: Ontology) -> tuple[str, ...] | None:
     """`counted_by`가 있는 개체 자신의 값을 모을 때 한 번씩 셀 컬럼. 이어진 다른 개체의 값은 짝마다 다를 수 있어 없다."""
-    values = value_dimensions(metric, ontology)
     concept = ontology.concepts[row]
-    if not concept.identity.counted_by or not values:
+    if not concept.identity.counted_by:
+        return None
+    if isinstance(metric.of, EntityMetric):
+        return concept.counted_columns
+    values = value_dimensions(metric, ontology)
+    if not values:
         return None
     own = all(node.concept == row for value in values for node in dimension_nodes(value, ontology))
     return concept.counted_columns if own else None

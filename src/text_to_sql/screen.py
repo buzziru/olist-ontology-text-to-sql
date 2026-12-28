@@ -122,8 +122,8 @@ def _with_empty_periods_named(table: Table) -> Table:
 def _picture(table: Table) -> Iterator[Component]:
     """결과의 모양에 맞는 그림. 맞는 것이 없으면 표로만 보인다.
 
-    숫자 하나는 큰 숫자, 기간별은 선, 범주별은 막대다. 더하면 전체가 되는 적은 범주는 도넛이다. 지표가 여럿인 기간별은 지표마다 작은 추이를 더한다. 증감, 누적,
-    전체에 대한 몫은 폭포로, 두 차원으로 나눈 값은 히트맵으로 그린다.
+    숫자 하나는 큰 숫자, 기간별은 선, 범주별은 막대다. 더하면 전체가 되는 범주가 적으면 도넛이다. 지표가 여럿인 기간별은
+    지표마다 작은 추이를 더한다. 증감, 누적, 범주가 많은 몫은 폭포로, 두 차원으로 나눈 값은 히트맵으로 그린다.
     """
     keys = _keys(table)
     if not keys and len(table.rows) == 1:
@@ -162,7 +162,7 @@ def _picture(table: Table) -> Iterator[Component]:
             if len(table.columns) > 2 and len(rows) > 1:
                 yield from _trends(table, [*rows])
             yield from _line(table.columns[metric], time, {"": [(row[0], row[metric]) for row in rows]})
-        case [key] if table.columns[1].makes_whole and _is_in_parts(table, key, 1):
+        case [key] if table.columns[1].makes_whole and _is_in_parts(table, key, 1) and _adds_up(table, 1):
             yield _donut(table, key, 1)
         case [_] if len(table.rows) <= MAX_BARS and _is_number(table.rows, metric):
             data = [{"x": _label(row[0], keys[0]), "y": row[metric]} for row in table.rows]
@@ -171,6 +171,13 @@ def _picture(table: Table) -> Iterator[Component]:
             yield from _crossed(one, other, table.columns[metric], [row[:3] for row in table.rows])
         case _:
             return
+
+
+def _adds_up(table: Table, place: int) -> bool:
+    """합계를 함께 물었으면 행을 더한 값이 그 합계인지 본다."""
+    total: Any = table.total[place] if table.total else None
+    values: list[Any] = [row[place] or 0 for row in table.rows]
+    return total is None or isclose(sum(values), total, rel_tol=1e-3)
 
 
 def _is_in_parts(table: Table, key: Column, place: int) -> bool:
@@ -568,9 +575,18 @@ def _wide_tables(table: Table, ir: dict[str, Any]) -> list[Component]:
             rows=[[y, *(cell(y, x, place) for x in across)] for y in down],
             row_count=len(down), total=None,
             across=Across(by=Column(title=keys[side].title, kind="dimension"), metric=table.columns[place]),
-        ), total=table.total[place] if table.total else None)
+        ), total=table.total[place] if table.total else None, file=_file(table))
         for place in metrics
     ]
+
+
+def _file(table: Table) -> Component:
+    """내려받을 조회 결과. 합계는 마지막 행이다."""
+    shown = _shown_table(table)
+    rows = [[*row.values()] for row in shown["rows"]]
+    if shown["total"]:
+        rows.append(["합계", *[*shown["total"].values()][1:]])
+    return {"columns": [column["label"] for column in shown["columns"]], "rows": rows}
 
 
 def _ordered(rows: list[Row], place: int, column: Column, ir: dict[str, Any]) -> list[Cell]:
@@ -586,13 +602,16 @@ def _ordered(rows: list[Row], place: int, column: Column, ir: dict[str, Any]) ->
     return [*(value for value in reversed(values) if value is not None), *(value for value in values if value is None)]
 
 
-def _shown_table(table: Table, total: Cell = None) -> Component:
-    """`total`은 열로 펼친 표에서 행이 아니라 제목 옆에 보이는 전체 값이다."""
+def _shown_table(table: Table, total: Cell = None, file: Component | None = None) -> Component:
+    """`total`은 열로 펼친 표에서 행이 아니라 제목 옆에 보이는 전체 값이다. `file`은 조회 결과와 모양이 다른 표에서
+    내려받을 조회 결과다.
+    """
     by = table.across.by if table.across else None
     return {
         "component": "DataTable",
         "title": f"{_headed(table.across.metric)} · {_named(table.across.by)[0]}별" if table.across else "",
         "whole": total,
+        "file": file,
         "columns": [
             {
                 "key": f"c{place}",

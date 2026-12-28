@@ -41,6 +41,9 @@ def test_growth_rate_has_no_role() -> None:
     assert (role_of(ir, 1), is_change(ir, 1), makes_whole(ir, 1, LOADED)) == (None, False, False)
 
 
+ALL_STATES = {"id": "order_count", "name": "all", "split_by": {"customer_state": None}}
+
+
 class Whole(NamedTuple):
     ir: IR
     whole: bool
@@ -54,6 +57,7 @@ class Whole(NamedTuple):
     Whole(by("product_category", {"id": "order_count"}), False),
     Whole(by("customer_state", {"id": "order_count"}), True),
     Whole(by("customer_state", {"id": "average_order_value"}), False),
+    Whole(by("customer_state", ALL_STATES, {"id": "order_count"}), False),
 ])
 def test_rows_add_up_only_when_none_is_missing_or_counted_twice(case: Whole) -> None:
     assert makes_whole(case.ir, 0, LOADED) is case.whole
@@ -64,6 +68,9 @@ def test_rows_add_up_only_when_none_is_missing_or_counted_twice(case: Whole) -> 
     Whole(by("customer_state", {"id": "average_order_value"}), False),
     Whole(by("customer_state", {**SALES, "calc": [{"type": "running_total", "largest_first": True}], "name": "total"}), False),
     Whole(by("customer_state", SALES, order_by=[{"by": "product_amount"}], limit={"n": 3}), False),
+    Whole(by("customer_state", SALES, having=[{"dimension": "customer_state", "op": "!=", "value": "SP"}]), True),
+    Whole(by("customer_state", SALES, having=[{"metric": "product_amount", "op": ">", "value": 10}]), False),
+    Whole(by("customer_state", ALL_STATES, {"id": "order_count"}), False),
 ])
 def test_only_plain_sums_and_counts_have_a_mean(case: Whole) -> None:
     assert has_mean(case.ir, 0, LOADED) is case.whole

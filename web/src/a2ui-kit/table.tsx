@@ -17,7 +17,7 @@ import {
 } from "@tanstack/react-table";
 import type { ColumnDef } from "@tanstack/react-table";
 import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, ChevronsUpDown, Download, Search } from "lucide-react";
-import { toCsv } from "./csv";
+import { resultOf, toCsv } from "./csv";
 import { download } from "./download";
 import { formatNumber, hasFraction } from "./format";
 import { Button } from "./ui/button";
@@ -69,9 +69,11 @@ type Props = {
   title: string;
   /** The value over the whole result, for a table whose cells do not sit under one metric column. */
   whole: number | null;
+  /** The query result, when this table shows it in another shape. */
+  file: { columns: string[]; rows: unknown[][] } | null;
 };
 
-export function DataTable({ columns, rows, total, title, whole }: Props) {
+export function DataTable({ columns, rows, total, title, whole, file }: Props) {
   const fixed = useMemo(
     () => new Set(columns.filter((c) => hasFraction(rows.map((r) => r[c.key]))).map((c) => c.key)),
     [columns, rows],
@@ -109,11 +111,8 @@ export function DataTable({ columns, rows, total, title, whole }: Props) {
   const from = filtered === 0 ? 0 : pageIndex * size + 1;
   const to = Math.min(filtered, (pageIndex + 1) * size);
   const showPager = rows.length > size;
-  const save = () => {
-    const shown = table.getSortedRowModel().rows.map((row) => columns.map((c) => row.original[c.key]));
-    const last = total && !searched ? [columns.map((c, i) => total[c.key] ?? (i === 0 ? "합계" : null))] : [];
-    download(title, "csv", toCsv([columns.map((c) => c.label), ...shown, ...last]));
-  };
+  const save = () =>
+    download("조회 결과", "csv", toCsv(file ? [file.columns, ...file.rows] : resultOf(columns, rows, total)));
 
   return (
     <div className="a2-card flex w-full min-w-0 flex-col overflow-hidden">

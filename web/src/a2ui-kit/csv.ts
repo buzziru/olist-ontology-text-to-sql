@@ -9,6 +9,14 @@ function field(value: Cell): string {
   return /[",\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
 }
 
+type Shown = Record<string, Cell>;
+
+/** 제목 행, 서버가 보낸 순서대로의 모든 행, 합계 행. */
+export function resultOf(columns: {key: string; label: string}[], rows: Shown[], total: Shown | null): Cell[][] {
+  const last = total ? [columns.map(({key}, place) => total[key] ?? (place === 0 ? '합계' : null))] : [];
+  return [columns.map(({label}) => label), ...rows.map(row => columns.map(({key}) => row[key])), ...last];
+}
+
 /** 맨 앞의 BOM은 엑셀이 한글을 UTF-8로 읽게 한다. */
 export function toCsv(rows: Cell[][]): string {
   return `\uFEFF${rows.map(row => row.map(field).join(',')).join('\r\n')}\r\n`;

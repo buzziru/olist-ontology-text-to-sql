@@ -274,8 +274,12 @@ def test_two_shares_are_not_one_whole() -> None:
 
 
 def test_rows_that_overlap_are_not_a_whole() -> None:
-    parts = drawn(answered([STATE, SALES], [["SP", 6], ["RJ", 6]], total=[None, 10]))
-    assert "Waterfall" not in parts
+    state = STATE.model_copy(update={"dimension": "customer_state"})
+    for key in (STATE, state):
+        parts = drawn(answered([key, SALES], [["SP", 6], ["RJ", 6]], total=[None, 10]))
+        assert "BarChart" in parts
+        assert not {"Waterfall", "Donut"} & parts.keys()
+    assert "Donut" in drawn(answered([state, SALES], [["SP", 6], ["RJ", 4]], total=[None, 10]))
 
 
 def test_small_parts_are_one_step() -> None:
@@ -513,3 +517,20 @@ def test_asked_shares_are_a_donut_until_there_are_many(groups: int) -> None:
     share = Column(title="비중(단위: %)", kind="metric", makes_whole=True)
     parts = drawn(answered([kind, share], [[f"k{place}", 100 / groups] for place in range(groups)]))
     assert ("Donut" in parts, "Waterfall" in parts) == (groups == 3, groups == 9)
+
+
+def test_wide_tables_carry_the_rows_as_queried() -> None:
+    rows: list[list[Cell]] = [
+        ["card", "2017-01-01", 3, 30], ["boleto", "2017-01-01", 2, 20], ["card", "2017-02-01", 4, 40],
+    ]
+    reply = answered([PAYMENT, MONTH, ORDERS, SALES], rows, total=[None, None, 9, 90])
+    for table in tables(reply):
+        assert table["file"]["columns"] == ["결제 수단", "구매 월", "주문 수 (건)", "상품 매출 (헤알)"]
+        assert sorted(table["file"]["rows"][:-1]) == [
+            ["boleto", "2017-01", 2, 20], ["card", "2017-01", 3, 30], ["card", "2017-02", 4, 40]]
+        assert table["file"]["rows"][-1] == ["합계", None, 9, 90]
+
+
+def test_table_as_queried_needs_no_other_file() -> None:
+    [table] = tables(answered([STATE, ORDERS], [["SP", 2], ["RJ", 1]]))
+    assert table["file"] is None

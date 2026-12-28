@@ -1,0 +1,7 @@
+{"task": "feat/multi-turn-test-review", "round": 8, "commit": "affd0e33ddd781db0785fcb07dd523eec237b2d7", "date": "2026-12-28",
+ "evaluator": "code-evaluator", "rubric": ".claude/rubrics/code.md",
+ "inputs": ["eval/costs.csv", "eval/dev.jsonl", "ontology/concepts/OrderItem.yaml", "src/text_to_sql/catalog.py", "src/text_to_sql/joins.py", "src/text_to_sql/ontology.py", "src/text_to_sql/validate.py", "tests/test_one_per_db.py", "tests/test_ontology_models.py", "tests/test_validate.py"],
+ "findings": [
+  {"id": "F1", "item": "R5", "severity": "must", "file": "src/text_to_sql/validate.py", "line": 450, "summary": "ValueAggregate의 count_distinct는 per에 개체 하나만 받는데(ir.py:1161), of가 same_state_shipping이고 per가 order이면 per에 [order, seller]를 둘 다 적으라고 안내해 따라 적은 IR이 거절된다. 여러 개체를 적을 수 없는 자리에서는 알리지 않는다는 PR의 기준과 어긋난다."},
+  {"id": "F2", "item": "R2", "severity": "should", "file": "src/text_to_sql/ontology.py", "line": 757, "summary": "one_per에 없는 개념을 적으면 로드가 실패하게 한 새 검사를 실행하는 위반 사례가 테스트에 없다."}
+ ]}

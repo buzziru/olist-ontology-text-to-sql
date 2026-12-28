@@ -86,6 +86,6 @@ def test_no_explanation_stays_in_a_base_class_the_llm_never_sees() -> None:
     types = [item for item in vars(ir).values() if isinstance(item, type) and f"type {item.__name__} = " in shown]
     unseen = {
         base.__name__ for item in types for base in item.__mro__
-        if base.__module__ == ir.__name__ and base not in types and len((base.__doc__ or "").splitlines()) > 1
+        if base.__module__ == ir.__name__ and base not in types and base.__doc__
     }
     assert types and unseen == set()

@@ -94,10 +94,12 @@ def validate(ir: IR, ontology: Ontology) -> Problems:
         return Problems([], ["from_result: 이어받을 앞 결과가 없다"])
     checks = [
         ir_params_problems, _dimension_problems, _pair_problems, ir_value_problems, ir_per_problems, ir_order_problems,
-        ir_calc_problems, _top_problems, _spread_problems, _display_problems,
+        ir_calc_problems, _top_problems, _spread_problems,
     ]
     rejected = [problem for check in checks for problem in check(ir, ontology)]
-    return Problems([], list(dict.fromkeys(rejected or _join_problems(ir, ontology))))
+    if not rejected:
+        rejected = [*_join_problems(ir, ontology), *_display_problems(ir, ontology)]
+    return Problems([], list(dict.fromkeys(rejected)))
 
 
 def referenced_ids(ir: IR) -> set[Reference]:
@@ -512,6 +514,7 @@ def ir_calc_problems(ir: IR, ontology: Ontology) -> Iterator[str]:
 
 
 def _display_problems(ir: IR, ontology: Ontology) -> Iterator[str]:
+    """단위는 집계할 수 있는 값에서만 구하므로, 다른 검사를 통과한 IR에만 쓴다."""
     for metric in ir.shown_metrics:
         if metric.display and metric.display.unit == "percent" and not (unit := unit_of(metric, ontology)).is_ratio:
             yield (

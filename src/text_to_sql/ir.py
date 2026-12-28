@@ -549,8 +549,6 @@ _VALUE_AGGREGATES = {
 
 
 class _ValueSummary(_Model):
-    """개체마다 하나인 값을 모으는 방식. `at`은 백분위수의 위치다."""
-
     aggregate: Literal["avg", "median", "min", "max", "count_distinct", "percentile"]
     at: float | None = Field(default=None, gt=0, lt=100)
 
@@ -776,8 +774,6 @@ type SplitBy = Annotated[dict[str, str | None], Field(description=_SPLIT_BY)]
 
 
 class Measure(Counted):
-    """지표 하나를 집계하는 조건."""
-
     params: Params = {}
     filters: list[Filter] = []
     split_by: SplitBy = {}

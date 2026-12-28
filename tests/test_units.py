@@ -66,6 +66,27 @@ def test_only_ratios_are_shown_in_percent(case: Column) -> None:
     assert any("percent로 보이지 못한다" in problem for problem in rejected) == (case.unit != "비율")
 
 
+@pytest.mark.parametrize("aggregate", ["avg", "median", "min", "max", "percentile", "count_distinct"])
+@pytest.mark.parametrize("place", ["열", "나눌 값", "개체마다 모은 값"])
+def test_a_column_without_a_unit_is_rejected_instead_of_failing(aggregate: str, place: str) -> None:
+    accepted = 0
+    for id_ in ONTOLOGY.dimensions:
+        value = {"aggregate": aggregate, "per": "order", "of": {"id": id_}} | (
+            {"at": 90} if aggregate == "percentile" else {}
+        )
+        metric = {
+            "열": value,
+            "나눌 값": {"id": "product_amount", "calc": [{"type": "divide", "metric": value}]},
+            "개체마다 모은 값": {"aggregate": "avg", "per": "order", "of": {"metric": value}},
+        }[place]
+        for display in ({}, {"display": {"unit": "percent"}}):
+            ir = _ir(metric | display)
+            if not validate(ir, ONTOLOGY).rejected:
+                accepted += 1
+                assert unit_of(ir.metrics[0], ONTOLOGY).name
+    assert accepted
+
+
 def test_every_metric_has_a_unit() -> None:
     assert all(metric_unit(id_, ONTOLOGY).name for id_ in ONTOLOGY.metrics)
 

@@ -21,6 +21,12 @@
 
 진행(2026-12-28): `a2af1c8`에서 표의 구현을 모두 넣었다. 카테고리 옆의 전체 누적은 거절하지 않고, 나누지 않은 차원을 뺀 표에서 구한다(기존 테스트가 받던 질문이라). 전월 대비 대화 MD12(T53에서 시작)를 더했고 정답 SQL은 `sql-writer`가 썼다. `r1.json` F10은 기간 옮기기를 빼며 없어졌다. D29와 MD12를 세 번씩 재서 9번 모두 맞았다. `49a9e6c`에서 평가와 검토 1라운드를 불렀다(`_workspace/findings/feat/hidden-errors/r1.json`). PR 본문 초안은 `_workspace/tmp/feat/hidden-errors/pr.md`. 하위 N을 묻는 개발용 문항은 없다.
 
+1라운드(`49a9e6c`): 평가 must 1(합계 행 `totals: all`이 나누지 않은 누적과 함께 쓰이면 멈춤), 검토 must 0 should 4. must와, 검토의 묶음이 하나인 코호트 되짚기, `eval/CLAUDE.md` 문장을 고쳤다. LLM이 받는 글의 should 셋은 다음 개선 때 모아서 고친다:
+
+- `ontology/calculation_rules.yaml`의 "값이 빈 묶음": "값이 큰 몇 개를 골라 열로 펼칠 때"에 하위 몇 개도 들게 한다.
+- `dialog.py`의 이어지는 질문 안내: "전월 대비나 이동평균"을 앞선 기간과 비교하는 것 전체(전년 대비)로 넓힌다.
+- `MovingAverage`의 설명: 기간은 `TimeRangeFilter`로, 보일 행은 `DimensionHaving`으로 적는다는 문장을 더한다.
+
 시험할 입력은 업무 담당자가 물을 만한 질문에서만 뽑는다. 코드 자리마다 입력을 만드는 규칙을 `workflow.md`에 더하는 안은 사용자가 반대했다(실제 나올 질문을 고려하지 않고 모든 예외를 검사하게 됨).
 
 그 뒤 테스트용을 한 번 잰다. 넣지 않는 것: `ir.py` 나누기, 비율끼리 뺄 때의 거절 풀기.

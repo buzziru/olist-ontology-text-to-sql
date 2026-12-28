@@ -1045,3 +1045,4 @@
 {"kind":"round","date":"2026-12-28","at":"2026-12-28T07:14:58.461Z","task":"feat/table-shape","n":5,"counts":[1,1]}
 {"kind":"round","date":"2026-12-28","at":"2026-12-28T07:20:15.363Z","task":"feat/table-shape","n":6,"counts":[0,1]}
 {"kind":"pr","date":"2026-12-28","at":"2026-12-28T07:20:31.809Z","task":"feat/table-shape","harness":false}
+{"kind":"round","date":"2026-12-28","at":"2026-12-28T07:39:06.899Z","task":"feat/hidden-errors","n":1,"counts":[1,0]}

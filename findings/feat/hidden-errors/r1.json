@@ -1,0 +1,6 @@
+{"task": "feat/hidden-errors", "round": 1, "commit": "49a9e6c163be644a8e29fb22f0fd93ade131a14a", "date": "2026-12-28",
+ "evaluator": "code-evaluator", "rubric": ".claude/rubrics/code.md",
+ "inputs": ["eval/costs.csv", "eval/dialogs/dev.jsonl", "ontology/table_shape.yaml", "src/text_to_sql/aggregate.py", "src/text_to_sql/ask.py", "src/text_to_sql/compiler.py", "src/text_to_sql/conditions.py", "src/text_to_sql/confirm.py", "src/text_to_sql/dialog.py", "src/text_to_sql/ir.py", "src/text_to_sql/validate.py", "tests/test_ask.py", "tests/test_compiler_results_db.py", "tests/test_confirm.py", "tests/test_dialog_db.py", "tests/test_ir.py"],
+ "findings": [
+  {"id": "F1", "item": "new", "severity": "must", "file": "src/text_to_sql/compiler.py", "line": 478, "summary": "합계 행(totals: all)의 표에서도 _without_dimensions로 가서, 비워야 할 누적 열이 달을 이름으로 둔 집계를 키 CTE가 없는 질의에 결합해 SQL이 실행되지 않는다. '2018년 월별·카테고리별 상품 매출 옆에 그달까지의 전체 누적 매출을 놓고 맨 아래에 전체 합계도 보여줘'(product_amount와, split_by {product_category: null}에 running_total along purchase_date를 한 열, totals all)가 검증을 통과한 뒤 멈추며, 기준 '카테고리 옆의 전체 누적: 같은 달에 값이 하나이거나 거절한다'에 어긋난다. 바꾸기 전에는 _calculated의 BLANK_IN_TOTALS 분기가 이 열을 NULL로 냈다"}
+ ]}

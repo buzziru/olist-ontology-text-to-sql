@@ -10,6 +10,8 @@ aliases:
   - 고객
   - 구매자
 
+count_unit: 명
+
 identity:
   attribute: customer_unique_id
   description: >
@@ -33,6 +35,7 @@ attributes:
       table: gold.dim_customers
       column: recency_days
     data_type: number
+    unit: 일
 
   - id: rfm_monetary
     name: RFM Monetary
@@ -42,6 +45,7 @@ attributes:
       table: gold.customer_rfm
       column: monetary
     data_type: number
+    unit: 헤알
 
   - id: r_score
     name: R Score
@@ -51,6 +55,7 @@ attributes:
       table: gold.customer_rfm
       column: r_score
     data_type: number
+    unit: 점
 
   - id: f_score
     name: F Score
@@ -60,6 +65,7 @@ attributes:
       table: gold.customer_rfm
       column: f_score
     data_type: number
+    unit: 점
 
   - id: m_score
     name: M Score
@@ -69,6 +75,7 @@ attributes:
       table: gold.customer_rfm
       column: m_score
     data_type: number
+    unit: 점
 
   - id: rfm_segment
     name: RFM Segment
@@ -119,6 +126,7 @@ attributes:
       table: gold.dim_customers
       column: purchase_date_count
     data_type: number
+    unit: 일
     merges_same_day: true
 
   - id: first_purchase_late
@@ -139,4 +147,5 @@ attributes:
       table: gold.dim_customers
       column: first_purchase_review_score
     data_type: number
+    unit: 점
     merges_same_day: true

@@ -6,7 +6,7 @@ import duckdb
 import yaml
 from pydantic import BaseModel
 
-from text_to_sql.ontology import BaseMetric, Column, Dimension, Ontology, RatioMetric, RuleRef
+from text_to_sql.ontology import BaseMetric, Column, Dimension, NumberDimension, Ontology, RatioMetric, RuleRef
 
 type Source = tuple[str, str | None]
 type Values = Mapping[str, list[str]]
@@ -183,7 +183,7 @@ def _definitions(ontology: Ontology, values: Values) -> dict[str, object]:
         ],
         "차원의 값": dict(values) | {id_: "값이 많아 목록을 뺐다" for id_ in _listable(ontology) if id_ not in values},
         "업무 규칙": [_plain(item, "name", "condition", "scope") for item in ontology.rules.values()],
-        "개체": [_plain(item, "name", "identity", "attributes") for item in ontology.concepts.values()],
+        "개체": [_plain(item, "name", "count_unit", "identity", "attributes") for item in ontology.concepts.values()],
         "파라미터": [_plain(item, "name") for item in ontology.parameters.values()],
         "기준일": [_plain(item, "name") for item in ontology.reference_dates.values()],
         "되물을 말": [_plain(item) for item in ontology.ambiguous_terms.values()],
@@ -207,7 +207,8 @@ def _with_sources(item: Dimension | BaseMetric | RatioMetric, ontology: Ontology
         for name, text in sources(item, ontology)
         if name not in ontology.rules or not isinstance(item, BaseMetric)
     }
-    return _plain(item, "name", "source", "null_label", "result_notes") | {"refers_to": refers_to}
+    unit = {"unit": ontology.dimension_unit(item.id)} if isinstance(item, NumberDimension) else {}
+    return _plain(item, "name", "source", "null_label", "result_notes") | unit | {"refers_to": refers_to}
 
 
 def _plain(item: BaseModel, *without: str) -> dict[str, object]:

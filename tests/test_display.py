@@ -51,7 +51,7 @@ def test_only_the_displayed_column_changes() -> None:
     rows = [("SP", 1234, Decimal("5678.9"))]
     assert compiled.shown(rows) == (["customer_state", "order_count", "product_amount"], rows)
     assert compiled.displayed(rows) == (
-        ["customer_state", "order_count", "product_amount(단위: 천)"], [("SP", 1234, Decimal("5.7"))]
+        ["customer_state", "order_count(단위: 건)", "product_amount(단위: 천 헤알)"], [("SP", 1234, Decimal("5.7"))]
     )
 
 
@@ -59,7 +59,7 @@ def test_every_spread_column_is_displayed() -> None:
     ir = {"metrics": [AMOUNT], "dimensions": [STATE, YEAR], "spread": {"dimension": "year"}}
     compiled = compile_ir(IR.model_validate(ir), ONTOLOGY)
     names, [row] = compiled.displayed([("SP", 2017, Decimal(1000), 1), ("SP", 2018, Decimal(2000), 2)])
-    assert names == ["customer_state", "2017(단위: 천)", "2018(단위: 천)"]
+    assert names == ["customer_state", "2017(단위: 천 헤알)", "2018(단위: 천 헤알)"]
     assert row == ("SP", Decimal("1.0"), Decimal("2.0"))
 
 

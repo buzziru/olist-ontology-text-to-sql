@@ -10,6 +10,8 @@ aliases:
   - 결제 정보
   - 주문 결제 정보
 
+count_unit: 건
+
 identity:
   attribute:
     - order_id
@@ -35,6 +37,7 @@ attributes:
       table: gold.fact_payments
       column: payment_sequential
     data_type: number
+    unit: 번째
 
   - id: payment_type
     name: Payment Type
@@ -65,13 +68,13 @@ attributes:
       table: gold.fact_payments
       column: payment_installments
     data_type: number
+    unit: 회
 
   - id: payment_value
     name: Payment Value
-    description: >
-      개별 결제 레코드에서 처리된 결제 금액.
-      금액 단위는 브라질 헤알(BRL)이다.
+    description: 개별 결제 레코드에서 처리된 결제 금액
     source:
       table: gold.fact_payments
       column: payment_value
     data_type: number
+    unit: 헤알

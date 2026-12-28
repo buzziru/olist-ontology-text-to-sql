@@ -70,9 +70,16 @@ class Attribute(_Model):
     description: Text
     source: Column
     data_type: DataType
+    unit: Text | None = None
     aliases: list[Text] = []
     value_domain: list[DomainValue] = []
     merges_same_day: bool = False
+
+    @model_validator(mode="after")
+    def _only_numbers_have_a_unit(self) -> Self:
+        if (self.unit is not None) != (self.data_type == "number"):
+            raise ValueError("unit은 data_type이 number인 속성에 꼭 적고, 다른 속성에는 적지 않는다")
+        return self
 
 
 class Concept(_Model):
@@ -80,6 +87,7 @@ class Concept(_Model):
     name: ConceptName
     description: Text
     aliases: list[Text]
+    count_unit: Text
     identity: Identity
     attributes: Annotated[list[Attribute], Field(min_length=1)]
 
@@ -530,6 +538,16 @@ class Ontology:
         if isinstance(source, RuleRef):
             return self.rules[source.rule].scope.table
         return self.concepts[source.concept].attribute(source.attribute).source.table
+
+    def column_unit(self, table: str, column: str) -> str:
+        return next(
+            attribute.unit for concept in self.concepts.values() for attribute in concept.attributes
+            if attribute.source == Column(table=table, column=column) and attribute.unit
+        )
+
+    def dimension_unit(self, dimension: str) -> str | None:
+        source = self.dimensions[dimension].source
+        return None if isinstance(source, RuleRef) else self.concepts[source.concept].attribute(source.attribute).unit
 
     def dimension_concept(self, dimension: str) -> str:
         """차원이 속한 개념. 규칙을 원천으로 쓰면 규칙의 개념이다."""

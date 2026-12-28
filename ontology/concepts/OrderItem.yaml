@@ -12,6 +12,8 @@ aliases:
   - 주문 상품
   - 거래 항목
 
+count_unit: 개
+
 identity:
   attribute:
     - order_id
@@ -37,6 +39,7 @@ attributes:
       table: gold.fact_order_items
       column: order_item_id
     data_type: number
+    unit: 번째
 
   - id: product_id
     name: Product ID
@@ -72,6 +75,7 @@ attributes:
       table: gold.fact_order_items
       column: price
     data_type: number
+    unit: 헤알
 
   - id: freight_value
     name: Freight Value
@@ -80,6 +84,7 @@ attributes:
       table: gold.fact_order_items
       column: freight_value
     data_type: number
+    unit: 헤알
 
   - id: shipped_within_state
     name: Shipped Within State
@@ -92,9 +97,10 @@ attributes:
   - id: distance_km
     name: Distance (km)
     description: >
-      상품을 산 고객과 판매자 사이의 거리(km). 두 우편번호 앞자리의 대표 좌표 사이를 지표면을 따라 잰 최단 거리라 실제 배송 경로의 길이와 다르다.
+      상품을 산 고객과 판매자 사이의 거리. 두 우편번호 앞자리의 대표 좌표 사이를 지표면을 따라 잰 최단 거리라 실제 배송 경로의 길이와 다르다.
       대표 좌표가 없는 우편번호가 끼면 값이 없다.
     source:
       table: gold.fact_order_items
       column: distance_km
     data_type: number
+    unit: km

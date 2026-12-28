@@ -249,11 +249,14 @@ class PercentCase(NamedTuple):
     calc: list[dict[str, Any]]
     displays: list[dict[str, Any] | None]
     is_right: bool
+    asked: dict[str, Any] = PERCENT
 
 
 PERCENT_CASES = {
     "같은 값을 다른 계산으로": PercentCase([SHARE_BY_DIVIDE], [None, PERCENT, PERCENT], True),
     "다른 열에 붙임": PercentCase([{"type": "share"}], [None, None, PERCENT], False),
+    "비운 자릿수는 소수 한 자리": PercentCase(
+        [{"type": "share"}], [None, {"unit": "percent"}, {"unit": "percent"}], True, PERCENT | {"decimals": 1}),
 }
 
 
@@ -268,7 +271,7 @@ def test_the_displayed_column_is_found_by_its_value(case: PercentCase, con: duck
             metric["display"] = display
         return IR.model_validate(raw)
 
-    asked = question.model_copy(update={"ir": [shown([{"type": "share"}], [None, PERCENT, PERCENT])]})
+    asked = question.model_copy(update={"ir": [shown([{"type": "share"}], [None, case.asked, case.asked])]})
     answer = Answer(kind="answer", ir=shown(case.calc, case.displays))
     graded = grade(asked, answer, lambda sql: con.sql(sql).fetchall(), ONTOLOGY)
     assert (graded.result, graded.display) == (case.is_right, case.is_right)

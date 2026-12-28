@@ -10,6 +10,8 @@ aliases:
   - 주문 고객 레코드
   - 주문별 고객 정보
 
+count_unit: 명
+
 identity:
   attribute: customer_id
   description: >

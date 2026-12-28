@@ -3,6 +3,7 @@
 from decimal import ROUND_HALF_UP, Decimal
 
 from text_to_sql.ir import Display
+from text_to_sql.units import Unit
 
 _UNITS = {
     "thousand": ("천", Decimal("0.001")),
@@ -12,9 +13,10 @@ _UNITS = {
 }
 
 
-def display_name(name: str, display: Display | None) -> str:
+def display_name(name: str, unit: Unit, display: Display | None) -> str:
     """단위를 붙인 열 이름."""
-    return name if display is None or display.unit is None else f"{name}(단위: {_UNITS[display.unit][0]})"
+    said = unit.shown_with(_UNITS[display.unit][0] if display and display.unit else "")
+    return f"{name}(단위: {said})" if said else name
 
 
 def display_value(value: object, display: Display | None) -> object:

@@ -10,6 +10,8 @@ aliases:
   - 판매자
   - 벤더
 
+count_unit: 명
+
 identity:
   attribute: seller_id
   description: 판매자 식별자
@@ -64,3 +66,4 @@ attributes:
       table: gold.dim_sellers
       column: longest_streak_month_count
     data_type: number
+    unit: 개월

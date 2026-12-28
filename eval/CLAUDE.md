@@ -23,7 +23,7 @@
 | `ir` | 정답 IR 목록 |
 | `ir_pending` | `ir`이 빈 까닭. 지금 IR 스키마로 적지 못하는 뜻(합성 질의 등)에 둔다 |
 | `needs` | 정답 IR이 가리키는데 온톨로지에 없는 id. `종류:id`로 적는다(`docs/ir_questions.md` 4절과 같은 꼴) |
-| `sql` | 정답 SQL 목록. `ir`이 있으면 같은 순서로 하나씩 짝을 짓는다. 결과 열은 컴파일러가 내는 차원 열(`ontology/CLAUDE.md`), 지표 순서로 둔다 |
+| `sql` | 정답 SQL 목록. `ir`이 있으면 같은 순서로 하나씩 짝을 짓는다. 결과 열은 컴파일러가 내는 차원 열(`ontology/CLAUDE.md`), 지표 순서로 둔다. 차원의 값을 행과 열 가운데 어디에 둘지는 `ontology/table_shape.yaml`을 따르고, 모양이 다르면 오답이다 |
 
 ## 다중 턴
 

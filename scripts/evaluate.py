@@ -118,7 +118,7 @@ def main(
     values = dimension_values(con, ontology)
     prompts = {
         "ir": system_prompt(ontology, values),
-        "schema": schema_prompt(table_definitions(con)),
+        "schema": schema_prompt(ontology, table_definitions(con)),
         "sql": sql_prompt(ontology, values, table_definitions(con)),
     }
 

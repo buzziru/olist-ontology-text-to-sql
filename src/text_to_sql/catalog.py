@@ -38,7 +38,6 @@ _RULES = """\
 - 질문에 없는 조건, 정렬, 행 수를 더하지 않는다. 질문에 있는 조건은 빠뜨리지 않는다.
 - 지표의 `default_filters`는 컴파일러가 건다. IR의 `filters`에 다시 적지 않는다.
 - `one_per`가 있는 차원은 거기 적힌 개체의 조합마다 값이 하나다.
-  그 조합마다 한 번씩 세려면 `per`에 그 개체를 모두 적는다.
 - 필터의 값은 "차원의 값"에 적힌 표기 그대로 쓴다. 값이 많아 목록을 뺀 차원은 `refers_to`의 설명에 적힌 표기를 따른다.
 - `labels`가 있는 차원의 값은 이름이 아니라 `true`나 `false`로 적는다.
 - 값이 비어 있는 행은 차원의 `null_labels`에 있는 이름을 값으로 적어 고른다.
@@ -56,6 +55,7 @@ _USING_DEFINITIONS = """\
 - 질문이 정의된 말을 이름으로만 쓴 것은 다른 기준을 말한 것이 아니므로 정의대로 센다. 질문이 그 말의 뜻을 다르게
   정하면 질문의 뜻으로 계산하고, 결과에 정의된 이름을 붙이지 않는다.
 - 묻는 것이 데이터에 없으면 뜻이 비슷한 다른 값으로 바꿔 답하지 않고 거절한다.
+- 차원의 `is_start`가 참이면 고객이나 판매자의 시작 시점이다.
 """
 
 _SQL_INSTRUCTIONS = """\
@@ -97,6 +97,8 @@ _DEFINED_RULES = """\
 - 지표의 `default_filters`는 기본으로 거는 조건이다.
 - 차원에 `group_with`가 있으면 그 차원도 묶는 기준에 넣는다. 비어 있는 차원값도 한 행으로 내고, 차원의
   `null_labels`에 있는 이름으로 적는다. 이름이 없으면 NULL로 둔다.
+- 개체의 속성에 `one_per`가 있으면 원천의 행이 여럿이어도 거기 적힌 개체의 조합마다 값이 하나다. 개체의 `identity`에
+  `counted_by`가 있으면 그 속성이 같은 행은 개체 하나로 센다.
 """
 
 
@@ -154,12 +156,16 @@ def dimension_values(con: duckdb.DuckDBPyConnection, ontology: Ontology) -> dict
 
 def system_prompt(ontology: Ontology, values: Values) -> str:
     """질문을 응답으로 옮기는 지시와 온톨로지. 같은 온톨로지와 값에서는 늘 같은 글이 나온다."""
-    return _join([_INSTRUCTIONS + _UNCLEAR + _RULES + _USING_DEFINITIONS], _definitions(ontology, values))
+    return _join([_INSTRUCTIONS + _UNCLEAR + _RULES + _USING_DEFINITIONS + "\n결과 표의 모양:\n\n" + _table_shape(ontology)], _definitions(ontology, values))
 
 
-def schema_prompt(tables: Sequence[str]) -> str:
-    """기준선에 주는 글. 테이블 구조와 결과 표의 꼴만 있고 온톨로지에서 온 것은 없다."""
-    return _join([_SQL_INSTRUCTIONS + _SCHEMA_UNCLEAR + _SQL_RULES, _tables(tables)], {})
+def _table_shape(ontology: Ontology) -> str:
+    return "".join(f"- {rule.name}: {rule.description}\n" for rule in ontology.table_shape.values())
+
+
+def schema_prompt(ontology: Ontology, tables: Sequence[str]) -> str:
+    """기준선에 주는 글. 테이블 구조와 결과 표의 꼴만 있고, 온톨로지에서는 표의 모양만 싣는다."""
+    return _join([_SQL_INSTRUCTIONS + _SCHEMA_UNCLEAR + _SQL_RULES + _table_shape(ontology), _tables(tables)], {})
 
 
 def sql_prompt(ontology: Ontology, values: Values, tables: Sequence[str]) -> str:
@@ -170,7 +176,7 @@ def sql_prompt(ontology: Ontology, values: Values, tables: Sequence[str]) -> str
         "업무 규칙": [_plain(item) for item in ontology.rules.values()],
         "개체": [_plain(item) for item in ontology.concepts.values()],
     }
-    instructions = _SQL_INSTRUCTIONS + _UNCLEAR + _SQL_RULES + _USING_DEFINITIONS + _DEFINED_RULES
+    instructions = _SQL_INSTRUCTIONS + _UNCLEAR + _SQL_RULES + _table_shape(ontology) + _USING_DEFINITIONS + _DEFINED_RULES
     return _join([instructions, _tables(tables)], sections)
 
 

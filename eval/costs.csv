@@ -99,3 +99,6 @@ at,model,commit,set,methods,questions,rounds,calls,cost,note
 2026-12-28T02:15Z,claude-haiku-5-5,bd69d2b,dialogs/dev,ir,38,1,44,0.0448,대화를 이어서
 2026-12-28T03:22Z,claude-haiku-5-5,2792a9d,dev,ir,14,1,17,0.0340,문항을 골라 시험
 2026-12-28T03:49Z,claude-haiku-5-5,21212bb,dev,ir,9,3,34,0.0859,문항을 골라 시험
+2026-12-28T05:24Z,claude-haiku-5-5,f5b9434,dev,ir,16,3,62,0.1053,문항을 골라 시험
+2026-12-28T05:51Z,claude-haiku-5-5,a65a5f1,dev,ir,6,3,20,0.0384,문항을 골라 시험
+2026-12-28T06:14Z,claude-haiku-5-5,4cbea58,dev,ir,4,3,12,0.0249,문항을 골라 시험

@@ -848,10 +848,6 @@ UNFIT = [
         "type": "change", "time_dimension": "delivered_date", "shift": 1, "unit": "year", "output": "previous"}]}],
         "filters": [FIRST_HALF], "dimensions": [{"id": "delivered_date", "grain": "month"}]},
         "delivered_date의 기간을 비교하면서 같은 주문의 purchase_date로"),
-    Unfit("나눌 지표만 배송 월에 놓고 구매 기간을 걺", {
-        "metrics": [{"id": "order_count", "calc": [DIVIDE_BY_DELIVERED, *YEAR_CHANGE["calc"]]}],
-        "filters": [FIRST_HALF], "dimensions": [{"id": "purchase_date", "grain": "month"}]},
-        "delivered_date의 기간을 비교하면서 같은 주문의 purchase_date로"),
     Unfit("구매 월로 비교하면서 배송 월로도 나눔", {"metrics": [YEAR_CHANGE], "dimensions": [
         {"id": "purchase_date", "grain": "month"}, {"id": "delivered_date", "grain": "month"}]},
         "purchase_date의 기간을 비교하면서 같은 주문의 delivered_date로"),
@@ -896,6 +892,79 @@ def test_ir_that_does_not_fit_ontology_is_rejected(case: Unfit) -> None:
     assert problems.missing == []
     assert len(problems.rejected) == 1, problems.rejected
     assert case.reason in problems.rejected[0]
+
+
+BY_MONTH = {"id": "purchase_date", "grain": "month"}
+ARRIVED = {"id": "order_count", "name": "arrived", "split_by": {"purchase_date": "delivered_date"}}
+ARRIVED_IN_HALF = {**ARRIVED, "filters": [{**FIRST_HALF, "dimension": "delivered_date"}]}
+ORDERED_IN_HALF = {"id": "order_count", "filters": [FIRST_HALF]}
+SELLERS = {"id": "seller_count", "split_by": {"customer_state": "seller_state"}}
+
+
+def picks(dimension: str | dict[str, Any], op: str, value: Scalar | list[Scalar] | None = None) -> dict[str, Any]:
+    ref = {"id": dimension} if isinstance(dimension, str) else dimension
+    return {"kind": "dimension", "dimension": ref, "op": op, "value": value}
+
+
+def by_month(*metrics: dict[str, Any], filters: list[dict[str, Any]] | None = None, **rest: object) -> dict[str, Any]:
+    return {"metrics": list(metrics), "dimensions": [BY_MONTH], "filters": filters or [], **rest}
+
+
+def compared(type_: str, **operand: object) -> dict[str, Any]:
+    return {"id": "order_count", "name": "compared", "calc": [{"type": type_, "metric": "order_count", **operand}]}
+
+
+@pytest.mark.parametrize("ir", [
+    pytest.param(by_month(*ORDERS, ARRIVED, filters=[FIRST_HALF]), id="IR의 기간"),
+    pytest.param(by_month(*ORDERS, {**ARRIVED, "filters": [FIRST_HALF]}), id="지표의 기간"),
+    pytest.param(by_month(*ORDERS, ARRIVED_IN_HALF, filters=[FIRST_HALF]), id="두 날짜의 기간"),
+    pytest.param(by_month(*ORDERS, ARRIVED, filters=[{k: v for k, v in FIRST_HALF.items() if k != "end"}]), id="끝이 없는 기간"),
+    pytest.param(by_month(*ORDERS, ARRIVED, filters=[picks(BY_MONTH, "=", "2018-03-01")]), id="고른 달"),
+    pytest.param(by_month(*ORDERS, {**ARRIVED, "hidden": True}, filters=[FIRST_HALF], order_by=[{"by": "arrived"}]), id="숨긴 지표"),
+    pytest.param(by_month(*ORDERS, compared("minus", split_by=ARRIVED["split_by"]), filters=[FIRST_HALF]), id="뺄 지표"),
+    pytest.param(by_month(*ORDERS, compared("divide", split_by=ARRIVED["split_by"]), filters=[FIRST_HALF]), id="나눌 지표"),
+    pytest.param(by_month(*ORDERS, {**ARRIVED, "calc": [{"type": "moving_average", "along": "purchase_date", "n": 3}]},
+                          filters=[FIRST_HALF]), id="이동평균"),
+    pytest.param(by_month(*ORDERS, ARRIVED, filters=[FIRST_HALF],
+                          having=[{"dimension": "purchase_date", "op": "<", "value": "2018-07-01"}]), id="행을 고른 결과"),
+    pytest.param({**by_month(*ORDERS, {**ARRIVED, "split_by": {"month": "delivered_date"}}, filters=[FIRST_HALF]),
+                  "dimensions": [{**BY_MONTH, "name": "month"}]}, id="이름을 붙인 날짜"),
+    pytest.param({"metrics": [*ORDERS, SELLERS], "dimensions": [{"id": "customer_state"}],
+                  "filters": [picks("customer_state", "in", ["SP", "RJ"])]}, id="고객 주와 판매자 주"),
+    pytest.param({"metrics": [*ORDERS, {**SELLERS, "split_by": {"customer_city": "seller_city"}}],
+                  "dimensions": [{"id": "customer_city"}], "filters": [picks("customer_state", "=", "SP")]}, id="도시에 붙은 주"),
+])
+def test_conditions_on_a_replaced_dimension_are_rejected(ir: dict[str, Any]) -> None:
+    problems = validate(IR.model_validate(ir), ONTOLOGY)
+    assert problems.missing == []
+    assert len(problems.rejected) == 1, problems.rejected
+    assert "로 바꿔 나누면" in problems.rejected[0]
+
+
+def test_change_with_a_divisor_on_another_time_is_rejected() -> None:
+    raw = by_month({"id": "order_count", "calc": [DIVIDE_BY_DELIVERED, *YEAR_CHANGE["calc"]]}, filters=[FIRST_HALF])
+    rejected = validate(IR.model_validate(raw), ONTOLOGY).rejected
+    assert any("delivered_date의 기간을 비교하면서 같은 주문의 purchase_date로" in reason for reason in rejected)
+
+
+@pytest.mark.parametrize("ir", [
+    pytest.param(by_month(*ORDERS, ARRIVED), id="조건 없음"),
+    pytest.param(by_month(ORDERED_IN_HALF, ARRIVED_IN_HALF), id="지표마다 자기 날짜의 기간"),
+    pytest.param(by_month(ORDERED_IN_HALF, {**ARRIVED_IN_HALF, "calc": [
+        {"type": "divide", "metric": "order_count", "filters": [FIRST_HALF]}]}), id="자기 날짜의 기간으로 나눈 비율"),
+    pytest.param(by_month({**ORDERED_IN_HALF, "calc": [{"type": "minus", "metric": "order_count",
+        "split_by": ARRIVED["split_by"], "filters": ARRIVED_IN_HALF["filters"]}]}), id="자기 날짜의 기간으로 뺀 차이"),
+    pytest.param(by_month(*ORDERS, {**ARRIVED, "split_by": {"purchase_date": None}}, filters=[FIRST_HALF]), id="나누지 않은 전체"),
+    pytest.param(by_month(*ORDERS, ARRIVED, filters=[picks({"id": "purchase_date", "grain": "day_of_week"}, "=", 1)]),
+                 id="요일"),
+    pytest.param(by_month(*ORDERS, ARRIVED, filters=[picks("customer_state", "=", "SP")]), id="다른 차원의 조건"),
+    pytest.param({"metrics": [*ORDERS, SELLERS], "dimensions": [{"id": "customer_state"}], "filters": [FIRST_HALF]},
+                 id="주를 바꾸고 기간을 걺"),
+    pytest.param({"metrics": [*ORDERS, SELLERS], "dimensions": [{"id": "customer_state"}],
+                  "filters": [picks("customer_state", "is_not_null")]}, id="빈 값 조건"),
+])
+def test_conditions_of_each_metric_on_its_own_dimension_are_accepted(ir: dict[str, Any]) -> None:
+    assert validate(IR.model_validate(ir), ONTOLOGY) == Problems(missing=[], rejected=[])
 
 
 class Fit(NamedTuple):

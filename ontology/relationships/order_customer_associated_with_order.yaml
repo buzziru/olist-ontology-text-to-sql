@@ -7,6 +7,8 @@ source: order_customer
 target: order
 
 type: one_to_one
+min_targets: 1
+min_sources: 1
 
 description: >
   하나의 OrderCustomer 레코드는 하나의 Order에 연결된다.

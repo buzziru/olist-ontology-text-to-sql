@@ -338,7 +338,7 @@ def _narrowed(use: MetricUse, ontology: Ontology) -> tuple[_Scope, list[exp.Expr
 
 def _count_of(nodes: list[Node], scope: _Scope, ontology: Ontology) -> exp.Expr:
     """`nodes` 개체의 수. 여럿이면 서로 다른 조합을 센다."""
-    keys: list[exp.Expr] = [scope.column(node, name) for node in nodes for name in _identity(node, ontology)]
+    keys: list[exp.Expr] = [scope.column(node, name) for node in nodes for name in ontology.concepts[node.concept].counted_columns]
     entity = keys[0] if len(keys) == 1 else exp.Tuple(expressions=keys)
     return _AGGREGATES[Aggregation.COUNT_DISTINCT](entity).as_(VALUE, quoted=True)
 
@@ -347,12 +347,18 @@ def _identity(entity: Node, ontology: Ontology) -> tuple[str, ...]:
     return ontology.concepts[entity.concept].identity_columns
 
 
+def _per_columns(per: Per, ontology: Ontology) -> list[tuple[Node, str]]:
+    """`per`의 개체를 가르는 컬럼. 개체 하나로만 묶으면 하나로 세는 단위(`counted_by`)로 가른다."""
+    nodes = per_nodes(per, ontology)
+    if len(nodes) == 1:
+        return [(nodes[0], column) for column in ontology.concepts[nodes[0].concept].counted_columns]
+    return [(node, column) for node in nodes for column in _identity(node, ontology)]
+
+
 def _id_names(per: Per | None, ontology: Ontology) -> list[str]:
     if per is None:
         return []
-    count = len(per_dimensions(per, ontology)) or sum(
-        len(_identity(entity, ontology)) for entity in per_nodes(per, ontology)
-    )
+    count = len(per_dimensions(per, ontology) or _per_columns(per, ontology))
     return [f"id{i}" for i in range(count)]
 
 
@@ -365,7 +371,7 @@ def _per_keys(per: Per | None, scope: _Scope, ontology: Ontology) -> list[exp.Ex
         return []
     if refs := per_dimensions(per, ontology):
         return [_linked_value(ref, scope, ontology) for ref in refs]
-    return [scope.column(node, column) for node in per_nodes(per, ontology) for column in _identity(node, ontology)]
+    return [scope.column(node, column) for node, column in _per_columns(per, ontology)]
 
 
 def _linked_value(ref: DimensionRef, scope: _Scope, ontology: Ontology) -> exp.Expr:

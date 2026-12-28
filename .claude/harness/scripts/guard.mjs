@@ -52,31 +52,10 @@ function roundWrite(root, cwd, filePath, content) {
   appendQueue(queuePath(root), e);
 }
 
-// 3-6: 사유가 검증인 에이전트를 부르면 평가 시작을 남긴다.
-function evalStart(root, name) {
-  if (agentReason(root, name) !== '검증') return;
-  // commit은 record.mjs checks가 다음 라운드 diff의 base로 쓴다(3-6, 3-7).
-  appendQueue(queuePath(root), { kind: 'eval-start', task: currentTask(root), agent: name, commit: git(['rev-parse', 'HEAD'], root) });
-}
-
 // 5절: 위임 원칙을 Agent 호출 결과 옆에 맥락으로 더한다. 막지 않는다.
 function delegationContext() {
   const text = fs.readFileSync(path.join(SCRIPTS, '..', 'context', 'delegation.md'), 'utf8').trim();
   process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext: text } }));
-}
-
-// 3-6: 브랜치를 만든 시각(reflog의 가장 오래된 줄). 없으면 범위의 첫 커밋 시각, 그것도 없으면 null.
-function branchStart(root, task, mb, head) {
-  try {
-    const last = git(['reflog', 'show', '--date=unix', '--format=%gd', 'refs/heads/' + task], root).split(/\r?\n/).filter(Boolean).at(-1);
-    const t = last && last.match(/@\{(\d+)\}$/);
-    if (t) return new Date(Number(t[1]) * 1000).toISOString();
-  } catch { /* reflog가 없으면 다음으로 */ }
-  try {
-    const first = mb && git(['log', '--reverse', '--format=%cI', mb + '..' + head], root).split(/\r?\n/).filter(Boolean)[0];
-    if (first) return new Date(first).toISOString();
-  } catch { /* 없으면 null */ }
-  return null;
 }
 
 // PR에 들어갈 커밋(head)을 임시 worktree로 꺼내 그 안에서 검사한다. 커밋하지 않은 변경이 판정에 섞이지 않게 한다.
@@ -134,7 +113,7 @@ function prChecks(root, task, head, tree) {
   }
 
   // 5. 모두 통과하면 pr 줄을 남긴다(3-6). harness는 평가받을 산출물이 없는 PR이다.
-  appendQueue(queuePath(root), { kind: 'pr', task, start: branchStart(root, task, range?.mb, head), harness: Boolean(skip) });
+  appendQueue(queuePath(root), { kind: 'pr', task, harness: Boolean(skip) });
 }
 
 // 따옴표 안의 글자를 같은 길이의 _로 가린다. 메시지 본문에 든 명령 글자를 명령으로 읽지 않기 위해서다.
@@ -188,7 +167,7 @@ function main(input) {
   const root = projectRoot(cwd);
   const ti = input.tool_input || {};
   if (input.tool_name === 'Write') { roundWrite(root, cwd, ti.file_path, ti.content); return evalWrite(root, cwd, input.agent_type, ti.file_path); }
-  if (input.tool_name === 'Agent') { evalStart(root, ti.subagent_type); return delegationContext(); }
+  if (input.tool_name === 'Agent') return delegationContext();
   // PowerShell 도구도 같은 명령 문자열(tool_input.command)로 본다. Windows에서는 Bash 대신 쓰인다.
   if (input.tool_name !== 'Bash' && input.tool_name !== 'PowerShell') return;
   const cmd = String(ti.command || '');

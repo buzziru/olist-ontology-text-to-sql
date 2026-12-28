@@ -62,7 +62,7 @@ NULL 칸에 "있음"이 없으면 지금 데이터에 NULL이 없다.
 | `seller_id` | VARCHAR | | 판매자 식별자 |
 | `shipping_limit_at` | TIMESTAMP | | 판매자가 배송업체에 넘겨야 하는 기한 |
 | `price` | DECIMAL(12,2) | | 항목의 판매 가격 |
-| `freight_value` | DECIMAL(12,2) | | 항목의 배송비 |
+| `freight_value` | DECIMAL(12,2) | | 상품 항목마다 청구된 배송비 |
 
 ### silver.order_payments
 
@@ -230,7 +230,7 @@ NULL은 비교할 값이 없다는 뜻이다. 시각 비교는 한쪽 시각이 
 | `seller_id` | VARCHAR | | 판매자 식별자 |
 | `shipping_limit_at` | TIMESTAMP | | 판매자가 배송업체에 넘겨야 하는 기한 |
 | `price` | DECIMAL(12,2) | | 상품 가격 |
-| `freight_value` | DECIMAL(12,2) | | 배송비 |
+| `freight_value` | DECIMAL(12,2) | | 상품 항목마다 청구된 배송비 |
 | `distance_km` | DOUBLE | 있음 | 고객과 판매자의 우편번호 대표 좌표 사이 지표면 최단 거리(km). 좌표가 없으면 NULL |
 | `shipped_within_state` | BOOLEAN | | 고객의 배송지 주와 판매자의 주가 같은지 |
 

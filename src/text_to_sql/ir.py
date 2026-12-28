@@ -476,14 +476,23 @@ def _number_range(op: Op, value: Scalar | list[Scalar]) -> tuple[_Bound, _Bound]
     return low, high
 
 
-def _filtered_dimensions(filters: list[Filter]) -> set[str]:
+type _Condition = tuple[str, Grain | None]
+
+
+def _condition(ref: DimensionRef) -> _Condition:
+    """차원과, 요일이나 시간대처럼 날짜에서 뽑은 값이면 그 단위. 구매일의 기간과 구매 요일은 서로 다른 조건이다."""
+    extracted = ref.grain if ref.grain is not None and ref.grain.is_extracted else None
+    return ref.id or ref.model_dump_json(exclude={"name"}), extracted
+
+
+def _filtered_dimensions(filters: list[Filter]) -> set[_Condition]:
     """차원 조건과 시간 범위를 건 차원을 모은다."""
-    found: set[str] = set()
+    found: set[_Condition] = set()
     for f in filters:
         if isinstance(f, TimeRangeFilter):
-            found.add(f.dimension)
+            found.add((f.dimension, None))
         elif isinstance(f, DimensionFilter):
-            found.add(f.dimension.id or f.dimension.model_dump_json(exclude={"name"}))
+            found.add(_condition(f.dimension))
     return found
 
 
@@ -621,8 +630,8 @@ class EntityDimension(Counted):
     `ntile`은 값이 큰 개체부터 개체 수가 같은 n개 등급으로 나눈 번호이고 1이 가장 크다. 개체 수가 나누어떨어지지
     않으면 앞 등급부터 하나씩 더 넣고, 값이 같으면 식별자나 차원값 순서로 나눈다. `smallest_first`이면 값이
     작은 쪽이 1이다. 셋은 함께 쓰지 않고, 셋 다 없으면 값 그대로 나눈다.
-    `cumulative_share`는 값이 큰 개체부터 더한 비중(%)으로 등급을 나누고 A, B, C로 적는다. ABC 분석은 [80, 95]이고, 80%
-    이하면 A, 95% 이하면 B, 나머지는 C다. 조건의 값에도 "A"처럼 적는다. 다른 셋과 함께 쓰지 않고, 비율이나
+    `cumulative_share`는 값이 큰 개체부터 더한 비중(%)으로 등급을 나누고 A, B, C로 적는다. [70, 90]이면 70% 이하가
+    A, 90% 이하가 B, 나머지가 C다. 조건의 값에도 "A"처럼 적는다. 다른 셋과 함께 쓰지 않고, 비율이나
     `minus`, `divide`를 붙인 값에는 쓰지 않는다.
     질문이 묶음을 부를 이름을 정했으면 `labels`에 1등급이나 값이 큰 쪽부터 모두 적는다. `bins`는 작은 구간부터 적는다.
     `top_percent` 하나로 나누면 상위와 나머지의 이름 둘이다. `bins`가 아니면 조건의 값에도 이 이름을 적는다.
@@ -791,9 +800,12 @@ _SPLIT_BY = """이 지표만 결과의 차원과 다른 차원으로 나눈다.
 나눈 행에 그달에 도착한 주문 수를 놓는다. 지표마다 세는 대상이 달라 도시나 주 같은 차원이 여럿이면, 질문이 따로
 말하지 않는 한 각 지표를 그 대상의 차원으로 나눈다. `grain`과 `bins`는 결과의 차원을 따르고, 대신 쓸 차원은 값의
 종류(시간, 수치, 범주)가 같아야 한다. 도시와 주를 `dimensions`에 모두 적었으면 둘을 함께 바꾼다. 값이 `null`이면 그
-차원으로 나누지 않은 값을 모든 행에 놓는다(요일별 비율 옆의 전체 비율). IR의 `filters`는 달리 나눈 지표에도 그대로
-걸린다. 고객 주를 SP로 좁히면 판매자 주로 나눈 값도 SP 고객의 주문만 세고, 나누지 않은 비율도 전국이 아니라 SP의
-비율이 된다. 결과 행만 고르려면 `DimensionHaving`을 쓴다."""
+차원으로 나누지 않은 값을 모든 행에 놓는다(요일별 비율 옆의 전체 비율).
+
+바꾸기 전 차원에 거는 조건은 IR의 `filters`에 두지 않고, 지표마다 자기 차원에 적는다. 2018년의 월별 주문 수와 그달에
+도착한 주문 수면, 주문 수의 `filters`에는 purchase_date의 2018년을, 도착한 주문 수의 `filters`에는 delivered_date의
+2018년을 적는다. 그 밖의 조건은 IR의 `filters`에 두며, 달리 나눈 지표와 `null`로 나누지 않은 지표에도 걸린다.
+고객 주를 SP로 좁히면 나누지 않은 비율도 전국이 아니라 SP의 비율이 된다."""
 type SplitBy = Annotated[dict[str, str | None], Field(description=_SPLIT_BY)]
 
 
@@ -1121,7 +1133,8 @@ class ValueAggregate(Measure, _ValueSummary):
     """개체마다 하나인 차원값을 집계한 결과의 지표 열.
 
     `per`는 질문이 한 번씩 세는 대상이다. 그 대상 하나에 수치나 기간이 여럿이면 `per`를 바꾸지 않고
-    `EntityMetric`으로 먼저 하나로 모은다. 가짓수로 셀 범주가 여럿이면 `per`를 그 값이 속한 개체로 둔다. 같은 값도
+    `EntityMetric`으로 먼저 하나로 모은다. `one_per`가 있는 값을 그 조합마다 한 번씩 세는 질문이면 모으지 않고 `per`에
+    그 개체를 모두 적는다. 가짓수로 셀 범주가 여럿이면 `per`를 그 값이 속한 개체로 둔다. 같은 값도
     `per`에 따라 평균이 다르다. 고객의 마지막 구매 후 경과일은 per customer면 고객 평균이고 per order면 주문이 많은
     고객을 그만큼 더 센 평균이다. `neighbor`를 적은 `elapsed`만 per order로 적어도 구매마다 센다.
 
@@ -1249,13 +1262,14 @@ class DimensionHaving(_Model):
 
 class Spread(_Model):
     """차원 하나의 값을 열로 놓은 교차표. 나머지 차원은 행에 남고, 칸에는 지표 하나의 값이 들어간다.
+    표 모양의 규칙에 따라 열로 둘 차원을 여기에 적는다. 구간으로 묶은 차원도 적을 수 있다.
 
-    `dimension`은 `dimensions`의 참조 이름이다. `n`은 열로 놓을 값의 수이고, `calc`를 하기 전의 지표를 그
+    `dimension`은 `dimensions`의 참조 이름이다. `n`은 열로 놓을 값의 수이고, 칸에 넣는 지표를 `calc`를 하기 전에 그
     차원으로만 나눠 구한 값이 큰 것부터 고른다. 이때 빈 값은 고르지 않는다. 주문 요일을 행으로, 주문이 많은 고객
     주 3개를 열로 보려면 `dimensions`에 주문 요일과 customer_state를 두고 `spread`에 customer_state와 3을
-    적는다. 그 차원에 `having`을 걸면 조건에 맞는 값에서 고른다. `n`이 없으면 모든 값이 열이 된다. 질문이 열이나
-    교차표를 말했을 때만 쓴다. "표로 보여 줘"만으로는 쓰지 않는다. 그때는 두 차원을 모두 행으로 둔다. 열마다
-    조건을 적을 수 있으면 지표별 `filters`로도 된다. 집계할 행이 없는 칸은 개수와 합, 그 비중이면 0이고 그 밖의
+    적는다. 다른 지표로 고르려면 `n`을 비우고, 그 지표의 순위를 `hidden`으로 두고 `having`으로 고른다. 그 차원에
+    `having`을 걸면 조건에 맞는 값에서 고른다. `n`이 없으면 모든 값이 열이 된다. 열마다 조건을 적을 수 있으면 지표별
+    `filters`로도 된다. 차이나 증감률을 함께 내면 `spread` 대신 지표별 `filters`와 `calc`로 적는다. 집계할 행이 없는 칸은 개수와 합, 그 비중이면 0이고 그 밖의
     지표는 빈 값이다. 지표에 `having`을 걸면 조건에 맞지 않는 칸과 집계할 행이 없는 칸이 모두 빈 값이다.
     """
 
@@ -1383,8 +1397,19 @@ def _with_split_aligned(measure: object, refs: dict[str, str]) -> object:
     return aligned
 
 
-def _with_divisors_split(metrics: list[Any]) -> list[Any]:
-    """`split_by`를 적지 않은 나눌 지표에, 열에 하나뿐인 같은 지표의 `split_by`를 적는다."""
+def _conditioned(calc: dict[Any, Any], refs: dict[str, str]) -> set[str]:
+    """`filters`가 조건을 건 결과 차원의 참조 이름."""
+    filters = calc.get("filters")
+    given = [item.get("dimension") for item in filters if isinstance(item, dict)] if isinstance(filters, list) else []
+    ids = [item.get("id") if isinstance(item, dict) else item for item in given]
+    return {refs[id_] for id_ in ids if isinstance(id_, str) and id_ in refs}
+
+
+def _with_divisors_split(metrics: list[Any], refs: dict[str, str]) -> list[Any]:
+    """`split_by`를 적지 않은 나눌 지표에, 열에 하나뿐인 같은 지표의 `split_by`를 적는다.
+
+    나눌 지표가 바꾸기 전 차원에 조건을 걸었으면 그 차원으로 나누는 것이라 따르지 않는다.
+    """
     columns = [metric for metric in metrics if isinstance(metric, dict) and not metric.get("calc")]
     ids = [metric.get("id") for metric in columns]
     splits = {
@@ -1397,7 +1422,9 @@ def _with_divisors_split(metrics: list[Any]) -> list[Any]:
         if not isinstance(calc, dict) or calc.get("type") != "divide" or "split_by" in calc:
             return calc
         target = calc.get("metric")
-        return {**calc, "split_by": splits[target]} if isinstance(target, str) and target in splits else calc
+        if not isinstance(target, str) or target not in splits or _conditioned(calc, refs) & splits[target].keys():
+            return calc
+        return {**calc, "split_by": splits[target]}
 
     return [
         {**metric, "calc": [follow(calc) for calc in metric["calc"]]}
@@ -1455,7 +1482,7 @@ class IR(_Model):
             return data
         refs = _dimension_refs(data.get("dimensions") or [])
         metrics = [_with_split_aligned(metric, refs) for metric in data["metrics"]]
-        return {**data, "metrics": _with_divisors_split(metrics)}
+        return {**data, "metrics": _with_divisors_split(metrics, refs)}
 
     @model_validator(mode="before")
     @classmethod
@@ -1672,11 +1699,12 @@ class IR(_Model):
                     "나누어질 지표와 나눌 지표의 orders가 다르다. 일부 상태의 비율이면 둘 다 all로 두고 "
                     "나누어질 지표의 filters에 주문 상태를 건다"
                 )
-            split = {d.id for d in part.split(self.dimensions) if isinstance(d, DimensionRef) and d.id is not None}
-            matched = _filtered_dimensions([*self.filters, *part.filters]) | split
+            rows = [*part.split(self.dimensions), *divide.split(self.dimensions)]
+            matched = _filtered_dimensions([*self.filters, *part.filters])
+            matched |= {_condition(d) for d in rows if isinstance(d, DimensionRef)}
             if unmatched := _filtered_dimensions(divide.filters) - matched:
                 raise ValueError(
-                    f"나눌 지표에만 조건을 건 차원이 있다: {sorted(unmatched)}. 나누어질 지표에도 조건을 건다"
+                    f"나눌 지표에만 조건을 건 차원이 있다: {sorted({name for name, _ in unmatched})}. 나누어질 지표에도 조건을 건다"
                 )
 
     @property

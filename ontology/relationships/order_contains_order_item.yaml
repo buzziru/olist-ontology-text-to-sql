@@ -11,6 +11,8 @@ description: >
   각각의 order_item은 하나의 order에 속한다.
 
 type: one_to_many
+min_targets: 0
+min_sources: 1
 
 null_label: 상품 없는 주문
 

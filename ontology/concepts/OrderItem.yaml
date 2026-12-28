@@ -80,7 +80,7 @@ attributes:
 
   - id: freight_value
     name: Freight Value
-    description: 개별 주문 항목에 부과된 배송비 금액
+    description: 상품 항목마다 고객에게 청구된 배송비. 한 주문에서 같은 판매자에게 여러 개를 사도 항목마다 따로 청구된다.
     source:
       table: gold.fact_order_items
       column: freight_value

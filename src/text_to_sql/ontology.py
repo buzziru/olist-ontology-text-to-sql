@@ -56,6 +56,7 @@ class RuleRef(_Model):
 
 class Identity(_Model):
     attribute: Names
+    counted_by: Names | None = None
     description: Text
 
 
@@ -100,6 +101,11 @@ class Concept(_Model):
         return tuple(self.attribute(id_).source.column for id_ in self.identity.attribute)
 
     @property
+    def counted_columns(self) -> tuple[str, ...]:
+        """개체를 셀 때 하나로 보는 컬럼. `counted_by`가 없으면 식별자다."""
+        return tuple(self.attribute(id_).source.column for id_ in self.identity.counted_by or self.identity.attribute)
+
+    @property
     def identity_table(self) -> str:
         return self.attribute(self.identity.attribute[0]).source.table
 
@@ -124,6 +130,8 @@ class Relationship(_Model):
     source: Text
     target: Text
     type: Literal["one_to_many", "many_to_one", "one_to_one"]
+    min_targets: Literal[0, 1] | None = None
+    min_sources: Literal[0, 1] | None = None
     null_label: Text | None = None
     mapping: DirectMapping | ViaMapping
 
@@ -208,6 +216,7 @@ class TimeDimension(_Dimension):
     aliases: list[Text | GrainAlias]
     source: AttributeRef
     data_type: Literal["timestamp", "date"]
+    is_start: bool = False
     time_grains: Annotated[list[Annotated[Grain, Field(strict=False)]], Field(min_length=1)]
 
     @property
@@ -474,6 +483,7 @@ class Ontology:
     ambiguous_terms: dict[str, AmbiguousTerm]
     defined_terms: dict[str, DefinedTerm]
     calculation_rules: dict[str, CalculationRule]
+    table_shape: dict[str, CalculationRule]
     reference_dates: dict[str, ReferenceDate]
     parameters: dict[str, Parameter]
     excluded_columns: dict[str, ExcludedColumns]
@@ -608,6 +618,7 @@ SECTIONS = {
     "ambiguous_terms": _Section("glossary.yaml", AmbiguousTerm, "ambiguous_terms", "term"),
     "defined_terms": _Section("glossary.yaml", DefinedTerm, "defined_terms", "term"),
     "calculation_rules": _Section("calculation_rules.yaml", CalculationRule, "calculation_rules", "name"),
+    "table_shape": _Section("table_shape.yaml", CalculationRule, "table_shape", "name"),
     "reference_dates": _Section("ontology.yaml", ReferenceDate, "reference_dates"),
     "parameters": _Section("ontology.yaml", Parameter, "parameters"),
     "excluded_columns": _Section("excluded_columns.yaml", ExcludedColumns, "excluded_columns"),
@@ -686,6 +697,7 @@ def _connection_problems(ontology: Ontology) -> Iterator[str]:
             yield f"{id_}: applies_when이 자기 자신으로 돌아온다"
     for item in ontology.relationships.values():
         yield from _via_problems(item, ontology.relationships)
+        yield from _minimum_problems(item)
     first = next(iter(ontology.concepts))
     if apart := sorted(ontology.concepts.keys() - ontology.graph.paths_from(first).keys()):
         yield f"{first}에서 직접 관계로 닿지 않는 개념: {apart}"
@@ -753,6 +765,7 @@ def _missing_in_concepts(ontology: Ontology) -> Iterator[str]:
         if len(_attributes(id_, ontology)) != len(item.attributes):
             yield f"{id_}: 속성 id가 겹친다"
         yield from _missing_attributes(id_, id_, item.identity.attribute, ontology)
+        yield from _missing(f"{id_}.counted_by", item.identity.counted_by or [], item.identity.attribute)
         for attribute in item.attributes:
             yield from _missing(f"{id_}.{attribute.id}", attribute.one_per or [], ontology.concepts)
     for id_, item in ontology.relationships.items():
@@ -873,6 +886,18 @@ def _via_problems(item: Relationship, relationships: dict[str, Relationship]) ->
         yield f"{item.id}: via의 관계가 source에서 target까지 이어지지 않는다"
     if item.type != chained_type([step.type for step in steps]):
         yield f"{item.id}: type이 via의 관계들을 이은 결과와 다르다"
+
+
+def _minimum_problems(item: Relationship) -> Iterator[str]:
+    minimums = (item.min_targets, item.min_sources)
+    if isinstance(item.mapping, ViaMapping):
+        if minimums != (None, None):
+            yield f"{item.id}: min_targets와 min_sources는 직접 관계에만 적는다"
+        return
+    if None in minimums:
+        yield f"{item.id}: 직접 관계에는 min_targets와 min_sources를 모두 적는다"
+    elif (item.min_targets == 0) != (item.null_label is not None):
+        yield f"{item.id}: null_label은 min_targets가 0일 때만, 0이면 꼭 적는다"
 
 
 def chained_type(types: Iterable[str]) -> str:

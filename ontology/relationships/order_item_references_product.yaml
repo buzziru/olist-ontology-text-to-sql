@@ -7,6 +7,8 @@ source: order_item
 target: product
 
 type: many_to_one
+min_targets: 1
+min_sources: 1
 
 description: >
   하나의 order_item은 하나의 product를 참조한다.

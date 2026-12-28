@@ -1254,22 +1254,55 @@ class Divided(NamedTuple):
     split_by: dict[str, str | None]
 
 
+IN_SP = {"kind": "dimension", "dimension": {"id": "seller_state"}, "op": "=", "value": "SP"}
 DIVIDED = {
     "열의 기준을 따름": Divided([BY_SELLER], {}, {"customer_state": "seller_state"}),
     "나눌 지표에 따로 적음": Divided([BY_SELLER], {"split_by": {}}, {}),
     "같은 지표의 열이 둘": Divided([BY_SELLER, {"id": "seller_count", "name": "reached"}], {}, {}),
     "나누지 않은 열": Divided([{"id": "seller_count", "split_by": {"customer_state": None}}], {}, {}),
+    "바꾸기 전 차원에 조건을 검": Divided(
+        [BY_SELLER], {"filters": [{"kind": "dimension", "dimension": {"id": "customer_state"}, "op": "=", "value": "SP"}]}, {}),
+    "바꾼 차원에 조건을 검": Divided(
+        [{**BY_SELLER, "filters": [IN_SP]}], {"filters": [IN_SP]}, {"customer_state": "seller_state"}),
 }
 
 
 @pytest.mark.parametrize("case", DIVIDED.values(), ids=DIVIDED.keys())
 def test_divisor_is_split_like_its_column(case: Divided) -> None:
     divide = {"type": "divide", "metric": "seller_count"} | case.divisor
-    ratio = {"id": "order_count", "name": "ratio", "calc": [divide]}
+    ratio = {"id": "order_count", "name": "ratio", "filters": case.divisor.get("filters", []), "calc": [divide]}
     ir = IR.model_validate({"metrics": [*case.columns, ratio], "dimensions": [{"id": "customer_state"}]})
     last = ir.metrics[-1]
     assert isinstance(last, MetricRef)
     assert [calc.split_by for calc in last.calc if isinstance(calc, Divide)] == [case.split_by]
+
+
+PURCHASED = {
+    "기간": {"kind": "time_range", "dimension": "purchase_date", "start": "2018-01-01", "end": "2018-07-01"},
+    "고른 달": {"kind": "dimension", "dimension": {"id": "purchase_date", "grain": "month"}, "op": "=", "value": "2018-01-01"},
+    "요일": {"kind": "dimension", "dimension": {"id": "purchase_date", "grain": "day_of_week"}, "op": "=", "value": 1},
+    "시간대": {"kind": "dimension", "dimension": {"id": "purchase_date", "grain": "hour"}, "op": ">=", "value": 18},
+}
+KIND = {"기간": "날짜", "고른 달": "날짜", "요일": "요일", "시간대": "시간대"}
+ROWS = {"month": "날짜", "day_of_week": "요일", "hour": "시간대"}
+
+
+@pytest.mark.parametrize("grain", ROWS)
+@pytest.mark.parametrize("of_divisor", PURCHASED)
+@pytest.mark.parametrize("of_dividend", [None, *PURCHASED])
+@pytest.mark.parametrize("on_ir", [False, True], ids=["지표에 검", "IR에 검"])
+def test_condition_of_the_divisor_is_matched_by_the_same_kind(
+    grain: str, of_divisor: str, of_dividend: str | None, on_ir: bool,
+) -> None:
+    given = [PURCHASED[of_dividend]] if of_dividend else []
+    divide = {"type": "divide", "metric": "order_count", "filters": [PURCHASED[of_divisor]]}
+    raw = {"metrics": [{"id": "product_amount", "filters": [] if on_ir else given, "calc": [divide]}],
+           "filters": given if on_ir else [], "dimensions": [{"id": "purchase_date", "grain": grain}]}
+    if KIND[of_divisor] in (ROWS[grain], KIND.get(of_dividend or "")):
+        IR.model_validate(raw)
+    else:
+        with pytest.raises(ValueError, match=ONLY_DIVISOR):
+            IR.model_validate(raw)
 
 
 def test_split_by_an_unknown_dimension_is_still_rejected() -> None:

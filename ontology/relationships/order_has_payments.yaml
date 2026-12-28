@@ -6,6 +6,8 @@ source: order
 target: payment
 
 type: one_to_many
+min_targets: 0
+min_sources: 1
 
 null_label: 결제 기록 없음
 

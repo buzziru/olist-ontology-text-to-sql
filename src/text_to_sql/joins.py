@@ -15,6 +15,7 @@ from text_to_sql.ir import (
     DimensionFilter,
     DimensionRef,
     EntityDimension,
+    EntityMetric,
     Filter,
     FromResult,
     HasGroup,
@@ -35,6 +36,7 @@ from text_to_sql.ontology import (
     PRODUCT,
     PURCHASE_NUMBER,
     AttributeRef,
+    BaseMetric,
     CategoryDimension,
     Ontology,
     RuleRef,
@@ -94,6 +96,7 @@ class JoinPlan:
     """`joins`는 `base`에서 시작하는 `LEFT JOIN`의 순서다.
 
     `distinct_key`가 있으면 이 컬럼들과 차원 값의 조합마다 한 행만 남긴 뒤 집계한다.
+    `multiplies_rows`는 차원을 조인하면서 `base`의 행이 늘어나는지다.
     """
 
     base: Node
@@ -101,6 +104,7 @@ class JoinPlan:
     row_filters: list[Filter]
     exists_filters: list[ExistsFilter]
     distinct_key: tuple[str, ...] | None
+    multiplies_rows: bool
 
 
 def nearest_column(node: Node, column: str, joins: list[Join], copies: Copies) -> tuple[Node, str]:
@@ -149,6 +153,7 @@ class _Aggregate:
     aggregation: Aggregation
     base: Node
     key: tuple[str, ...]
+    unit: tuple[str, ...] | None
     default_rules: list[str]
 
 
@@ -268,6 +273,36 @@ def aggregation_of(metric: Aggregated, ontology: Ontology) -> Aggregation:
     return item.aggregation
 
 
+def _unit_of_metric(metric: BaseMetric, ontology: Ontology) -> tuple[str, ...] | None:
+    """원천의 행보다 굵은 단위마다 값이 하나인 평균과 중앙값에서, 한 번씩 셀 단위의 컬럼."""
+    if metric.aggregation not in (Aggregation.AVG, Aggregation.MEDIAN):
+        return None
+    concept = ontology.concepts[metric.grain.concept]
+    columns = [metric.source.column] if isinstance(metric.source.column, str) else metric.source.column
+    units = {
+        tuple(attribute.one_per or ())
+        for attribute in concept.attributes
+        if attribute.source.table == metric.source.table and attribute.source.column in columns
+    }
+    if len(units) == 1 and (entities := units.pop()):
+        return tuple(column for id_ in entities for column in ontology.concepts[id_].identity_columns)
+    return concept.counted_columns if concept.identity.counted_by else None
+
+
+def _unit_of_values(metric: ValueAggregate | ValueDivisor, row: str, ontology: Ontology) -> tuple[str, ...] | None:
+    """`counted_by`가 있는 개체 자신의 값을 모을 때 한 번씩 셀 컬럼. 이어진 다른 개체의 값은 짝마다 다를 수 있어 없다."""
+    concept = ontology.concepts[row]
+    if not concept.identity.counted_by:
+        return None
+    if isinstance(metric.of, EntityMetric):
+        return concept.counted_columns
+    values = value_dimensions(metric, ontology)
+    if not values:
+        return None
+    own = all(node.concept == row for value in values for node in dimension_nodes(value, ontology))
+    return concept.counted_columns if own else None
+
+
 def _aggregate(metric: Aggregated, ontology: Ontology) -> _Aggregate:
     """개체가 주문 하나에 속하면 차원값의 집계도 배송 완료 주문만 세는 것이 기본이다."""
     if not isinstance(metric, str):
@@ -277,6 +312,7 @@ def _aggregate(metric: Aggregated, ontology: Ontology) -> _Aggregate:
             aggregation=aggregation_of(metric, ontology),
             base=identity_node(row, ontology),
             key=ontology.concepts[row].identity_columns,
+            unit=_unit_of_values(metric, row, ontology),
             default_rules=[VALID_ORDER.rule] if in_one_order(row, ontology) else [],
         )
     (item,) = ontology.base_metrics(metric)
@@ -286,6 +322,7 @@ def _aggregate(metric: Aggregated, ontology: Ontology) -> _Aggregate:
         aggregation=aggregation_of(metric, ontology),
         base=Node(item.grain.concept, item.source.table),
         key=tuple(concept.attribute(id_).source.column for id_ in item.grain.attribute),
+        unit=_unit_of_metric(item, ontology),
         default_rules=[ref.rule for ref in item.default_filters],
     )
 
@@ -356,7 +393,8 @@ def plan_joins(
         joins=outer.joins,
         row_filters=row_filters,
         exists_filters=exists_filters,
-        distinct_key=item.key if fan_outs else None,
+        distinct_key=item.unit or (item.key if fan_outs else None),
+        multiplies_rows=bool(fan_outs),
     )
 
 

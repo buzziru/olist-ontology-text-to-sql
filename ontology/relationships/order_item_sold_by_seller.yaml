@@ -7,6 +7,8 @@ source: order_item
 target: seller
 
 type: many_to_one
+min_targets: 1
+min_sources: 1
 
 description: >
   하나의 Order Item은 하나의 Seller에 의해 판매된다.

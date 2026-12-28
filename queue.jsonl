@@ -1007,3 +1007,5 @@
 {"kind":"pr","date":"2026-12-28","at":"2026-12-28T01:56:29.319Z","task":"feat/multi-turn-finish","start":"2026-12-28T00:46:44.000Z","harness":false}
 {"kind":"eval-start","date":"2026-12-28","at":"2026-12-28T02:16:24.334Z","task":"feat/metric-units","agent":"code-evaluator","commit":"16a9aef3d507d4b65b090e8e12b0cf8d0acccc14"}
 {"kind":"eval-start","date":"2026-12-28","at":"2026-12-28T02:16:31.883Z","task":"feat/metric-units","agent":"pr-reviewer","commit":"16a9aef3d507d4b65b090e8e12b0cf8d0acccc14"}
+{"kind":"round","date":"2026-12-28","at":"2026-12-28T02:17:58.174Z","task":"feat/metric-units","n":1,"counts":[1,1]}
+{"kind":"eval-start","date":"2026-12-28","at":"2026-12-28T02:19:53.882Z","task":"feat/metric-units","agent":"code-evaluator","commit":"b1439efab06d0d3b302649702948a47d3023a82f"}

@@ -8,6 +8,7 @@ from rule_sql import LOADED as ONTOLOGY
 from text_to_sql.compiler import compile_ir
 from text_to_sql.display import display_value
 from text_to_sql.ir import IR, Display
+from text_to_sql.validate import validate
 
 
 class Shown(NamedTuple):
@@ -95,3 +96,31 @@ def test_rounded_shares_say_that_the_sum_can_differ(case: Noted) -> None:
     metric = {"id": "product_amount", "name": "비율", "calc": case.calc, "display": case.display}
     notes = compile_ir(IR.model_validate({"metrics": [metric], "dimensions": [YEAR], **case.rest}), ONTOLOGY).notes
     assert any("100%와 조금 다를 수 있다" in note for note in notes) == case.is_noted
+
+
+class PercentUse(NamedTuple):
+    metric: dict[str, Any]
+    is_ratio: bool
+
+
+CHANGE = {"type": "change", "time_dimension": "purchase_date", "shift": 1, "unit": "year"}
+PER_ORDER = {"name": "값", "aggregate": "median", "per": "order"}
+PERCENT_USES = {
+    "비율 지표": PercentUse({"id": "late_delivery_rate"}, True),
+    "비중": PercentUse({"id": "product_amount", "name": "값", "calc": [SHARE]}, True),
+    "증감률": PercentUse({"id": "product_amount", "name": "값", "calc": [
+        {**CHANGE, "output": "pct_change"}]}, True),
+    "개체마다 나눈 값": PercentUse(
+        {**PER_ORDER, "of": {"metric": "freight_amount", "divide": {"metric": "product_amount"}}}, True),
+    "금액": PercentUse({"id": "product_amount"}, False),
+    "증감액": PercentUse({"id": "product_amount", "name": "값", "calc": [
+        {**CHANGE, "output": "difference"}]}, False),
+    "개체마다의 금액": PercentUse({**PER_ORDER, "of": {"metric": "freight_amount"}}, False),
+}
+
+
+@pytest.mark.parametrize("case", PERCENT_USES.values(), ids=PERCENT_USES.keys())
+def test_percent_is_only_for_ratios(case: PercentUse) -> None:
+    year = {"kind": "time_range", "dimension": "purchase_date", "start": "2018-01-01", "end": "2018-07-01"}
+    ir = IR.model_validate({"metrics": [{**case.metric, "display": PERCENT}], "dimensions": [STATE], "filters": [year]})
+    assert [("비율에만" in problem) for problem in validate(ir, ONTOLOGY).rejected] == [True] * (not case.is_ratio)

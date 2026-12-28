@@ -1051,7 +1051,7 @@ _CALC_CHAINS = frozenset(
 
 
 class Display(_Model):
-    """지표 열을 보일 때의 단위와 반올림. 질문이 말했을 때만 적는다(천 헤알 단위로, 소수 첫째 자리까지, 퍼센트로).
+    """지표 열을 보일 때의 단위와 반올림. 질문이 말했을 때만 적는다(천 헤알 단위로, 소수 첫째 자리까지, 몇 퍼센트).
 
     보일 때만 바꾸고 `filters`, `having`, `order_by`와 계산에는 바꾸지 않은 값을 쓴다. 조건의 값도 바꾸지 않은 단위로
     적는다. `unit`은 thousand면 천, ten_thousand면 만, million이면 백만으로 나누고, percent면 비율에 100을 곱한다.

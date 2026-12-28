@@ -11,7 +11,7 @@ from typing import Any
 
 from pydantic import BaseModel
 
-from text_to_sql.ir import IR
+from text_to_sql.ir import IR, Display
 from text_to_sql.values import Op
 
 type Row = tuple[object, ...]
@@ -168,6 +168,8 @@ def ir_key(model: IR) -> str:
             item["value"] = _unordered(item["value"])
         if item.get("filters"):
             item["filters"] = _sorted_filters(item["filters"])
+        if item.get("unit") == "percent" and "decimals" in item:
+            item["decimals"] = Display.model_validate(item).rounds_to
         return {k: v for k, v in item.items() if k != "name"}
 
     def dump(node: BaseModel) -> _Item:

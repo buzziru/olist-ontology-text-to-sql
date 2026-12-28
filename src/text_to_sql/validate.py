@@ -31,6 +31,7 @@ from text_to_sql.ir import (
     ResultMetric,
     RunningTotal,
     SegmentFilter,
+    Share,
     Step,
     TimeRangeFilter,
     ValueAggregate,
@@ -93,7 +94,7 @@ def validate(ir: IR, ontology: Ontology) -> Problems:
         return Problems([], ["from_result: 이어받을 앞 결과가 없다"])
     checks = [
         ir_params_problems, _dimension_problems, _pair_problems, ir_value_problems, ir_per_problems, ir_order_problems,
-        ir_calc_problems, _top_problems, _spread_problems,
+        ir_calc_problems, _top_problems, _spread_problems, _display_problems,
     ]
     rejected = [problem for check in checks for problem in check(ir, ontology)]
     return Problems([], list(dict.fromkeys(rejected or _join_problems(ir, ontology))))
@@ -508,6 +509,27 @@ def ir_calc_problems(ir: IR, ontology: Ontology) -> Iterator[str]:
         blank = metric.hidden or any(isinstance(calc, BLANK_IN_TOTALS) for calc in metric.calc)
         if ir.totals == "shown" and not blank:
             yield from _shown_total_problems(metric, ontology)
+
+
+def _display_problems(ir: IR, ontology: Ontology) -> Iterator[str]:
+    for metric in ir.shown_metrics:
+        if metric.display is None or metric.display.unit != "percent" or _shows_ratio(metric, ontology):
+            continue
+        yield f"{metric.ref}: percent는 비율에만 쓴다. 비중이나 비율을 물었으면 그 계산을 적고, 아니면 display를 뺀다"
+
+
+def _shows_ratio(metric: ResultMetric, ontology: Ontology) -> bool:
+    if any(
+        isinstance(calc, (Share, Divide)) or (isinstance(calc, Change) and calc.output == "pct_change")
+        for calc in metric.calc
+    ):
+        return True
+    if isinstance(metric, MetricRef):
+        return _is_ratio(metric.id, ontology)
+    of = metric.of
+    return isinstance(of, EntityMetric) and (
+        of.divide is not None or (isinstance(of.metric, str) and _is_ratio(of.metric, ontology))
+    )
 
 
 def _is_ratio(metric: str, ontology: Ontology) -> bool:

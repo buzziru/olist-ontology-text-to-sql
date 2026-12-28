@@ -4,7 +4,7 @@
 
 ## 지금 상태
 
-- PR 81(백엔드)까지 병합됐다(`main`은 `3b2352d`). PR 2(Cloud Run 배포)를 `claude/funny-lovelace-ui1o45`에서 하고 있다. 사용자가 Cloud Shell에서 `deploy/setup.sh`를 돌리고 프로젝트 번호를 알려 주기를 기다린다. 받으면 `.github/workflows/deploy.yml`의 `PROJECT_NUMBER`에 적고, 병합 전에 확인하려고 이 브랜치의 push에서도 잠시 배포를 돌린다(PR을 열기 전에 뺀다).
+- PR 81(백엔드)까지 병합됐다(`main`은 `3b2352d`). PR 2(Cloud Run 배포)를 `claude/funny-lovelace-ui1o45`에서 하고 있다. 첫 배포와 방문자 구분 확인, 평가와 검토를 마쳤다. 콜드 스타트를 재면 `_workspace/tmp/claude/funny-lovelace-ui1o45/body.md`로 PR을 연다. 공개 주소는 `https://demo-api-845319709726.us-central1.run.app`이다. 병합 뒤 사용자가 `deploy/setup.sh`를 한 번 더 돌려야 배포가 `main`으로 제한된다.
 - Google Cloud 프로젝트 id는 `olist-ontology`, 데모의 Claude 키는 개발에 쓰는 키와 같은 것(둘 다 사용자 결정).
 - 저장소 이름은 `buzziru/olist-ontology-text-to-sql`이지만 이 클라우드 세션의 `gh api`는 `buzziru/text-to-sql`을 쓴다.
 

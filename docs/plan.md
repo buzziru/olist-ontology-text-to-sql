@@ -71,13 +71,14 @@
 ## 데모 배포
 
 - 프런트엔드: Vercel의 Next.js(TypeScript). 질문 입력, 예시 질문, IR, SQL, 결과 표, 차트, 요약을 보여 준다. 구현은 에이전트에게 맡기고 사용자는 검토한다.
-- 백엔드: Google Cloud Run에 올린 FastAPI(`src/text_to_sql/api.py`). 최소 인스턴스를 0으로 두어 무료 한도 안에서 쓴다. 주기적으로 깨우지 않고, 쉬다가 처음 부르면 늦다는 것을 화면에 안내한다. 페이지를 열 때 `/health`를 한 번 불러 서버를 켜기 시작한다. Vercel을 거치지 않고 브라우저가 바로 부른다. 거치면 방문자의 IP를 가릴 수 없다.
+- 백엔드: Google Cloud Run에 올린 FastAPI(`src/text_to_sql/api.py`). `main`에 병합하면 GitHub Actions(`.github/workflows/deploy.yml`)가 배포한다. 최소 인스턴스를 0으로 두어 무료 한도 안에서 쓴다. 주기적으로 깨우지 않고, 쉬다가 처음 부르면 늦다는 것을 화면에 안내한다. 페이지를 열 때 `/health`를 한 번 불러 서버를 켜기 시작한다. Vercel을 거치지 않고 브라우저가 바로 부른다. 거치면 방문자의 IP를 가릴 수 없다.
 - DB: BigQuery에 bronze, silver, gold를 모두 올리고, 백엔드의 서비스 계정에는 gold를 읽는 권한만 준다. 연동하기 전까지는 gold만 담은 DuckDB 파일(`text_to_sql.export`)을 이미지에 함께 싣는다. DuckDB가 개발·평가의 정본이고, 컴파일러가 sqlglot으로 BigQuery 방언을 낸다.
 - 배포를 마치면 기록용 브랜치 `records`를 원격에서 지운다.
 - 비용과 오남용 방지: 방문자는 인사 담당자와 면접관으로 보고, 사용자 본인의 키로 돌린다.
   - Anthropic API 키의 workspace에 지출 한도를 건다(예: 월 $10).
   - 방문자와 하루의 질문 수를 Firestore에 세어 막는다. 상한은 `src/text_to_sql/limits.py`에 있다.
-  - Cloud Run에는 지출 상한을, BigQuery에는 하루 조회량 상한을 건다.
+  - Google Cloud 프로젝트에는 지출 상한(spend cap)을 건다. 할인 전 금액으로 판정해 무료 한도 안에서도 닿을 수 있으므로 너무 낮게 잡지 않는다.
+  - Cloud Run은 최대 인스턴스 수를 제한하고, BigQuery에는 하루 조회량 상한을 건다.
   - 예시 질문의 결과는 정적 JSON으로 Vercel에 함께 배포한다. 백엔드가 꺼져 있어도 바로 보이고, 호출 상한에 세지 않는다.
 
 ## 단계
@@ -122,8 +123,6 @@
 
 ### 6단계에서 먼저 확인할 것
 
-- **방문자의 IP**: Cloud Run이 접속한 IP를 `X-Forwarded-For`의 끝에 붙이는지 배포해서 본다. 아니면 방문자마다의 상한이 듣지 않는다.
-- **지출 상한**: 할인 전 금액으로 판정해 무료 한도 안의 사용까지 세는지 본다.
 - **BigQuery 방언**: 컴파일한 SQL을 BigQuery에서 실행해 고칠 곳을 찾는다. `IS NOT DISTINCT FROM`으로 한 조인이 되는지 먼저 본다.
 - **커넥터**: 이 저장소에서 꺼 둔 Vercel 커넥터를 켠다. `.claude/settings.json`의 `permissions.deny`에서 그 줄을 지운다. PC에서는 `.claude/settings.local.json`의 `deniedMcpServers`에서도 지운다.
 

@@ -15,6 +15,7 @@ git config core.hooksPath .claude/githooks   # 커밋할 때 ruff 검사(저장�
 uv run python src/load_data.py   # data/raw/*.csv → data/database.duckdb의 bronze 스키마
 uv run python -m text_to_sql.build   # sql/ → silver와 gold를 모두 다시 만들고 검사
 uv run python -m text_to_sql.export    # gold만 담은 배포용 DB(data/served.duckdb). Docker 이미지를 만들기 전에 돌린다
+bash deploy/setup.sh <프로젝트 id>   # Google Cloud에 데모의 자리를 만든다. 프로젝트마다 한 번, 소유자가 Cloud Shell에서 돌린다. 배포는 main에 병합하면 된다
 SIGNING_KEY=local ALLOWED_ORIGINS=http://localhost:3000 QUESTION_COUNTER=memory uv run uvicorn text_to_sql.api:from_environment --factory   # 질문 API를 로컬에서 띄우기. 키가 있어야 한다(아래 키 절)
 FIRESTORE_EMULATOR_HOST=<주소> uv run pytest -q tests/test_limits.py   # 질문 수 세기를 Firestore 에뮬레이터에서도 확인
 uv run python scripts/column_usage.py    # gold 컬럼마다 쓰이는 곳

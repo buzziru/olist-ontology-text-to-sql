@@ -4,7 +4,8 @@
 
 ## 지금 상태
 
-- PR 81(6단계 PR 1, 백엔드)까지 병합됐다(`main`은 `3b2352d`). 다음은 PR 2(Cloud Run 배포)다. 사용자가 Google Cloud 프로젝트와 결제 계정, 지출 한도를 준비하면 시작한다.
+- PR 81(백엔드)까지 병합됐다(`main`은 `3b2352d`). PR 2(Cloud Run 배포)를 `claude/funny-lovelace-ui1o45`에서 하고 있다. 사용자가 Cloud Shell에서 `deploy/setup.sh`를 돌리고 프로젝트 번호를 알려 주기를 기다린다. 받으면 `.github/workflows/deploy.yml`의 `PROJECT_NUMBER`에 적고, 병합 전에 확인하려고 이 브랜치의 push에서도 잠시 배포를 돌린다(PR을 열기 전에 뺀다).
+- Google Cloud 프로젝트 id는 `olist-ontology`, 데모의 Claude 키는 개발에 쓰는 키와 같은 것(둘 다 사용자 결정).
 - 저장소 이름은 `buzziru/olist-ontology-text-to-sql`이지만 이 클라우드 세션의 `gh api`는 `buzziru/text-to-sql`을 쓴다.
 
 ## 배포 계획(사용자 승인 2026-12-28)
@@ -20,11 +21,15 @@
 
 조사 기록: `_workspace/reads/main/deploy_vercel_gcp.md`, `deploy_others.md`, `deploy_hosts.md`.
 
-## 다음 작업 PR에 함께 넣을 것
+## PR 2의 기준
 
-- PR 2에 넣자고 사용자에게 제안함(답을 받지 못함): IPv6 주소를 /64로 묶어 방문자를 센다(`api.py`의 `_visitor`). Cloud Run의 최대 인스턴스 수를 작게 제한한다.
-- PR 1 평가 r2 F1: 약 2018년보다 긴 기간의 월평균이 잘린 시작부터 달을 세고, 잘렸다는 안내가 없다(`periods.py`의 `moved_back`).
-- PR 1 평가 r2 F2: 먼 과거와 비교할 때 말일과 비교했다는 틀린 안내가 나온다(`notes.py:331`).
+- `main`에 병합하면 키 파일 없이 자동으로 배포된다.
+- 공개 주소에서 질문과 후속 질문에 답한다.
+- 방문자의 IP가 구분된다: `X-Forwarded-For`를 꾸며도 상한을 피하지 못하고, 다른 곳에서 부르면 따로 센다. 고친 대화를 보내면 LLM을 부르지 않고 횟수만 세므로 이것으로 확인한다.
+- 콜드 스타트 시간을 재서 안내 문구에 쓸 수 있다.
+- 최근 이미지 둘만 남는다. 최대 인스턴스는 2다.
+- IPv6 주소를 /64로 묶어 센다. (커밋함)
+- 날짜로 적을 수 없어 자른 기간을 조건 줄에 알리고, 자른 날에 말일 안내를 붙이지 않는다(PR 1 평가 r2 F1, F2). (커밋함)
 
 ## 다음에 측정하면 볼 것
 

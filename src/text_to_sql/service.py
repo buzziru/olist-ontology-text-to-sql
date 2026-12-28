@@ -18,7 +18,8 @@ from text_to_sql.catalog import dimension_values, system_prompt
 from text_to_sql.compiler import Compiled, compile_ir
 from text_to_sql.dialog import Turn, resolve_response, turn_of
 from text_to_sql.execute import fetch_within
-from text_to_sql.llm import API_ERRORS, LLM, InvalidResponse, StoppedEarly, parse
+from text_to_sql.llm import LLM, InvalidResponse, StoppedEarly, parse
+from text_to_sql.llm_http import APIFailed
 from text_to_sql.ontology import Ontology
 from text_to_sql.response import RESPONSE, Answer, Clarification, GlossaryTerm, Rejection, Response, response_problems
 from text_to_sql.signed import InvalidDialog, Said, read_signed, sign
@@ -113,7 +114,7 @@ class Service:
                 return Failed(message="질문을 조회로 옮기지 못했습니다. 다르게 물어봐 주세요.")
             said = [*said, Said(question=question, text=reply.raw)]
             return self._shown(reply, reply.response, sign(said, self.key) if len(said) < MAX_TURNS else None)
-        except (StoppedEarly, *API_ERRORS):
+        except (StoppedEarly, APIFailed):
             _log.exception("LLM의 답을 받지 못함")
             return Failed(message="지금은 답을 받지 못했습니다. 잠시 뒤에 다시 물어봐 주세요.")
         except duckdb.InterruptException:

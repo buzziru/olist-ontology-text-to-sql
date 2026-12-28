@@ -1039,3 +1039,4 @@
 {"kind":"round","date":"2026-12-28","at":"2026-12-28T04:03:05.179Z","task":"feat/multi-turn-test-review","n":9,"counts":[0,0]}
 {"kind":"pr","date":"2026-12-28","at":"2026-12-28T04:03:40.982Z","task":"feat/multi-turn-test-review","start":"2026-12-28T02:32:43.000Z","harness":false}
 {"kind":"round","date":"2026-12-28","at":"2026-12-28T06:19:06.519Z","task":"feat/table-shape","n":1,"counts":[5,5]}
+{"kind":"round","date":"2026-12-28","at":"2026-12-28T06:26:22.921Z","task":"feat/table-shape","n":2,"counts":[5,1]}

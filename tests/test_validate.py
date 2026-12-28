@@ -580,8 +580,12 @@ def test_value_single_per_pair_of_entities() -> None:
     [score] = ir_value_problems(average("customer", SCORE), ONTOLOGY)
     divide = Divide(type="divide", metric=ValueDivisor(aggregate="avg", per="order", of=LIMIT_TO_CARRIER))
     [divided] = ir_value_problems(IR(metrics=[MetricRef(id="order_count", name="value", calc=[divide])]), ONTOLOGY)
+    same_state = DimensionRef(id="same_state_shipping")
+    counted = ValueAggregate(aggregate="count_distinct", per="order", of=same_state, name="value")
+    [kinds] = ir_value_problems(IR(metrics=[counted]), ONTOLOGY)
     pair = "[order, seller]마다 값이 하나"
-    assert [pair in problem for problem in (other_pair, order, score, divided)] == [True, True, False, False]
+    told = [pair in problem for problem in (other_pair, order, score, divided, kinds)]
+    assert told == [True, True, False, False, False]
 
 
 def test_many_values_keep_the_counted_unit() -> None:

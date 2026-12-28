@@ -33,6 +33,7 @@ from text_to_sql.ontology import (
     DELIVERED_RULE,
     ORDER_ITEM,
     PRODUCT,
+    PURCHASE_NUMBER,
     AttributeRef,
     CategoryDimension,
     Ontology,
@@ -483,6 +484,8 @@ def dimension_nodes(ref: Dimension, ontology: Ontology) -> list[Node]:
     if isinstance(ref, PairDimension):
         return [identity_node(_order_concept(ontology), ontology)]
     ids = [ref.id] if ref.elapsed is None else [ref.elapsed.start, ref.elapsed.end]
+    if ref.between_purchases:
+        ids.append(PURCHASE_NUMBER)
     return [node for dimension in ids if dimension is not None for node in _source_nodes(dimension, ontology)]
 
 

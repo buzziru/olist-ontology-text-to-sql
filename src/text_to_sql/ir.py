@@ -131,11 +131,27 @@ class Elapsed(_Model):
     센 달 수다(1월 31일 → 2월 1일은 1). `full_month`는 `start`의 날짜부터 꽉 찬 달 수다(1월 31일 → 2월 27일은 0,
     2월 28일은 1). 첫 구매 달을 0으로 세는 "n개월 차"는 `month`, 어떤 날부터 재는 "첫 구매일부터 n개월 안"은
     `full_month`에 < n이다.
+
+    `neighbor`는 같은 고객의 이웃한 두 구매 사이의 기간을 잴 때만 적는다. `start`와 `end`에는 모두 purchase_date를
+    둔다. `next`는 이 구매부터 다음 구매까지, `previous`는 앞 구매부터 이 구매까지이고 둘 다 양수다. 이웃한 구매는
+    `filters`와 관계없이 그 고객의 모든 구매에서 찾고, 없으면 값이 없다. 그 기간의 평균이나 중앙값은 per order로
+    적는다. 같은 날의 주문이 여럿이어도 구매 하나로 한 번만 센다.
     """
 
     start: DimensionId
     end: DimensionId
     unit: Literal["hour", PeriodUnit.DAY, PeriodUnit.WEEK, PeriodUnit.MONTH, "full_month"]
+    neighbor: Literal["next", "previous"] | None = None
+
+    @model_validator(mode="after")
+    def _check_neighbor(self) -> Self:
+        if self.neighbor is not None and self.start != self.end:
+            raise ValueError("neighbor를 적으면 start와 end에 같은 차원(purchase_date)을 둔다")
+        if self.neighbor is None and self.start == self.end:
+            raise ValueError("start와 end가 같으면 기간이 늘 0이다. 이웃한 구매와의 기간이면 neighbor를 적는다")
+        if self.neighbor is not None and self.unit == "hour":
+            raise ValueError("이웃한 구매 사이의 기간은 날짜로 재므로 unit에 hour를 쓰지 않는다")
+        return self
 
 
 def _as_id(value: object) -> object:
@@ -202,6 +218,11 @@ class DimensionRef(_Model):
     def without_groups(self) -> "DimensionRef":
         """구간으로 묶지 않은 값. 조건에 쓴다."""
         return self.model_copy(update={"bins": None, "labels": [], "with_empty": False})
+
+    @property
+    def between_purchases(self) -> bool:
+        """같은 고객의 이웃한 두 구매 사이의 기간인지."""
+        return self.elapsed is not None and self.elapsed.neighbor is not None
 
     @property
     def leaves_out_empty(self) -> bool:

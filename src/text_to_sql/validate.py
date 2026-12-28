@@ -60,6 +60,8 @@ from text_to_sql.joins import (
 from text_to_sql.ontology import (
     DELIVERED,
     ORDER_STATUS,
+    PURCHASE_DATE,
+    PURCHASE_NUMBER,
     BaseMetric,
     CategoryDimension,
     NumberDimension,
@@ -117,6 +119,8 @@ def referenced_ids(ir: IR) -> set[Reference]:
                 refs.add(("time_grain", f"{ref.id}/{ref.grain}"))
         elif ref.elapsed is not None:
             refs.update({("dimension", ref.elapsed.start), ("dimension", ref.elapsed.end)})
+            if ref.elapsed.neighbor is not None:
+                refs.add(("dimension", PURCHASE_NUMBER))
 
     def condition(item: Filter) -> None:
         if isinstance(item, DimensionFilter):
@@ -240,6 +244,8 @@ def _dimension_problems(ir: IR, ontology: Ontology) -> Iterator[str]:
     for ref in refs:
         if isinstance(ref, DimensionRef) and ref.elapsed is not None:
             times += [ref.elapsed.start, ref.elapsed.end]
+            if ref.between_purchases and ref.elapsed.start != PURCHASE_DATE:
+                yield f"{ref.elapsed.start}: 이웃한 구매 사이의 기간은 start와 end를 {PURCHASE_DATE}로 둔다"
         elif isinstance(ref, DimensionRef) and ref.id is not None and ref.bins is not None:
             binned.append(ref.id)
     for id_ in dict.fromkeys(times):
@@ -434,7 +440,9 @@ def ir_value_problems(ir: IR, ontology: Ontology) -> Iterator[str]:
             dimension = ontology.dimensions[metric.of.id]
             if not isinstance(dimension, NumberDimension) or not dimension.aggregatable:
                 yield f"{metric.ref}: {metric.of.id}은 크기를 더하거나 평균할 수 있는 값이 아니라 집계하지 못한다"
-        if value_fan_outs(metric.of, metric.per, ontology):
+        if metric.of.between_purchases and metric.per != ontology.rules[VALID_ORDER.rule].scope.concept:
+            yield f"{metric.ref}: 이웃한 구매 사이의 기간은 per order로 집계한다. 같은 날의 주문은 한 번만 센다"
+        elif value_fan_outs(metric.of, metric.per, ontology):
             yield f"{metric.ref}: {metric.per} 하나에 값이 여럿이라 하나로 정해지지 않는다. per를 값이 속한 개체로 둔다"
 
 

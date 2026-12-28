@@ -365,7 +365,7 @@ def compile_ir(ir: IR, ontology: Ontology) -> Compiled:
         has_total=ir.totals is not None,
         basis=basis_of(ir, titles, ontology),
         conditions=conditions_of(asked, ontology),
-        notes=notes_of(ir, ontology),
+        notes=notes_of(ir, titles, ontology),
         without_values=[
             replace(item, column=titles[item.column], query=_with_results(item.query, before))
             for item in table.without_values

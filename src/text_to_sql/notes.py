@@ -109,13 +109,17 @@ def _is_computed(dimension: str, ontology: Ontology) -> bool:
 SAME_DAY_NOTE = "같은 날의 배송 완료 주문은 한 번의 구매로 묶고, 다른 날의 주문을 다음 구매로 셌다."
 
 
-def notes_of(ir: IR, ontology: Ontology) -> list[str]:
-    kinds = (_overlap_notes, _dimension_notes, _disordered_notes, _month_end_notes, _cut_week_notes,
+def notes_of(ir: IR, titles: dict[str, str], ontology: Ontology) -> list[str]:
+    kinds = (_dimension_notes, _disordered_notes, _month_end_notes, _cut_week_notes,
              _same_day_notes, _judged_only_notes)
-    return [note for notes in kinds for note in notes(ir, ontology)] + _rounded_share_notes(ir)
+    return [
+        *_overlap_notes(ir, titles, ontology),
+        *(note for notes in kinds for note in notes(ir, ontology)),
+        *_rounded_share_notes(ir),
+    ]
 
 
-def _overlap_notes(ir: IR, ontology: Ontology) -> list[str]:
+def _overlap_notes(ir: IR, titles: dict[str, str], ontology: Ontology) -> list[str]:
     """행마다 센 값을 더하면 전체보다 클 수 있는 지표의 안내."""
     names: dict[str, None] = {}
     for metric in ir.shown_metrics:
@@ -127,7 +131,7 @@ def _overlap_notes(ir: IR, ontology: Ontology) -> list[str]:
             if metric.aggregate == "count_distinct" and any(
                 not isinstance(ref, DimensionRef) or ref.id not in counted for ref in rows
             ):
-                names[metric.name] = None
+                names[titles[metric.ref]] = None
             continue
         item = ontology.metrics[metric.id]
         if isinstance(item, RatioMetric):

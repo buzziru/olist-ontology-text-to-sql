@@ -3,6 +3,7 @@ from typing import Any, NamedTuple
 import pytest
 from rule_sql import LOADED as ONTOLOGY
 
+from text_to_sql.compiler import compile_ir
 from text_to_sql.conditions import titles_of
 from text_to_sql.ir import IR
 
@@ -143,3 +144,22 @@ DIMENSIONS = {
 def test_dimension_without_a_name_gets_a_title(case: Grouped) -> None:
     ir = IR.model_validate({"metrics": [{"id": "customer_count"}], "dimensions": [case.dimension]})
     assert list(titles_of(ir, ONTOLOGY).values()) == [*case.titles, "고객 수"]
+
+
+class Named(NamedTuple):
+    ir: Item
+    id: str
+
+
+@pytest.mark.parametrize("case", [
+    Named({"metrics": [{"id": "customer_count"}],
+           "dimensions": [{"metric": "order_count", "per": "customer", "name": "order_count"}]}, "order_count"),
+    Named({"metrics": [{"aggregate": "count_distinct", "of": {"id": "product_category"}, "per": "order_item",
+                        "name": "product_category"}],
+           "dimensions": [MONTH]}, "product_category"),
+], ids=["개체 묶음", "가짓수"])
+def test_id_written_as_a_name_is_not_shown_around_the_result(case: Named) -> None:
+    compiled = compile_ir(IR.model_validate(case.ir), ONTOLOGY)
+    shown = [*compiled.conditions, *compiled.notes]
+    assert shown
+    assert not [text for text in shown if case.id in text]

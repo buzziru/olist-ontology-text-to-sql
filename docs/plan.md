@@ -22,7 +22,7 @@
 ## text-to-SQL 구조
 
 ```
-한국어 질문 ──(LLM)──> IR ──(컴파일러)──> SQL ──> DuckDB(개발·평가) / Databricks(배포)
+한국어 질문 ──(LLM)──> IR ──(컴파일러)──> SQL ──> DuckDB(개발·평가) / BigQuery(배포)
 ```
 
 - LLM은 온톨로지에 정의된 지표, 차원, 필터 가운데서 골라 IR을 낸다. 컴파일러는 온톨로지의 `aggregation`, `source`, `mapping`, `grain`으로 SQL을 만든다. 같은 IR에서는 늘 같은 SQL이 나온다.
@@ -36,7 +36,7 @@
 
 ## 데이터
 
-- 메달리온 구조: `bronze`(CSV 원본) → `silver`(정제) → `gold`(분석 마트). text-to-SQL은 silver와 gold를 대상으로 한다.
+- 메달리온 구조: `bronze`(CSV 원본) → `silver`(정제) → `gold`(분석 마트). text-to-SQL은 gold를 조회한다.
 - silver와 gold는 `sql/`의 순수 SQL 파일과 실행기(`src/text_to_sql/build.py`)로 만든다. SQL 학습이 목적이고 Power BI도 새로 배워야 하므로 dbt 같은 도구는 더하지 않는다. 위반이 없어야 하는 규칙은 `sql/checks/`로 검사하고, 예외가 있는 주문은 `silver.v_order_quality`에 표시한다.
 - cohort와 RFM은 직접 SQL로 분석해 gold 마트와 온톨로지 지표로 올린다. 분석하며 내린 판단이 온톨로지 설계의 근거가 되고, 그 SQL은 평가셋의 정답으로도 쓴다.
 
@@ -66,23 +66,19 @@
 - 점수와 별도로, 정답 SQL과 비교해 두 가지를 본다. 컴파일한 SQL은 테이블을 읽는 횟수와 조인 수를 비교해 컴파일러를 개선할 문항을 찾는다. LLM이 직접 쓴 기준선 SQL은 테이블, 조건, 집계, 묶는 기준 가운데 어디가 다른지로 틀린 까닭을 나눈다. 경계에 있는 행을 넣은 작은 DB에서도 결과를 비교할지는 결과가 같은데 IR이 다른 문항을 보고 3번 개선에서 정한다.
 - 다중 턴은 답의 기준이 질문에 있고 IR 하나로 답이 나오는 후속 질문을 다룬다. 기준이 빠졌으면 되묻고, 원인이나 총평을 물으면 거절한다.
 - 다중 턴 평가셋은 구현하기 전에 대화 단위로 만든다. 채점 단위와 채점할 때 주는 앞 대화는 `eval/CLAUDE.md`에 있다. 개발용과 테스트용을 대화 10개 이상씩 둔다. 첫 질문은 늘 맞히는 단일 턴 문항에서 고르고, 이어지는 질문은 새로 만들어 개발용과 테스트용으로 나눈다. 다중 턴은 IR 방식만 잰다.
-- 평가는 DuckDB에서 돌린다. Databricks에서는 정답 SQL 몇 개의 결과가 DuckDB와 같은지만 확인한다.
+- 평가는 DuckDB에서 돌린다. BigQuery에서는 평가셋의 정답 IR을 컴파일한 SQL이 DuckDB와 같은 결과를 내는지 확인한다.
 
 ## 데모 배포
 
 - 프런트엔드: Vercel의 Next.js(TypeScript). 질문 입력, 예시 질문, IR, SQL, 결과 표, 차트, 요약을 보여 준다. 구현은 에이전트에게 맡기고 사용자는 검토한다.
-- 백엔드: FastAPI. 호스팅은 아래 순서로 시도한다.
-  1. ZeroGPU 위의 Gradio Space에 올리고 Vercel cron으로 하루 한 번 깨운다(Vercel Hobby cron은 하루 한 번만 실행된다).
-  2. 안 되면 Render 무료 플랜을 쓰고, 외부 모니터링 서비스로 15분 안쪽 간격으로 깨워 둘 수 있는지 검토한다. 깨우는 `/health`는 Databricks를 건드리지 않는다.
-  3. 둘 다 안 되면 데모 페이지에 첫 요청 지연 같은 제한 사항을 안내한다.
-- DB: Databricks Free Edition. DuckDB가 개발·평가의 정본이고, 컴파일러가 sqlglot으로 Databricks 방언을 낸다. silver·gold 테이블은 Parquet로 내보내 Databricks에 올린다. Free Edition은 비상업 용도로 한정되고, 할당량을 넘으면 그날 컴퓨트가 꺼진다.
+- 백엔드: Google Cloud Run에 올린 FastAPI(`src/text_to_sql/api.py`). 최소 인스턴스를 0으로 두어 무료 한도 안에서 쓴다. 주기적으로 깨우지 않고, 쉬다가 처음 부르면 늦다는 것을 화면에 안내한다. 페이지를 열 때 `/health`를 한 번 불러 서버를 켜기 시작한다. Vercel을 거치지 않고 브라우저가 바로 부른다. 거치면 방문자의 IP를 가릴 수 없다.
+- DB: BigQuery에 bronze, silver, gold를 모두 올리고, 백엔드의 서비스 계정에는 gold를 읽는 권한만 준다. 연동하기 전까지는 gold만 담은 DuckDB 파일(`text_to_sql.export`)을 이미지에 함께 싣는다. DuckDB가 개발·평가의 정본이고, 컴파일러가 sqlglot으로 BigQuery 방언을 낸다.
 - 배포를 마치면 기록용 브랜치 `records`를 원격에서 지운다.
 - 비용과 오남용 방지: 방문자는 인사 담당자와 면접관으로 보고, 사용자 본인의 키로 돌린다.
   - Anthropic API 키의 workspace에 지출 한도를 건다(예: 월 $10).
-  - IP당 하루 질문 수(예: 10회)와 전체 하루 상한(예: 200회)을 둔다. 질문 길이는 300자로 제한한다.
-  - 예시 질문의 결과는 정적 JSON으로 Vercel에 함께 배포한다. 백엔드와 Databricks가 잠들어 있어도 바로 보이고, 호출 상한에 세지 않는다.
-  - DB 연결은 읽기 전용으로 열고, 컴파일러가 만든 SQL만 실행한다. 결과 행 수와 실행 시간에도 상한을 둔다.
-  - Databricks가 할당량 때문에 꺼지면 예시 질문만 보여 주고, 자유 질문 칸에 사정을 안내한다.
+  - 방문자와 하루의 질문 수를 Firestore에 세어 막는다. 상한은 `src/text_to_sql/limits.py`에 있다.
+  - Cloud Run에는 지출 상한을, BigQuery에는 하루 조회량 상한을 건다.
+  - 예시 질문의 결과는 정적 JSON으로 Vercel에 함께 배포한다. 백엔드가 꺼져 있어도 바로 보이고, 호출 상한에 세지 않는다.
 
 ## 단계
 
@@ -126,21 +122,16 @@
 
 ### 6단계에서 먼저 확인할 것
 
-6단계를 시작할 때 확인한다. Databricks와 ZeroGPU의 결과에 따라 배포 결정이 바뀐다.
-
-- **Databricks 외부 접속**: Free Edition에서 개인 액세스 토큰(PAT)을 만들어 로컬 Python에서 `SELECT 1`과 Parquet로 올린 테이블 조회가 되는지 본다. 공식 문서로는 확인하지 못했다. 안 되면 MotherDuck이나 백엔드에 DuckDB 파일을 두는 방식으로 돌아간다. DuckDB가 정본이라 바꿀 때 다시 할 일은 적다.
-- **ZeroGPU Gradio Space**: 아래 세 가지를 본다. 안 되면 Render로 간다.
-  - Vercel 프런트엔드가 부를 API를 열 수 있는지(Gradio API 또는 직접 붙인 FastAPI 경로)
-  - GPU를 쓰지 않는 CPU 작업만으로 문제없이 도는지
-  - 잠드는 조건이 CPU Basic의 48시간과 같은지
-- **커넥터**: 이 저장소에서 꺼 둔 Vercel과 Hugging Face 커넥터를 켠다. `.claude/settings.json`의 `permissions.deny`에서 두 줄을 지운다. PC에서는 `.claude/settings.local.json`의 `deniedMcpServers`에서도 지운다.
+- **방문자의 IP**: Cloud Run이 접속한 IP를 `X-Forwarded-For`의 끝에 붙이는지 배포해서 본다. 아니면 방문자마다의 상한이 듣지 않는다.
+- **지출 상한**: 할인 전 금액으로 판정해 무료 한도 안의 사용까지 세는지 본다.
+- **BigQuery 방언**: 컴파일한 SQL을 BigQuery에서 실행해 고칠 곳을 찾는다. `IS NOT DISTINCT FROM`으로 한 조인이 되는지 먼저 본다.
+- **커넥터**: 이 저장소에서 꺼 둔 Vercel 커넥터를 켠다. `.claude/settings.json`의 `permissions.deny`에서 그 줄을 지운다. PC에서는 `.claude/settings.local.json`의 `deniedMcpServers`에서도 지운다.
 
 ### 6단계에서 할 일
 
 - 데이터가 없는 기간의 행에서 날짜와 수치 차원 열은 NULL이다. `Compiled.null_labels`의 이름("결제 기록 없음")으로 보이지 않도록 이 행을 가르는 방법을 정한다.
-- 결과의 안내(`Compiled.notes`)와 값이 비어 뺀 대상의 수(`Compiled.left_out`, 0이면 적지 않는다)는 결과 표 아래에 캡션으로 보인다(사용자 결정 2026-12-24, 2026-12-27).
-- 가짓수를 낸 답에는 빈 값을 세지 않았다는 것과, 조건에 맞는 전체에 빈 값이 몇 개인지를 나눠 적는다("카테고리가 없는 상품은 가짓수에 넣지 않았다. 조건에 맞는 전체 주문 상품 가운데 N개가 여기에 해당한다"). 수는 `Compiled.without_values`에 있고 0이면 적지 않는다.
-- 결과의 기준(`Compiled.basis`)과 적용한 조건(`Compiled.conditions`)을 화면의 어디에 보일지 정한다.
+- 답의 `notes`는 결과 표 아래에 캡션으로 보인다(사용자 결정 2026-12-24, 2026-12-27).
+- 답의 `basis`와 `conditions`를 화면의 어디에 보일지 정한다.
 
 ## Power BI 단계
 

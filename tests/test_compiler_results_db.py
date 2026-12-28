@@ -1847,7 +1847,8 @@ def test_entities_without_the_counted_value_are_reported(case: EmptyCase, con: d
     expected = [con.execute(query).fetchall() for query in queries]
     assert [con.sql(empty.query.sql(dialect="duckdb")).fetchall() for empty in found] == expected
     assert [empty.change is not None for empty in found] == [False, True][: len(queries)]
-    assert {(empty.name, empty.label, empty.per) for empty in found} == {(case.name, "카테고리 없음", case.per)}
+    per = ONTOLOGY.concepts[case.per].aliases[0]
+    assert {(empty.name, empty.label, empty.per) for empty in found} == {(case.name, "카테고리 없음", per)}
     assert all(rows[0][0] > 0 for rows in expected)
     assert len({rows[0][0] for rows in expected}) == len(expected)
 
@@ -2705,3 +2706,41 @@ def test_labels_rename_the_groups_and_keep_their_order(con: duckdb.DuckDBPyConne
         first = case.labels[0]
         chosen = rows(labeled, having=[{"dimension": "group", "op": "=", "value": first}])
         assert chosen == [(first, *by_name[first])]
+
+
+class LongCase(NamedTuple):
+    number: int
+    unit: str
+
+
+LONG_CASES = [
+    LongCase(1, "year"), LongCase(3000, "year"), LongCase(40000, "month"), LongCase(20000, "quarter"),
+    LongCase(10**6, "day"), LongCase(10**30, "week"),
+]
+
+
+@pytest.mark.parametrize("case", LONG_CASES, ids=lambda case: f"{case.number:.0e} {case.unit}")
+def test_periods_before_the_first_date_are_cut_there(case: LongCase, con: duckdb.DuckDBPyConnection) -> None:
+    count, unit = case
+    recent = {"kind": "time_range", "dimension": "purchase_date", "last": {"n": count, "unit": unit}}
+    change = {"type": "change", "time_dimension": "purchase_date", "shift": count, "unit": unit, "output": "previous"}
+    january = during("2018-01-01", "2018-02-01")
+    orders = "SELECT count(*) FROM gold.fact_orders WHERE order_status = 'delivered'"
+    as_of = ONTOLOGY.reference_dates["as_of_date"].value
+    since = f"AND purchased_at < DATE '{as_of}'" + (f" AND purchased_at >= DATE '{as_of}' - INTERVAL 1 YEAR" if count == 1 else "")
+    before = "AND purchased_at >= '2017-01-01' AND purchased_at < '2017-02-01'" if count == 1 else "AND false"
+    found = [
+        con.execute(compiled({"metrics": [metric], "filters": [condition]}).sql()).fetchall()
+        for metric, condition in (
+            ({"id": "order_count"}, recent), ({"id": "order_count", "calc": [change]}, january))
+    ]
+    assert found == [con.execute(f"{orders} {condition}").fetchall() for condition in (since, before)]
+
+
+def test_very_long_moving_average_starts_at_the_analysis_start() -> None:
+    average = {"type": "moving_average", "along": "purchase_date", "n": 10**9}
+    sql = compiled({
+        "metrics": [{"id": "order_count", "calc": [average]}], "dimensions": [MONTH],
+        "filters": [during("2018-01-01", "2018-03-01")],
+    }).sql()
+    assert f">= CAST('{ONTOLOGY.reference_dates['analysis_start_date'].value}' AS DATE)" in sql

@@ -1,10 +1,11 @@
 """다중 턴의 앞 대화를 LLM에 줄 메시지로 옮기고, IR이 가리키는 앞 결과를 찾아 붙인다."""
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
 from pydantic import BaseModel, TypeAdapter
 
+from text_to_sql.compiler import compile_ir
 from text_to_sql.grouped import with_grouped
 from text_to_sql.ir import IR, DimensionRef, FromResult, ResultFilter
 from text_to_sql.llm import Message
@@ -19,7 +20,8 @@ _GUIDE = f"""\
 
 - 응답 스키마와 지킬 것은 첫 질문과 같다. 앞 IR의 일부만 적지 않고 이 질문의 IR 전체를 새로 적는다.
 - 이 질문이 바꾸지 않은 기간, 조건, 지표의 뜻, 보이는 단위와 반올림은 앞 질문에서 이어받아 적는다. 앞 IR의
-  `filters`에 있던 조건은 새 지표를 더해도 `filters`에 두어 모든 지표에 건다. 되물어 사용자가 정한 뜻은 온톨로지에
+  `filters`에 있던 조건은 새 지표를 더해도 `filters`에 두어 모든 지표에 건다. 다만 새 지표를 `split_by`로 다른 차원으로
+  나누면, 바꾸기 전 차원의 조건은 `filters`에 두지 않고 지표마다 적는다. 되물어 사용자가 정한 뜻은 온톨로지에
   비슷한 규칙이 있어도 사용자가 정한 조건으로 적는다. 결과 표의 값은 단위를 바꾸거나 반올림하지 않은 것이다.
 - 앞 결과에 값을 더해 달라고 하면("~도 보여줘") 앞의 지표를 모두 남기고 더한다.
 - 결과는 앞의 {ROWS_GIVEN}행까지만 준다. "그 판매자들"처럼 앞 결과에 나온 대상을 모두 이어받으면 값을 옮겨 적지 않고
@@ -48,6 +50,16 @@ class Turn:
     text: str
     response: Response
     result: Result | None = None
+
+
+def turn_of(
+    question: str, text: str, response: Response, run: Callable[[str], Sequence[tuple[object, ...]]], ontology: Ontology
+) -> Turn:
+    """주고받은 질문 하나. 답이면 IR을 컴파일해 실행한 결과를 붙인다."""
+    if not isinstance(response, Answer):
+        return Turn(question, text, response)
+    compiled = compile_ir(response.ir, ontology)
+    return Turn(question, text, response, Result(*compiled.shown(run(compiled.sql()))))
 
 
 def dialog_messages(system: str, question: str, before: Sequence[Turn]) -> list[Message]:

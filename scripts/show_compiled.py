@@ -62,9 +62,9 @@ def show(ir: IR, ontology: Ontology, con: duckdb.DuckDBPyConnection) -> None:
         if count:
             print(f"{item.column}: {item.caption(count)}")
     for empty in result.without_values:
-        count = con.sql(empty.query.sql(dialect=DIALECT)).fetchall()
-        period = "비교 기간" if empty.change else "지금 기간"
-        print(f"{empty.column}, {empty.name}, {period}: {empty.label}({empty.per}):", count)
+        [(count,)] = con.sql(empty.query.sql(dialect=DIALECT)).fetchall()
+        if count:
+            print(empty.caption(count))
 
 
 def main(ids: list[str], written: Path | None, after: str | None) -> None:

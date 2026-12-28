@@ -31,12 +31,11 @@ from text_to_sql.evaluate import Question, Run
 from text_to_sql.ir import IR
 from text_to_sql.llm import InvalidResponse, Message, Received, StoppedEarly, parse
 from text_to_sql.ontology import Ontology, load_ontology
-from text_to_sql.response import Answer, Response
+from text_to_sql.response import RESPONSE, Answer
 
 type Record = dict[str, Any]
 type Json = dict[str, Json] | list[Json] | str | float | bool | None
 
-_RESPONSE: TypeAdapter[Response] = TypeAdapter(Response)
 
 
 def gold_rows(folder: Path) -> dict[str, Row]:
@@ -113,7 +112,7 @@ def description(record: Record, gold: Row | None) -> list[str]:
         return lines
     chosen = next((attempt for attempt in reversed(attempts) if not attempt["problems"]), attempts[-1])
     try:
-        response = parse(chosen["text"], _RESPONSE).value
+        response = parse(chosen["text"], RESPONSE).value
         golds = [IR.model_validate(raw) for raw in (gold or {}).get("ir", [])]
     except (InvalidResponse, ValidationError):
         return [*lines, f"답: {chosen['text']}"]

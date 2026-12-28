@@ -214,7 +214,7 @@ def conditions_of(ir: IR, ontology: Ontology) -> list[str]:
     return [
         *_common_conditions(ir, ontology),
         *_column_conditions(ir, titles, ontology),
-        *(_entity_group(ref, ontology) for ref in ir.dimensions if isinstance(ref, EntityDimension)),
+        *(_entity_group(ref, titles, ontology) for ref in ir.dimensions if isinstance(ref, EntityDimension)),
         *(_named_ranges(ref, titles, ontology) for ref in ir.dimensions if isinstance(ref, DimensionRef) and ref.labels),
         *_row_conditions(ir, titles, ontology),
     ]
@@ -251,7 +251,7 @@ def _column_conditions(ir: IR, titles: dict[str, str], ontology: Ontology) -> It
         yield from dict.fromkeys(found)
 
 
-def _entity_group(ref: EntityDimension, ontology: Ontology) -> str:
+def _entity_group(ref: EntityDimension, titles: dict[str, str], ontology: Ontology) -> str:
     entity = _entity(ref.per, ontology)
     metric, inside = _per_entity(ref, ontology)
     group = f"{entity}별 {metric}"
@@ -269,7 +269,7 @@ def _entity_group(ref: EntityDimension, ontology: Ontology) -> str:
         group += f", 이름은 {'작은' if ref.bins or ref.smallest_first else '큰'} 쪽부터 {', '.join(ref.labels)}"
     if ref.labels and ref.bins:
         group += f"(경계 {', '.join(f'{edge:g}' for edge in ref.bins)})"
-    return f"{ref.name}: {group}{_in_brackets(inside)}"
+    return f"{titles[ref.ref]}: {group}{_in_brackets(inside)}"
 
 
 def _named_ranges(ref: DimensionRef, titles: dict[str, str], ontology: Ontology) -> str:

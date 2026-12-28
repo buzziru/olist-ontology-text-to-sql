@@ -41,11 +41,14 @@ def period_start(day: date, unit: PeriodUnit) -> date:
 
 
 def moved_back(day: date, count: int, unit: PeriodUnit) -> date:
-    """`count` 단위 앞의 날. 그 달에 같은 날이 없으면 말일이다."""
+    """`count` 단위 앞의 날. 그 달에 같은 날이 없으면 말일이고, 날짜로 적을 수 있는 범위를 벗어나면 그 끝날이다."""
     if unit in (PeriodUnit.DAY, PeriodUnit.WEEK):
-        return day - timedelta(days=count * (7 if unit is PeriodUnit.WEEK else 1))
+        moved = day.toordinal() - count * (7 if unit is PeriodUnit.WEEK else 1)
+        return date.fromordinal(min(max(moved, date.min.toordinal()), date.max.toordinal()))
     months = count * {PeriodUnit.MONTH: 1, PeriodUnit.QUARTER: 3, PeriodUnit.YEAR: 12}[unit]
     year, month = divmod(day.year * 12 + day.month - 1 - months, 12)
+    if not date.min.year <= year <= date.max.year:
+        return date.min if year < date.min.year else date.max
     return date(year, month + 1, min(day.day, monthrange(year, month + 1)[1]))
 
 

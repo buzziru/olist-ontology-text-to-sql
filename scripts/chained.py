@@ -4,9 +4,9 @@ from collections import Counter, defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
-from eval_rows import Row, turn_of
+from eval_rows import Row
 
-from text_to_sql.dialog import Turn
+from text_to_sql.dialog import Turn, turn_of
 from text_to_sql.evaluate import Question, Run
 from text_to_sql.ontology import Ontology
 from text_to_sql.response import Response

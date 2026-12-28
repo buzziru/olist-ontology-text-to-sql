@@ -1,0 +1,175 @@
+import json
+from collections.abc import Callable, Iterator, Sequence
+from typing import Any
+
+import duckdb
+import pytest
+from fastapi.testclient import TestClient
+from pydantic import TypeAdapter
+from rule_sql import LOADED as ONTOLOGY
+from scripted import Scripted
+
+from text_to_sql import service as service_module
+from text_to_sql.api import create_app
+from text_to_sql.config import DB_PATH
+from text_to_sql.limits import VISITOR_LIMIT, MemoryCounter
+from text_to_sql.llm import LLM, Message, Received, StoppedEarly
+from text_to_sql.service import MAX_TURNS, Service
+
+type Json = dict[str, Any]
+
+STATE = {"id": "customer_state"}
+IN_JULY = {"kind": "time_range", "dimension": "purchase_date", "start": "2018-07-01", "end": "2018-08-01"}
+SITE = "https://demo.example"
+
+
+class Down:
+    def generate_response[T](self, messages: Sequence[Message], response_schema: TypeAdapter[T]) -> Received[T]:
+        raise StoppedEarly("stop_reason: max_tokens")
+
+
+def ir(**parts: object) -> str:
+    return json.dumps({"kind": "answer", "ir": {"metrics": [{"id": "order_count"}], **parts}})
+
+
+@pytest.fixture(scope="module")
+def con() -> Iterator[duckdb.DuckDBPyConnection]:
+    with duckdb.connect(str(DB_PATH), read_only=True, config={"enable_external_access": "false"}) as connection:
+        yield connection
+
+
+def client(con: duckdb.DuckDBPyConnection, llm: LLM) -> TestClient:
+    return TestClient(create_app(Service(con, ONTOLOGY, llm, b"key"), MemoryCounter(), [SITE]))
+
+
+def ask(api: TestClient, question: str = "주문 수는?", dialog: str | None = None) -> Json:
+    received = api.post("/questions", json={"question": question, "dialog": dialog})
+    assert received.status_code == 200, received.text
+    return received.json()
+
+
+def test_answer_has_what_the_page_shows(con: duckdb.DuckDBPyConnection) -> None:
+    said = ask(client(con, Scripted(ir(dimensions=[STATE], filters=[IN_JULY], totals="shown"))))
+    assert said["kind"] == "answer"
+    assert said["ir"]["dimensions"] == [STATE]
+    assert "gold.fact_orders" in said["sql"]
+    assert [(column["title"], column["kind"]) for column in said["table"]["columns"]] == [
+        ("고객 주(State)", "dimension"), ("주문 수(단위: 건)", "metric")]
+    [(orders,)] = con.execute(
+        "SELECT count(*) FROM gold.fact_orders WHERE order_status = 'delivered' "
+        "AND purchased_at >= '2018-07-01' AND purchased_at < '2018-08-01'").fetchall()
+    assert sum(row[1] for row in said["table"]["rows"]) == said["table"]["total"][1] == orders
+    assert said["basis"] == ["배송 완료 주문"]
+    assert said["conditions"] == ["구매 시점: 2018-07-01부터 2018-07-31까지"]
+
+
+def test_total_is_kept_when_rows_are_cut(con: duckdb.DuckDBPyConnection, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(service_module, "MAX_ROWS", 3)
+    table = (said := ask(client(con, Scripted(ir(dimensions=[STATE], totals="shown")))))["table"]
+    assert (len(table["rows"]), table["row_count"]) == (3, 27)
+    [(orders,)] = con.execute("SELECT count(*) FROM gold.fact_orders WHERE order_status = 'delivered'").fetchall()
+    assert table["total"][-1] == orders
+    assert said["notes"][0] == "결과가 27행이라 앞의 3행만 보인다."
+
+
+def test_values_left_out_are_counted_in_the_notes(con: duckdb.DuckDBPyConnection) -> None:
+    categories = {"aggregate": "count_distinct", "of": {"id": "product_category"}, "per": "order_item", "name": "종류"}
+    bins = {"id": "product_weight", "bins": [500]}
+    api = client(con, Scripted(ir(metrics=[categories]), ir(dimensions=[bins])))
+    items = "FROM gold.fact_order_items JOIN gold.dim_products USING (product_id) WHERE order_status = 'delivered'"
+    [(blank,)] = con.execute(f"SELECT count(*) {items} AND product_category_name_english IS NULL").fetchall()
+    assert ask(api)["notes"][-1] == (
+        "종류: 빈 값(카테고리 없음)은 세지 않았다. "
+        f"조건에 맞는 전체 상품 항목 가운데 {blank:,}개가 여기에 해당한다.")
+    [(products,)] = con.execute(f"SELECT count(DISTINCT product_id) {items} AND product_weight_g IS NULL").fetchall()
+    assert ask(api)["notes"][-1] == f"주문 수: 제외한 상품 수: {products} (무게 기록 없음)"
+
+
+def test_slow_query_ends_with_a_message(con: duckdb.DuckDBPyConnection, monkeypatch: pytest.MonkeyPatch) -> None:
+    api = client(con, Scripted(ir(), ir()))
+    monkeypatch.setattr(service_module, "MAX_SECONDS", 0.05)
+    monkeypatch.setattr(service_module.Compiled, "sql", lambda _: "SELECT sum(a.i * b.i) FROM range(1000000) a(i), range(1000000) b(i)")
+    assert "멈췄습니다" in ask(api)["message"]
+    monkeypatch.undo()
+    assert ask(api)["kind"] == "answer"
+
+
+LONG_AGO = {"kind": "time_range", "dimension": "purchase_date", "last": {"n": 3000, "unit": "year"}}
+
+
+def test_very_long_period_is_answered_and_a_failed_query_is_told(con: duckdb.DuckDBPyConnection) -> None:
+    too_many = ir(dimensions=[STATE], limit={"n": 10**30}, order_by=[{"by": "order_count"}])
+    api = client(con, Scripted(ir(filters=[LONG_AGO]), too_many, ir()))
+    [(orders,)] = con.execute("SELECT count(*) FROM gold.fact_orders WHERE order_status = 'delivered'").fetchall()
+    assert ask(api)["table"]["rows"] == [[orders]]
+    assert "조회하지 못했습니다" in ask(api)["message"]
+    assert ask(api)["kind"] == "answer"
+
+
+def test_clarification_and_rejection_are_shown(con: duckdb.DuckDBPyConnection) -> None:
+    term, listed = next(iter(ONTOLOGY.ambiguous_terms.items()))
+    clarify = {"kind": "clarify", "terms": [{"source": "glossary", "term": term}]}
+    reject = {"kind": "reject", "missing": ["반품"], "reason": "반품 기록이 없다"}
+    api = client(con, Scripted(json.dumps(clarify), json.dumps(reject)))
+    [asked] = ask(api)["terms"]
+    assert asked == {"term": term, "question": listed.question, "options": [item.label for item in listed.options]}
+    assert ask(api)["reason"] == "반품 기록이 없다"
+
+
+def test_next_question_carries_the_dialog(con: duckdb.DuckDBPyConnection) -> None:
+    from_first = {"kind": "from_result", "turn": 1, "column": "customer_state"}
+    llm = Scripted(ir(dimensions=[STATE], limit={"n": 2}, order_by=[{"by": "order_count"}]),
+                   ir(dimensions=[STATE], filters=[from_first]))
+    api = client(con, llm)
+    first = ask(api, "주문이 많은 주 두 곳")
+    second = ask(api, "그 주들의 주문 수", first["dialog"])
+    assert [message.role for message in llm.received[1]] == ["system", "user", "assistant", "user"]
+    assert "전체 2행" in llm.received[1][-1].content
+    assert sorted(second["table"]["rows"]) == sorted(first["table"]["rows"])
+
+
+def test_dialog_ends_after_the_last_turn(con: duckdb.DuckDBPyConnection) -> None:
+    api, dialog = client(con, Scripted(*[ir()] * MAX_TURNS)), None
+    for turn in range(MAX_TURNS):
+        dialog = ask(api, dialog=dialog)["dialog"]
+        assert (dialog is None) == (turn == MAX_TURNS - 1)
+
+
+@pytest.mark.parametrize("spoil", [
+    lambda token: "x" + token, lambda token: token[:-1], lambda token: token.partition(".")[0], lambda _: "한글",
+], ids=["본문", "서명", "서명 없음", "다른 글"])
+def test_changed_dialog_is_refused_before_the_llm(con: duckdb.DuckDBPyConnection, spoil: Callable[[str], str]) -> None:
+    llm = Scripted(ir(), ir())
+    api = client(con, llm)
+    token = ask(api)["dialog"]
+    assert api.post("/questions", json={"question": "다음", "dialog": spoil(token)}).status_code == 400
+    assert len(llm.received) == 1
+
+
+@pytest.mark.parametrize("question", ["", "   ", "가" * 301])
+def test_question_out_of_length_is_not_asked(con: duckdb.DuckDBPyConnection, question: str) -> None:
+    llm = Scripted()
+    assert client(con, llm).post("/questions", json={"question": question}).status_code == 422
+    assert llm.received == []
+
+
+def test_visitor_over_the_limit_is_told_so(con: duckdb.DuckDBPyConnection) -> None:
+    llm = Scripted(*[ir()] * (VISITOR_LIMIT + 1))
+    api = client(con, llm)
+    spoofed = [{"X-Forwarded-For": f"10.0.0.{number}, 1.1.1.1"} for number in range(VISITOR_LIMIT + 1)]
+    codes = [api.post("/questions", json={"question": "수"}, headers=headers).status_code for headers in spoofed]
+    assert codes == [200] * VISITOR_LIMIT + [429]
+    assert api.post("/questions", json={"question": "수"}, headers={"X-Forwarded-For": "2.2.2.2"}).status_code == 200
+
+
+def test_llm_failure_is_told_without_an_error(con: duckdb.DuckDBPyConnection) -> None:
+    assert "잠시 뒤" in ask(client(con, Down()))["message"]
+
+
+def test_health_answers_and_only_the_page_may_call(con: duckdb.DuckDBPyConnection) -> None:
+    llm = Scripted()
+    api = client(con, llm)
+    allowed = [api.get("/health", headers={"Origin": origin}).headers.get("access-control-allow-origin")
+               for origin in (SITE, "https://other.example")]
+    assert allowed == [SITE, None]
+    assert llm.received == []

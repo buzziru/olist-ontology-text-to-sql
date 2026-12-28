@@ -4,12 +4,11 @@ import json
 from pathlib import Path
 from typing import Any
 
-from text_to_sql.compiler import compile_ir
-from text_to_sql.dialog import Result, Turn, resolve
+from text_to_sql.dialog import Turn, resolve, turn_of
 from text_to_sql.evaluate import Run
 from text_to_sql.ir import IR
 from text_to_sql.ontology import Ontology
-from text_to_sql.response import Answer, Clarification, GlossaryTerm, NewTerm, Response
+from text_to_sql.response import Answer, Clarification, GlossaryTerm, NewTerm
 
 type Row = dict[str, Any]
 
@@ -62,14 +61,6 @@ def gold_turns(before: list[Row], run: Run, ontology: Ontology) -> list[Turn]:
         answer = Answer(kind="answer", ir=gold_ir(raw, before[:number], ontology))
         found.append(turn_of(question, text, answer, run, ontology))
     return found
-
-
-def turn_of(question: str, text: str, response: Response, run: Run, ontology: Ontology) -> Turn:
-    """주고받은 질문 하나. 답이면 IR을 컴파일해 실행한 결과를 붙인다."""
-    if not isinstance(response, Answer):
-        return Turn(question, text, response)
-    compiled = compile_ir(response.ir, ontology)
-    return Turn(question, text, response, Result(*compiled.shown(run(compiled.sql()))))
 
 
 def _clarification(row: Row, ontology: Ontology) -> Clarification:

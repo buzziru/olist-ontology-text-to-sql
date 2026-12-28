@@ -4,14 +4,14 @@
 
 ## 지금 상태
 
-- PR 80까지 병합됐다(`main`은 `01c21aa`). 6단계(배포)의 PR 1(백엔드)은 GitHub PR 81로 열었고(`claude/funny-lovelace-ui1o45`) 사용자의 확인과 병합을 기다린다. 다음은 PR 2(Cloud Run 배포)다.
+- PR 81(6단계 PR 1, 백엔드)까지 병합됐다(`main`은 `3b2352d`). 다음은 PR 2(Cloud Run 배포)다. 사용자가 Google Cloud 프로젝트와 결제 계정, 지출 한도를 준비하면 시작한다.
 - 저장소 이름은 `buzziru/olist-ontology-text-to-sql`이지만 이 클라우드 세션의 `gh api`는 `buzziru/text-to-sql`을 쓴다.
 
 ## 배포 계획(사용자 승인 2026-12-28)
 
 구성은 Vercel(Next.js) → Cloud Run(FastAPI, 최소 인스턴스 0) → LLM API다. DB는 처음에 gold만 담은 DuckDB 파일을 함께 싣고 PR 4에서 BigQuery로 바꾼다. 주기적으로 깨우지 않고 콜드 스타트를 화면에 안내한다. Databricks는 뺀다.
 
-1. PR 1 백엔드(GitHub PR 81, 병합 대기)
+1. PR 1 백엔드(GitHub PR 81, 병합됨)
 2. PR 2 Cloud Run 배포: 프로젝트, 결제 계정, 지출 상한, 키 등록은 사용자가 한다. 자동 배포, 옛 이미지 삭제, 콜드 스타트 측정은 Claude가 한다. 키와 데이터를 올리기 전에 묻는다. Cloud Run이 `X-Forwarded-For`의 끝에 실제 IP를 붙이는지 확인한다.
 3. PR 3 프런트엔드: 화면 앞부분을 먼저 보이고 피드백을 받는다. 기준과 조건을 둘 곳, 데이터가 없는 기간의 행을 보일 방법, 요약을 어떻게 만들지 정한다.
 4. PR 4 BigQuery: bronze, silver, gold를 모두 올리고 서버 계정에는 gold 읽기 권한만 준다. 하루 조회량 상한을 건다. 평가셋 SQL의 결과가 DuckDB와 같아야 한다.
@@ -20,21 +20,9 @@
 
 조사 기록: `_workspace/reads/main/deploy_vercel_gcp.md`, `deploy_others.md`, `deploy_hosts.md`.
 
-### PR 1의 기준
-
-- 배포용 DB: gold 테이블마다 원본과 행이 모두 같다.
-- 질문 API: IR, SQL, 결과, 기준, 조건, 안내가 돌아온다. 되묻기와 거절도 돌아온다. 후속 질문이 앞 대화를 이어받고, 클라이언트가 고친 앞 대화는 받지 않는다.
-- `/health`는 LLM과 DB를 부르지 않는다.
-- 호출 제한: IP당 하루 10회, 전체 하루 200회, 질문 300자. 서버가 다시 켜져도 센 횟수가 유지된다. 동시에 물어도 상한을 넘지 않는다. IP는 그대로 저장하지 않는다.
-- 결과 행 수나 실행 시간의 상한을 넘으면 오류 대신 안내가 나온다. 합계 행은 잘리지 않는다.
-- Docker 이미지가 메모리 1GiB 안에서 질문을 처리한다.
-- `docs/plan.md`의 배포 결정이 위 계획과 같다.
-- 조건 줄과 안내에 LLM이 이름 칸에 적은 id가 보이지 않는다(PR 80 F1, F2).
-- 다른 worktree에서 동시에 시작한 측정도 첫 답을 차례로 받는다.
-- 이어지는 질문의 안내문이 `split_by`를 쓸 때의 예외를 적는다(PR 80 r1 F5).
-
 ## 다음 작업 PR에 함께 넣을 것
 
+- PR 2에 넣자고 사용자에게 제안함(답을 받지 못함): IPv6 주소를 /64로 묶어 방문자를 센다(`api.py`의 `_visitor`). Cloud Run의 최대 인스턴스 수를 작게 제한한다.
 - PR 1 평가 r2 F1: 약 2018년보다 긴 기간의 월평균이 잘린 시작부터 달을 세고, 잘렸다는 안내가 없다(`periods.py`의 `moved_back`).
 - PR 1 평가 r2 F2: 먼 과거와 비교할 때 말일과 비교했다는 틀린 안내가 나온다(`notes.py:331`).
 

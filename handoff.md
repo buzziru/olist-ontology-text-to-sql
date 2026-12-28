@@ -12,10 +12,11 @@
 
 첫 PR의 범위는 아직 합의하지 않았다.
 
-1. **배포 방식 결정을 기다린다.** 조사는 마쳤다(2026-12-28). 메인의 추천은 Fly.io Free에 늘 켜 둔 Machine(512MB) 하나를 두고 gold만 담은 DuckDB 파일을 함께 싣는 것이고, 대안은 Vercel Python 함수다. 사용자는 아직 정하지 않았다.
+1. **배포 방식 결정을 기다린다.** 조사는 마쳤다(2026-12-28). 메인의 추천은 Cloud Run(최소 인스턴스 0)에 gold만 담은 DuckDB 파일을 함께 싣고 Cloud Scheduler로 5분마다 `/health`를 부르는 것이다. 대안은 늘 켜 둔 Fly.io Free Machine(512MB)과 Vercel Python 함수다. 사용자는 아직 정하지 않았다.
    - 조사 기록: `_workspace/reads/main/deploy_vercel_gcp.md`, `deploy_others.md`, `deploy_hosts.md`. Hugging Face, Render, Koyeb, Oracle은 원문을 열지 못했다.
    - 사용자가 정한 우선순위: (1) 무료가 먼저다. (2) Databricks는 억지로 쓰지 않는다. (3) 유료는 다른 데모 앱도 함께 올릴 수 있을 때만 고려한다.
-   - 확인할 것: 512MB에서 FastAPI까지 올렸을 때의 메모리(FastAPI 없이 약 350MB), 카드 등록 뒤 $5를 넘는 청구를 막을 방법(Free 한도를 넘으면 Developer로 바뀌어 과금된다).
+   - Cloud Run에서 확인할 것: 5분마다 부르면 인스턴스가 실제로 유지되는지(문서에 보장 없음), 콜드 스타트 시간, 지출 상한(spend cap)이 무료 한도를 빼기 전 금액으로 세는지.
+   - Fly.io에서 확인할 것: 512MB에서 FastAPI까지 올렸을 때의 메모리(FastAPI 없이 약 350MB), 카드 등록 뒤 $5를 넘는 청구를 막을 방법(Free 한도를 넘으면 Developer로 바뀌어 과금된다).
 2. **첫 PR의 범위와 기준을 사용자와 합의한다.** `docs/plan.md`의 배포 결정이 바뀌면 함께 고친다.
 3. **고른 곳에 실제로 접속해 확인한다.** 계정과 토큰은 사용자가 만들고, 토큰은 채팅으로 받지 않는다. 외부 서비스에 키나 데이터를 올리기 전에 묻는다.
 

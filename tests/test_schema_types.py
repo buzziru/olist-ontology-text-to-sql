@@ -5,6 +5,7 @@ from typing import Annotated, Any, Literal, NamedTuple
 import pytest
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
+from text_to_sql import ir
 from text_to_sql.baseline import SQL_RESPONSE
 from text_to_sql.response import Response
 from text_to_sql.schema_types import GUIDE, type_definitions
@@ -77,3 +78,14 @@ def test_response_keeps_every_name_value_and_description(adapter: TypeAdapter[An
         if isinstance(part.get("properties"), dict):
             for name in part["properties"]:
                 assert f"\n{name}: " in written or f"\n{name}?: " in written
+
+
+def test_no_explanation_stays_in_a_base_class_the_llm_never_sees() -> None:
+    """부모 클래스의 설명은 스키마에 실리지 않는다. LLM이 볼 규칙은 쓰는 타입이나 이름 붙인 타입에 적는다."""
+    shown = type_definitions(TypeAdapter(Response).json_schema())
+    types = [item for item in vars(ir).values() if isinstance(item, type) and f"type {item.__name__} = " in shown]
+    unseen = {
+        base.__name__ for item in types for base in item.__mro__
+        if base.__module__ == ir.__name__ and base not in types and len((base.__doc__ or "").splitlines()) > 1
+    }
+    assert types and unseen == set()

@@ -54,10 +54,10 @@ def test_names_of_blank_values_are_shown() -> None:
 def test_items_come_with_what_they_refer_to() -> None:
     shown = section(system_prompt(ONTOLOGY, {}), "지표")
     assert isinstance(shown, list)
-    [average] = [item for item in shown if item["id"] == "average_order_value"]
-    assert average["refers_to"] == {
-        id_: ONTOLOGY.metrics[id_].description.strip() for id_ in ("product_amount", "order_count")
-    }
+    by_id = {item["id"]: item for item in shown}
+    price = ONTOLOGY.concepts["order_item"].attribute("price")
+    assert by_id["product_amount"]["refers_to"] == {"order_item.price": price.description.strip()}
+    assert {by_id["average_order_value"][part] for part in ("numerator", "denominator")} <= by_id.keys()
 
 
 def test_values_of_dimensions_with_few_values_are_listed(con: duckdb.DuckDBPyConnection) -> None:
@@ -70,6 +70,13 @@ def test_values_of_dimensions_with_few_values_are_listed(con: duckdb.DuckDBPyCon
     assert isinstance(shown, dict)
     assert {id_: shown[id_] for id_ in values} == values
     assert "customer_city" in shown
+
+
+def test_number_dimensions_come_with_their_unit() -> None:
+    shown = section(system_prompt(ONTOLOGY, {}), "차원")
+    assert isinstance(shown, list)
+    units = {item["id"]: item.get("unit") for item in shown}
+    assert (units["product_weight"], units["customer_state"]) == ("g", None)
 
 
 def test_rule_is_described_only_once() -> None:

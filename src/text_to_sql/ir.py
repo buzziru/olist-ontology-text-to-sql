@@ -75,7 +75,16 @@ _CHANGE_UNITS = {
 _COMPARISON_OPS = frozenset({Op.EQ, Op.NE, Op.GT, Op.GTE, Op.LT, Op.LTE, Op.BETWEEN})
 
 Number = StrictInt | StrictFloat
-OrderScope = Literal["delivered", "all"]
+_ORDER_SCOPE = """지표가 세는 주문의 범위.
+
+`delivered`는 배송 완료 주문이고, `all`은 취소와 배송 중을 포함한 모든 상태의 주문이다. 질문이 "주문 수"만
+말하거나 어떤 상태를 빼 달라고만 하면 `delivered`로 두고, "주문했다"처럼 상태와 상관없이 주문한 것이나 취소한 주문,
+전체 주문을 세어 달라고 하면 `all`로 둔다. 고객을 꾸미는 말("주문한 고객", "다섯 번 넘게 주문한 고객")이면 `delivered`로
+둔다. 일부 상태만 세려면(취소한 주문 수, 진행 중인 주문 수) `all`로 두고 `filters`에 주문 상태 조건이나 그 상태를
+고르는 업무 규칙을 건다. 주문 상태로 결과를 나눌 때도 `all`로 둔다. 적은 지표에만 걸리므로 다른 지표와 개체별 지표
+조건에는 따로 적는다."""
+type OrderScope = Annotated[Literal["delivered", "all"], Field(description=_ORDER_SCOPE)]
+
 
 
 def _check_value(op: Op, value: Scalar | Sequence[Scalar] | None) -> None:
@@ -234,7 +243,7 @@ class LastPeriod(_Model):
     """온톨로지가 정한 기준일의 전날까지인 최근 기간. 기준일은 포함하지 않는다.
 
     시작은 기준일에서 달력으로 `n` 단위를 거꾸로 센 날이다. 기준일이 5월 1일이면 최근 2개월은 3월 1일부터
-    4월 30일까지다. `week`는 기준일이 든 주까지 `n`주이고, 주는 월요일에 시작한다. 기준일이 9월 1일
+    4월 30일까지다. `week`는 기준일이 든 주까지 `n`주다. 기준일이 9월 1일
     토요일이면 최근 2주는 8월 20일부터 8월 31일까지다.
     """
 
@@ -281,16 +290,6 @@ class SegmentFilter(_Model):
 
 
 class Counted(_Model):
-    """지표가 세는 주문의 범위.
-
-    지표는 배송 완료 주문만 센다. `orders`가 `all`이면 취소와 배송 중을 포함한 모든 상태의 주문을 센다.
-    질문이 "주문 수"만 말하거나 어떤 상태를 빼 달라고만 하면 그대로 두고, "주문했다"처럼 상태와 상관없이 주문한
-    것이나 취소한 주문, 전체 주문을 세어 달라고 하면 `all`로 둔다. 고객을 꾸미는 말("주문한 고객", "다섯 번 넘게
-    주문한 고객")이면 그대로 둔다. 일부 상태만 세려면(취소한 주문 수, 진행 중인 주문 수) `all`로 두고
-    `filters`에 주문 상태 조건이나 그 상태를 고르는 업무 규칙을 건다. 주문 상태로 결과를 나눌 때도 `all`로 둔다.
-    적은 지표에만 걸리므로 다른 지표와 개체별 지표 조건에는 따로 적는다.
-    """
-
     orders: OrderScope = "delivered"
 
 
@@ -334,8 +333,7 @@ class MetricFilter(Counted):
 
     "3월에 다섯 번 넘게 주문한 고객"은 per customer, metric order_count, > 5이고 `filters`에
     3월 범위를 둔다. 질문이 횟수로 말하면 이렇게 적고, 업무 규칙의 이름으로 말할 때만 `SegmentFilter`를
-    쓴다. `filters`는 이 개체별 집계에만 걸리고, 바깥 IR의 filters는 여기에
-    걸리지 않는다. 개체 속성이 온톨로지 차원으로 있으면(고객의 평생 구매 횟수) 차원 조건으로
+    쓴다. 개체 속성이 온톨로지 차원으로 있으면(고객의 평생 구매 횟수) 차원 조건으로
     적는다.
 
     `minus`가 있으면 개체마다 두 지표의 차이를 구해 조건을 건다(배송비가 상품 매출보다
@@ -592,22 +590,21 @@ class ValueDivisor(_ValueSummary):
 class EntityDimension(Counted):
     """개체마다 지표를 집계한 값으로 결과를 나누는 차원.
 
-    주문의 판매자 수별 배송 일수는 per order, metric seller_count다. `filters`는 `MetricFilter`처럼
-    이 개체별 집계에만 걸리고, 바깥 IR의 `filters`는 여기에 걸리지 않는다. 집계할 행이 없는 개체의
+    주문의 판매자 수별 배송 일수는 per order, metric seller_count다. 집계할 행이 없는 개체의
     값은 `MetricFilter`와 같다. 다만 `top_percent`와 `ntile`에서는 개수 지표도 그 개체를 순위에서 뺀다. 구간이나
     등급으로 묶으면 `DimensionRef`의 `bins`처럼 값이 없는 개체의 행이 빠지고, `with_empty`를 적으면 "값 없음"
     행으로 남는다. 값 그대로 나누면 늘 남는다. 이 행도 지표로 집계할 원본 행이 없으면 빠진다(팔리지 않은 상품의 평균
     판매 개수). 개체 속성이 온톨로지 차원으로 있으면 `DimensionRef`를 쓴다.
 
     `bins`는 `DimensionRef`처럼 값을 구간으로 묶는다. `top_percent`는 값이 큰 개체부터 그 비율까지면 참,
-    나머지면 거짓이다. 비율을 곱하는 전체 수는 집계할 행이 있는 개체의 수다. 경계를 목록으로 적으면 크기가 다른
+    나머지면 거짓이다. 경계를 목록으로 적으면 크기가 다른
     구간으로 나눈다. [15, 40]의 값은 "상위 15%", "상위 15~40%", "나머지"이고, 조건의 값에도 그 이름을 적는다.
     `ntile`은 값이 큰 개체부터 개체 수가 같은 n개 등급으로 나눈 번호이고 1이 가장 크다. 개체 수가 나누어떨어지지
     않으면 앞 등급부터 하나씩 더 넣고, 값이 같으면 식별자나 차원값 순서로 나눈다. `smallest_first`이면 값이
     작은 쪽이 1이다. 셋은 함께 쓰지 않고, 셋 다 없으면 값 그대로 나눈다.
-    `cumulative_share`는 값이 큰 개체부터 더한 비중(%)으로 등급을 나누고 A, B, C로 적는다. ABC 분석은 [80, 95]이고, 자기
-    값까지 더한 비중이 80% 이하면 A, 95% 이하면 B, 나머지는 C다. 조건의 값에도 "A"처럼 적는다. 다른 셋과 함께 쓰지
-    않고, 비율이나 `minus`, `divide`를 붙인 값에는 쓰지 않는다.
+    `cumulative_share`는 값이 큰 개체부터 더한 비중(%)으로 등급을 나누고 A, B, C로 적는다. ABC 분석은 [80, 95]이고, 80%
+    이하면 A, 95% 이하면 B, 나머지는 C다. 조건의 값에도 "A"처럼 적는다. 다른 셋과 함께 쓰지 않고, 비율이나
+    `minus`, `divide`를 붙인 값에는 쓰지 않는다.
     질문이 묶음을 부를 이름을 정했으면 `labels`에 1등급이나 값이 큰 쪽부터 모두 적는다. `bins`는 작은 구간부터 적는다.
     `top_percent` 하나로 나누면 상위와 나머지의 이름 둘이다. `bins`가 아니면 조건의 값에도 이 이름을 적는다.
     개체를 고르기만 할 때는 IR의 `filters`에 `MetricFilter`를 쓴다. 지표로 고른 개체끼리 등급을 매기려면 `per`가
@@ -740,9 +737,8 @@ Dimension = DimensionRef | EntityDimension | PairDimension
 class Each(_Model):
     """지표를 시간 차원의 기간마다 집계한 뒤 그 값들을 `stat`으로 다시 집계한다.
 
-    월평균 매출은 grain month, stat avg다. 시간 범위에 걸친 기간을 모두 세고, 집계할 행이 없는 기간의
-    개수와 합 지표는 0이다. 그 밖의 지표는 그 기간을 뺀다. `skip_empty`이면 개수와 합 지표도 집계할 행이
-    없는 기간을 뺀다(판매가 있던 달만 센 월평균). 결과를 같은 시간 차원의 더 큰 단위로 나눴으면
+    월평균 매출은 grain month, stat avg다. `skip_empty`이면 집계할 행이 없는 기간을 0으로
+    넣지 않고 뺀다(판매가 있던 달만 센 월평균). 결과를 같은 시간 차원의 더 큰 단위로 나눴으면
     행마다 거기에 드는 기간만 센다(연도별 월평균, 요일별 하루 평균). 같은 시간 차원에 다른 조건을 걸었으면
     그 조건을 만족하는 날이 하루라도 있는 기간만 센다(평일 조건이면 하루 평균은 평일만, 월평균은 모든 달).
     기간이 통째로 들지 않는 단위로는 나누지 않는다(월평균을 날짜별로, 주평균을 월별로).
@@ -767,28 +763,24 @@ class Top(_Model):
     n: int = Field(ge=1)
 
 
+_SPLIT_BY = """이 지표만 결과의 차원과 다른 차원으로 나눈다.
+
+키는 `dimensions`의 참조 이름이고 값은 대신 쓸 차원의 id다. `{"purchase_date": "delivered_date"}`이면 주문한 달로
+나눈 행에 그달에 도착한 주문 수를 놓는다. 지표마다 세는 대상이 달라 도시나 주 같은 차원이 여럿이면, 질문이 따로
+말하지 않는 한 각 지표를 그 대상의 차원으로 나눈다. `grain`과 `bins`는 결과의 차원을 따르고, 대신 쓸 차원은 값의
+종류(시간, 수치, 범주)가 같아야 한다. 도시와 주를 `dimensions`에 모두 적었으면 둘을 함께 바꾼다. 값이 `null`이면 그
+차원으로 나누지 않은 값을 모든 행에 놓는다(요일별 비율 옆의 전체 비율). IR의 `filters`는 달리 나눈 지표에도 그대로
+걸린다. 고객 주를 SP로 좁히면 판매자 주로 나눈 값도 SP 고객의 주문만 세고, 나누지 않은 비율도 전국이 아니라 SP의
+비율이 된다. 결과 행만 고르려면 `DimensionHaving`을, 한 지표만 좁히려면 그 지표의 `filters`를 쓴다."""
+type SplitBy = Annotated[dict[str, str | None], Field(description=_SPLIT_BY)]
+
+
 class Measure(Counted):
-    """지표 하나를 집계하는 조건. 지표마다 따로 집계해 결과의 차원값으로 결합한다.
-
-    `filters`는 IR의 `filters`에 더해 이 지표에만 건다(전체 리뷰 수 옆의 1~2점 리뷰 수). 모든 지표에
-    거는 조건은 IR의 `filters`에 적는다. `Having`까지 좁히지 않으려는 조건은 지표마다 적는다.
-
-    `split_by`는 이 지표만 결과의 차원과 다른 차원으로 나눈다. 키는 `dimensions`의 참조 이름이고 값은 대신 쓸
-    차원의 id다. `{"purchase_date": "delivered_date"}`이면 주문한 달로 나눈 행에 그달에 도착한 주문 수를 놓는다.
-    지표마다 세는 대상이 달라 도시나 주 같은 차원이 여럿이면, 질문이 따로 말하지 않는 한 각 지표를 그 대상의
-    차원으로 나눈다. `grain`과 `bins`는 결과의 차원을 따르고, 대신 쓸 차원은 값의 종류(시간, 수치, 범주)가
-    같아야 한다. 도시와 주를 `dimensions`에 모두 적었으면 둘을 함께 바꾼다. 값이 `null`이면 그 차원으로 나누지
-    않은 값을 모든 행에 놓는다(요일별 비율 옆의 전체 비율). IR의 `filters`는 달리 나눈 지표에도 그대로 걸린다.
-    고객 주를 SP로 좁히면 판매자 주로 나눈 값도 SP 고객의 주문만 세고, 나누지 않은 비율도 전국이 아니라 SP의
-    비율이 된다. 결과 행만 고르려면 `DimensionHaving`을, 한 지표만 좁히려면 그 지표의 `filters`를 쓴다.
-
-    결합할 때 어느 한 지표에만 있는 차원값도 행으로 남긴다. 값이 없는 개수와 합 지표는 0으로 채우고, 그
-    밖의 지표는 비운다. `null`로 나누지 않은 지표는 행을 더하지 않는다.
-    """
+    """지표 하나를 집계하는 조건."""
 
     params: Params = {}
     filters: list[Filter] = []
-    split_by: dict[str, str | None] = {}
+    split_by: SplitBy = {}
     each: Each | None = None
     top: Top | None = None
 
@@ -874,8 +866,7 @@ class Rank(_Model):
 class MovingAverage(_Model):
     """`along` 차원의 순서로 그 행까지 이어진 `n`개 기간의 지표 값을 평균한 값.
 
-    기간마다 지표를 집계한 뒤 평균한다. `n`개 기간의 값이 다 있지 않으면 비운다. 결과를 시간 차원
-    하나로만 나눈 개수와 합 지표는 집계할 행이 없는 기간의 값을 0으로 본다. 범위의 처음 `n` - 1개
+    결과를 시간 차원 하나로만 나눈 개수와 합 지표는 집계할 행이 없는 기간의 값을 0으로 본다. 범위의 처음 `n` - 1개
     행은 범위보다 앞선 기간의 값으로 채우므로 시간 범위를 넓혀 적지 않는다. 나머지 차원마다 따로
     계산한다.
     """
@@ -945,7 +936,7 @@ class Minus(Measure):
 class EntityMetric(Counted):
     """개체마다 집계한 값. 그 값을 다시 집계하려고 `ValueAggregate.of`에 적는다. 개체는 `ValueAggregate.per`다.
 
-    `filters`, `minus`, `divide`는 `MetricFilter`와 같고, 바깥 IR의 `filters`는 여기에 걸리지 않는다. 개체에 든 차원값을
+    `filters`, `minus`, `divide`는 `MetricFilter`와 같다. 개체에 든 차원값을
     먼저 하나로 모아야 하면 `metric`에 그 집계를 적는다. 집계할 행이 없는 개체는 개수 지표도 0으로 세지 않고 뺀다.
     `per`가 주문이나 상품 항목이면 `orders`를 바깥과 같게 적는다.
     """
@@ -1178,7 +1169,7 @@ ResultMetric = Annotated[
 
 
 class Having(Counted):
-    """결과 행마다 집계한 지표에 거는 조건(SQL의 HAVING). 결과에 없는 지표도 쓸 수 있다.
+    """결과 행마다 집계한 지표에 거는 조건. 결과에 없는 지표도 쓸 수 있다.
 
     `calc`를 하기 전의 지표 값과 비교하고, 행은 `calc`를 마친 뒤에 거른다. IR의 `filters`만 걸리고 지표
     열의 `filters`는 걸리지 않는다. `metric`에 `metrics`에서 붙인 지표의 이름을 적으면 `ColumnHaving`으로 읽는다.
@@ -1411,6 +1402,10 @@ class IR(_Model):
 
     참조 이름은 결과의 열 이름이 된다. `id`만으로 열의 뜻이 맞으면 `name`을 적지 않는다. 계산, 조건, 집계로 뜻이
     달라지면 사용자가 읽을 한국어 이름을 `name`에 적는다(7월 상품 매출).
+
+    `filters`는 모든 지표에 걸린다. 한 지표에만 걸 조건은 그 지표의 `filters`에 적고, 그러면 둘이 함께 걸린다(전체
+    리뷰 수 옆의 1~2점 리뷰 수). 개체마다 집계하는 `MetricFilter`, `EntityDimension`, `EntityMetric`에는 IR의
+    `filters`가 걸리지 않는다. 거기에 걸 기간과 조건은 그 안의 `filters`에 적는다.
 
     `totals`는 결과 끝에 합계 행 하나를 더한다. `all`은 행 값을 더하지 않고 `filters`만 건 전체로
     지표를 다시 집계한다. 지표의 `filters`와 `each`는 그대로 걸고, `split_by`는 나눌 차원이 없어 쓰지 않는다.

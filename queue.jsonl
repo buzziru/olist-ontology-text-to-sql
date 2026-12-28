@@ -996,3 +996,4 @@
 {"kind":"eval-start","date":"2026-12-27","at":"2026-12-27T04:25:57.801Z","task":"feat/multi-turn","agent":"code-evaluator","commit":"e2e788e9689f49f4d02d80007d2cdf4c7d32a310"}
 {"kind":"round","date":"2026-12-27","at":"2026-12-27T04:26:15.711Z","task":"feat/multi-turn","n":9,"counts":[0,0]}
 {"kind":"pr","date":"2026-12-27","at":"2026-12-27T04:26:53.700Z","task":"feat/multi-turn","start":"2026-12-27T02:49:01.000Z","harness":false}
+{"kind":"eval-start","date":"2026-12-28","at":"2026-12-28T01:10:36.096Z","task":"feat/multi-turn-finish","agent":"sql-writer","commit":"0fe342fe6499717852d4019bfec5df584c01ad7d"}

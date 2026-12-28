@@ -25,5 +25,5 @@ test('화면에 놓인 순서대로 모든 행을 담고 합계를 마지막에 
   const columns = [{key: 'c0', label: '상태'}, {key: 'c1', label: '주문 수 (건)'}];
   const rows = [{c0: 'delivered', c1: 3}, {c0: 'canceled', c1: null}];
   assert.deepEqual(resultOf(columns, rows, null), [['상태', '주문 수 (건)'], ['delivered', 3], ['canceled', null]]);
-  assert.deepEqual(resultOf(columns, rows, {c0: null, c1: 3}).at(-1), ['합계', 3]);
+  assert.deepEqual(resultOf(columns, rows, {c0: '합계', c1: 3}).at(-1), ['합계', 3]);
 });

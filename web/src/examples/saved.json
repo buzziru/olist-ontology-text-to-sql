@@ -95,6 +95,7 @@
         "id": "part_2",
         "component": "DataTable",
         "title": "",
+        "saveAs": "조회 결과",
         "whole": null,
         "file": null,
         "columns": [
@@ -281,6 +282,7 @@
         "id": "part_2",
         "component": "DataTable",
         "title": "",
+        "saveAs": "조회 결과",
         "whole": null,
         "file": null,
         "columns": [
@@ -460,6 +462,7 @@
         "id": "part_2",
         "component": "DataTable",
         "title": "",
+        "saveAs": "조회 결과",
         "whole": null,
         "file": null,
         "columns": [
@@ -862,6 +865,7 @@
         "id": "part_2",
         "component": "DataTable",
         "title": "",
+        "saveAs": "조회 결과",
         "whole": null,
         "file": null,
         "columns": [
@@ -1576,6 +1580,7 @@
         "id": "part_2",
         "component": "DataTable",
         "title": "주문 수 (건) · 결제 수단별",
+        "saveAs": "조회 결과",
         "whole": null,
         "file": {
          "columns": [

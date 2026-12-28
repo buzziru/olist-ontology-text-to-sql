@@ -159,6 +159,7 @@ const kit = [
         total: z.record(cell).nullable(),
         title: z.string(),
         whole: z.number().nullable(),
+        saveAs: z.string(),
         file: z.object({columns: z.array(z.string()), rows: z.array(z.array(cell))}).nullable(),
       }),
     },

@@ -41,6 +41,7 @@ def test_growth_rate_has_no_role() -> None:
     assert (role_of(ir, 1), is_change(ir, 1), makes_whole(ir, 1, LOADED)) == (None, False, False)
 
 
+BY_SELLER = {**SALES, "name": "sold", "split_by": {"customer_state": "seller_state"}}
 ALL_STATES = {"id": "order_count", "name": "all", "split_by": {"customer_state": None}}
 
 
@@ -58,6 +59,7 @@ class Whole(NamedTuple):
     Whole(by("customer_state", {"id": "order_count"}), True),
     Whole(by("customer_state", {"id": "average_order_value"}), False),
     Whole(by("customer_state", ALL_STATES, {"id": "order_count"}), False),
+    Whole(by("customer_state", BY_SELLER, SALES), True),
 ])
 def test_rows_add_up_only_when_none_is_missing_or_counted_twice(case: Whole) -> None:
     assert makes_whole(case.ir, 0, LOADED) is case.whole

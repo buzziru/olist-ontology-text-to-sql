@@ -583,9 +583,7 @@ def _wide_tables(table: Table, ir: dict[str, Any]) -> list[Component]:
 def _file(table: Table) -> Component:
     """내려받을 조회 결과. 합계는 마지막 행이다."""
     shown = _shown_table(table)
-    rows = [[*row.values()] for row in shown["rows"]]
-    if shown["total"]:
-        rows.append(["합계", *[*shown["total"].values()][1:]])
+    rows = [[*row.values()] for row in [*shown["rows"], *([shown["total"]] if shown["total"] else [])]]
     return {"columns": [column["label"] for column in shown["columns"]], "rows": rows}
 
 
@@ -607,9 +605,16 @@ def _shown_table(table: Table, total: Cell = None, file: Component | None = None
     내려받을 조회 결과다.
     """
     by = table.across.by if table.across else None
+    title = f"{_headed(table.across.metric)} · {_named(table.across.by)[0]}별" if table.across else ""
+    is_cut = table.row_count > len(table.rows)
+    sums = _labelled(table.total, table.columns, total=True) if table.total else None
+    if sums:
+        names = [f"c{place}" for place in range(len(_keys(table)))]
+        sums |= dict.fromkeys(names) | dict.fromkeys(names[:1], "전체 합계" if is_cut else "합계")
     return {
         "component": "DataTable",
-        "title": f"{_headed(table.across.metric)} · {_named(table.across.by)[0]}별" if table.across else "",
+        "title": title,
+        "saveAs": (title if title and not file else "조회 결과") + (f"(앞 {len(table.rows):,}행)" if is_cut else ""),
         "whole": total,
         "file": file,
         "columns": [
@@ -622,7 +627,7 @@ def _shown_table(table: Table, total: Cell = None, file: Component | None = None
             for place, column in enumerate(table.columns)
         ],
         "rows": [_labelled(row, table.columns) for row in table.rows],
-        "total": _labelled(table.total, table.columns, total=True) if table.total else None,
+        "total": sums,
     }
 
 

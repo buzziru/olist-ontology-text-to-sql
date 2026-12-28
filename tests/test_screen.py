@@ -126,7 +126,7 @@ def test_asked_order_is_kept() -> None:
 
 def test_total_has_no_label_of_an_empty_value() -> None:
     parts = drawn(answered([STATE, ORDERS], [["SP", 1], ["RJ", 2]], total=[None, 3]))
-    assert parts["DataTable"]["total"] == {"c0": None, "c1": 3}
+    assert parts["DataTable"]["total"] == {"c0": "합계", "c1": 3}
 
 
 def test_quarters_are_named() -> None:
@@ -534,3 +534,20 @@ def test_wide_tables_carry_the_rows_as_queried() -> None:
 def test_table_as_queried_needs_no_other_file() -> None:
     [table] = tables(answered([STATE, ORDERS], [["SP", 2], ["RJ", 1]]))
     assert table["file"] is None
+    assert table["saveAs"] == "조회 결과"
+
+
+def test_file_of_a_cut_result_says_so() -> None:
+    rows: list[list[Cell]] = [["SP", 1, 2], ["RJ", 1, 1]]
+    [table] = tables(answered([STATE, PAYMENT, ORDERS], rows, row_count=2000, total=["합계", "합계", 5000]))
+    assert table["saveAs"] == "조회 결과(앞 2행)"
+    assert table["total"] == {"c0": "전체 합계", "c1": None, "c2": 5000}
+
+
+def test_file_of_a_spread_result_is_named_after_the_metric() -> None:
+    reply = answered([STATE, Column(title="2017-01-01", kind="metric"), Column(title="2017-02-01", kind="metric")],
+                     [["SP", 1, 2], ["RJ", 1, 1]])
+    reply.table.across = Across(by=MONTH, metric=ORDERS)
+    [table] = tables(reply)
+    assert (table["saveAs"], table["file"]) == (table["title"], None)
+    assert "주문 수" in table["saveAs"]

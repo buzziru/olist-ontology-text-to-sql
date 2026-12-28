@@ -34,7 +34,9 @@ _ADDED = (Aggregation.SUM, Aggregation.COUNT, Aggregation.COUNT_DISTINCT)
 def makes_whole(ir: IR, place: int, ontology: Ontology) -> bool:
     """`place`번째 지표 열을 모든 행에서 더하면 전체의 값이 되는지 본다."""
     metric = ir.shown_metrics[place]
-    if ir.having or ir.limit or not isinstance(metric, MetricRef) or metric.each or metric.top or metric.split_by:
+    if ir.having or ir.limit or not isinstance(metric, MetricRef) or metric.each or metric.top:
+        return False
+    if None in metric.split_by.values():
         return False
     if not all(_keeps_sum(calc) for calc in metric.calc):
         return False

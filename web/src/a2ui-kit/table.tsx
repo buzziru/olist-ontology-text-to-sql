@@ -69,11 +69,12 @@ type Props = {
   title: string;
   /** The value over the whole result, for a table whose cells do not sit under one metric column. */
   whole: number | null;
+  saveAs: string;
   /** The query result, when this table shows it in another shape. */
   file: { columns: string[]; rows: unknown[][] } | null;
 };
 
-export function DataTable({ columns, rows, total, title, whole, file }: Props) {
+export function DataTable({ columns, rows, total, title, whole, saveAs, file }: Props) {
   const fixed = useMemo(
     () => new Set(columns.filter((c) => hasFraction(rows.map((r) => r[c.key]))).map((c) => c.key)),
     [columns, rows],
@@ -112,7 +113,7 @@ export function DataTable({ columns, rows, total, title, whole, file }: Props) {
   const to = Math.min(filtered, (pageIndex + 1) * size);
   const showPager = rows.length > size;
   const save = () =>
-    download("조회 결과", "csv", toCsv(file ? [file.columns, ...file.rows] : resultOf(columns, rows, total)));
+    download(saveAs, "csv", toCsv(file ? [file.columns, ...file.rows] : resultOf(columns, rows, total)));
 
   return (
     <div className="a2-card flex w-full min-w-0 flex-col overflow-hidden">
@@ -215,15 +216,13 @@ export function DataTable({ columns, rows, total, title, whole, file }: Props) {
           {total && !searched ? (
             <TableFooter className="border-(--a2-line) bg-transparent">
               <TableRow className="hover:bg-transparent">
-                {columns.map((c, i) => (
+                {columns.map((c) => (
                   <TableCell
                     key={c.key}
                     className={cn("h-10 px-4 py-2 tabular-nums", c.format === "number" && "text-right")}
                   >
                     {total[c.key] == null && c.format !== "number"
-                      ? i === 0
-                        ? "합계"
-                        : ""
+                      ? ""
                       : formatNumber(total[c.key], { fixed: fixed.has(c.key) })}
                   </TableCell>
                 ))}

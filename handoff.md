@@ -85,5 +85,5 @@ GitHub PR 83으로 병합됐다. 자동 배포가 끝난 뒤 16분 넘게 부르
 첫 화면을 만들어 브랜치에 push했고 사용자의 피드백을 기다린다(PR은 피드백 뒤 나머지를 마치고 연다).
 - 컴포넌트는 사용자가 알려 준 <https://a2ui.open.bot/components>(CopilotKit, MIT)의 소스에서 쓰는 것만 `web/src/a2ui-kit/`에 옮겼다.
 - 예시 답(`web/src/examples/saved.json`)은 로컬 서버에서 받았다. 새 API를 배포한 뒤 `scripts/save_examples.py`로 배포 서버에서 다시 받아야 이어 묻기가 된다.
-- 콜드 스타트 1차 재측정 3.6초(PR 83 전 9.3초, 38.7초).
+- 콜드 스타트 재측정 3.6초, 3.917884초(PR 83 전 9.3초, 38.7초).
 - 일이 끝나면 환경의 허용 사이트에서 `a2ui.open.bot`, `open.bot`을 뺀다.

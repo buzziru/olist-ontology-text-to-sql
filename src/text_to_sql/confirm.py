@@ -7,6 +7,7 @@ from text_to_sql.ir import (
     IR,
     Change,
     ColumnHaving,
+    Dimension,
     DimensionFilter,
     DimensionHaving,
     DimensionRef,
@@ -38,7 +39,7 @@ def points_to_confirm(response: Response, ontology: Ontology) -> list[str]:
         return []
     ir = response.ir
     return [*_ranges_left_out(ir, ontology), *_places_left_out(ir, ontology), *_wholes_left_out(ir),
-            *_ranges_in_rows(ir), *_values_left_out(ir), *_percents_written_whole(ir), *_top_not_chosen(ir), *_graded_before_choosing(ir),
+            *_ranges_in_rows(ir, ontology), *_values_left_out(ir), *_percents_written_whole(ir), *_top_not_chosen(ir), *_graded_before_choosing(ir),
             *_ranked_before_having(ir), *_last_place_first(ir), *_off_the_default_date(ir, ontology),
             *_later_orders_of_new_customers(ir, ontology)]
 
@@ -205,16 +206,36 @@ def _top_not_chosen(ir: IR) -> Iterator[str]:
             )
 
 
-def _ranges_in_rows(ir: IR) -> Iterator[str]:
-    """두 기준으로 나누면서, 질문이 구간을 짚은 기준을 열로 두지 않은 것."""
+def _ranges_in_rows(ir: IR, ontology: Ontology) -> Iterator[str]:
+    """두 기준으로 나누면서, 질문이 구간을 짚은 기준을 열로 두지 않은 것.
+
+    다른 차원의 대상마다 하나로 정해지는 구간(판매자마다 매긴 등급)은 보지 않는다.
+    """
     if ir.spread is not None or ir.limit is not None or len(ir.shown_metrics) != 1 or len(ir.dimensions) != 2:
         return
-    ranged = [ref for ref in ir.dimensions if isinstance(ref, DimensionRef | EntityDimension) and ref.bins]
+    first, second = ir.dimensions
+    ranged = [
+        ref for ref, other in ((first, second), (second, first))
+        if isinstance(ref, DimensionRef | EntityDimension) and ref.bins and not _is_set_by(other, ref, ontology)
+    ]
     if ranged:
         yield (
             f"{ranged[-1].ref}: 구간이 행으로 나온다. 결과 표의 모양에 따라 열로 둘 기준이면 spread에 적고, 질문이 "
             "행이나 다른 모양을 말했으면 그대로 답한다"
         )
+
+
+def _is_set_by(row: Dimension, ref: DimensionRef | EntityDimension, ontology: Ontology) -> bool:
+    """`row`가 개체를 하나씩 놓는 차원이고, `ref`의 값이 그 개체마다 하나인지 본다."""
+    if not isinstance(row, DimensionRef) or row.id not in ontology.concepts:
+        return False
+    if isinstance(ref, EntityDimension):
+        owners = per_concepts(ref.per)
+    elif ref.id is not None:
+        owners = [ontology.dimension_concept(ref.id)]
+    else:
+        return False
+    return not any(ontology.graph.fan_outs(row.id, owner) for owner in owners)
 
 
 def _places_left_out(ir: IR, ontology: Ontology) -> Iterator[str]:

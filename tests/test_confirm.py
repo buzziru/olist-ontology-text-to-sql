@@ -28,6 +28,7 @@ SHARE = {"id": "customer_count", "name": "share", "calc": [{"type": "share"}]}
 MONTHS = [{"id": "purchase_date", "grain": "month"}]
 PRODUCTS = [{"id": "order_item_count"}]
 PHOTOS = {"id": "product_photo_count", "bins": [2, 4, 6]}
+SELLER_GRADE = {"metric": "order_count", "per": "seller", "bins": [10, 50], "name": "grade"}
 WEIGHTS = {"id": "product_weight", "bins": [500, 1000]}
 CUMULATIVE = {"id": "order_count", "name": "cumulative", "calc": [{"type": "running_total", "along": "purchase_date"}]}
 SMOOTHED = {"id": "order_count", "name": "smoothed", "calc": [
@@ -153,6 +154,10 @@ CASES = {
     "두 기준에 모두 구간을 짚음": Asked({"metrics": PRODUCTS, "dimensions": [PHOTOS, WEIGHTS]}, 1),
     "구간을 짚은 기준을 열로 둠": Asked(
         {"metrics": PRODUCTS, "dimensions": [*MONTHS, PHOTOS], "spread": {"dimension": "product_photo_count"}}, 0),
+    "행의 판매자마다 하나인 등급": Asked({"metrics": PRODUCTS, "dimensions": [{"id": "seller"}, SELLER_GRADE]}, 0),
+    "행의 상품마다 하나인 구간": Asked({"metrics": PRODUCTS, "dimensions": [PHOTOS, {"id": "product"}]}, 0),
+    "판매자 등급을 월로 나눔": Asked({"metrics": PRODUCTS, "dimensions": [*MONTHS, SELLER_GRADE]}, 1),
+    "행의 판매자가 파는 상품의 구간": Asked({"metrics": PRODUCTS, "dimensions": [{"id": "seller"}, PHOTOS]}, 1),
     "기준이 구간 하나뿐": Asked({"metrics": PRODUCTS, "dimensions": [PHOTOS]}, 0),
     "구간 없는 두 기준": Asked({"metrics": PRODUCTS, "dimensions": [*MONTHS, {"id": "product_category"}]}, 0),
     "구간을 짚었지만 지표가 둘": Asked(

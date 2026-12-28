@@ -121,6 +121,8 @@ ONCE = [
     Case("review_scores_by_state", {"metrics": [SCORE], "dimensions": ["customer_state"]},
          REVIEWS + "SELECT state, AVG(score) FROM by_state GROUP BY 1"),
     Case("days_from_each_order", {"metrics": [SCORE | {"of": WAIT}]}, REVIEWS + "SELECT AVG(days) FROM waits"),
+    Case("days_from_each_order_of_a_customer", {"metrics": [SCORE | {"of": WAIT, "per": ["review", "customer"]}]},
+         REVIEWS + "SELECT AVG(days) FROM waits"),
     Case("answer_hours", {"metrics": [{"id": "average_answer_hours"}]}, REVIEWS + "SELECT AVG(hours) FROM r"),
     Case("answer_hours_by_score", {"metrics": [{"id": "average_answer_hours"}], "dimensions": ["review_record_score"]},
          REVIEWS + "SELECT score, AVG(hours) FROM r GROUP BY 1"),

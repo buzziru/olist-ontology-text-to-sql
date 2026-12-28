@@ -292,7 +292,7 @@ def _unit_of_metric(metric: BaseMetric, ontology: Ontology) -> tuple[str, ...] |
 def _unit_of_values(metric: ValueAggregate | ValueDivisor, row: str, ontology: Ontology) -> tuple[str, ...] | None:
     """`counted_by`가 있는 개체 자신의 값을 모을 때 한 번씩 셀 컬럼. 이어진 다른 개체의 값은 짝마다 다를 수 있어 없다."""
     concept = ontology.concepts[row]
-    if not concept.identity.counted_by:
+    if not concept.identity.counted_by or len(per_concepts(metric.per)) > 1:
         return None
     if isinstance(metric.of, EntityMetric):
         return concept.counted_columns

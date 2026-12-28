@@ -69,7 +69,7 @@ from text_to_sql.ir import (
 )
 from text_to_sql.joins import aggregation_of, row_concept
 from text_to_sql.notes import basis_of, notes_of
-from text_to_sql.ontology import ANALYSIS_START_DATE, CategoryDimension, Ontology, RatioMetric, TimeDimension
+from text_to_sql.ontology import ANALYSIS_START_DATE, CategoryDimension, Ontology, RatioMetric
 from text_to_sql.periods import moved_back, period_start, time_bounds
 from text_to_sql.units import Unit, unit_of
 from text_to_sql.values import Grain, Op, Scalar
@@ -278,61 +278,8 @@ def _without_blank_groups(ir: IR) -> IR:
     })
 
 
-def _with_split_ranges(ir: IR, ontology: Ontology) -> IR:
-    """`split_by`로 시간 차원을 바꾼 지표마다 `_with_asked_dates`를 한 IR."""
-
-    def of_metric(metric: ResultMetric) -> ResultMetric:
-        calcs = [
-            _with_asked_dates(calc, ir, ontology) if isinstance(calc, (Minus, Divide)) else calc for calc in metric.calc
-        ]
-        return _with_asked_dates(metric.model_copy(update={"calc": calcs}), ir, ontology)
-
-    return ir.model_copy(update={"metrics": [of_metric(metric) for metric in ir.metrics]})
-
-
-def _with_asked_dates[M: Measure](measure: M, ir: IR, ontology: Ontology) -> M:
-    """`split_by`로 바꾼 시간 차원에, 원래 차원에 건 날짜 조건도 건 지표.
-
-    대신 쓴 차원의 날짜 조건을 IR에 적었으면 그대로 둔다. 요일처럼 날짜에서 뽑은 값의 조건은 옮기지 않는다.
-    """
-    refs = {ref.ref: ref.id for ref in ir.dimensions if isinstance(ref, DimensionRef)}
-    asked = [(id_, item) for item in [*ir.filters, *measure.filters] for id_ in _dated(item, ontology)]
-    written = {id_ for id_, _ in asked}
-    added = [
-        moved
-        for ref, target in measure.split_by.items() if target is not None and target not in written
-        for id_, item in asked if id_ == refs.get(ref)
-        for moved in _moved_to(target, item, ontology)
-    ]
-    return measure.model_copy(update={"filters": [*measure.filters, *added]}) if added else measure
-
-
-def _dated(item: Filter, ontology: Ontology) -> list[str]:
-    """날짜 조건이 걸린 시간 차원의 id. 날짜 조건이 아니면 비어 있다."""
-    if isinstance(item, TimeRangeFilter):
-        return [item.dimension]
-    if not isinstance(item, DimensionFilter) or item.value is None or item.dimension.id is None:
-        return []
-    grain = item.dimension.grain
-    is_date = isinstance(ontology.dimensions.get(item.dimension.id), TimeDimension)
-    return [item.dimension.id] if is_date and not (grain and grain.is_extracted) else []
-
-
-def _moved_to(target: str, item: Filter, ontology: Ontology) -> list[Filter]:
-    """날짜 조건을 `target` 차원에 건 것. 그 차원에 없는 단위의 조건은 옮기지 못해 비어 있다."""
-    if isinstance(item, TimeRangeFilter):
-        return [item.model_copy(update={"dimension": target})]
-    time = ontology.dimensions[target]
-    if not isinstance(item, DimensionFilter) or not isinstance(time, TimeDimension):
-        return []
-    if item.dimension.grain is not None and item.dimension.grain not in time.time_grains:
-        return []
-    return [item.model_copy(update={"dimension": item.dimension.model_copy(update={"id": target})})]
-
-
 def compile_ir(ir: IR, ontology: Ontology, widened_from: date | None = None) -> Compiled:
     """`widened_from`은 이동평균의 앞부분을 채우려고 넓힌 IR의 첫 기간이다. 그 기간부터 빈 기간도 결과 행이 된다."""
-    ir = _with_split_ranges(ir, ontology)
     asked = ir
     ir = _without_blank_groups(_without_needless_total(ir, ontology))
     table = _Table(ir, ontology, widened_from=widened_from)
@@ -846,10 +793,7 @@ class _Table:
             now = self._calculated(metric, measure, earlier, None)
             return _changed(now, self._calculated(metric, measure, earlier, _Before(calc, column)), calc)
         if isinstance(calc, Minus):
-            divided = [
-                _with_asked_dates(divisor_of(calc, item), self._ir, self._ontology) if isinstance(item, Divide) else item
-                for item in earlier
-            ]
+            divided = [divisor_of(calc, item) if isinstance(item, Divide) else item for item in earlier]
             subtracted = self._calculated(calc.metric, calc, divided, before)
             difference = exp.paren(self._calculated(metric, measure, earlier, before)) - exp.paren(subtracted)
             return exp.Abs(this=difference) if calc.absolute else difference
@@ -890,29 +834,20 @@ class _Table:
     def _first_period(self, metric: ResultMetric, calc: MovingAverage) -> date | None:
         """이동평균의 앞부분을 채울 때 집계를 시작할 기간. 채우지 않으면 `None`이다.
 
-        분석 시작일보다 앞서지 않는다. 시작일이 기간의 중간이면 그다음 기간이다. 다른 날짜로 나누었으면 원래 날짜에 건
-        기간의 시작보다도 앞서지 않는다. 그 앞에는 조건에 맞는 행이 거의 없다."""
+        분석 시작일보다 앞서지 않는다. 시작일이 기간의 중간이면 그다음 기간이다."""
         ref = self._averaged_time(metric, calc)
         assert ref.grain is not None
-        [shown] = [item for item in self.dimensions if item.ref == calc.along]
-        assert isinstance(shown, DimensionRef)
-
-        def starts_of(id_: str | None) -> list[date]:
-            return [
-                start for item in [*self._ir.filters, *metric.filters]
-                if isinstance(item, TimeRangeFilter) and item.dimension == id_
-                and (start := time_bounds(item, self._ontology)[0]) is not None
-            ]
-
-        starts = starts_of(ref.id)
+        starts = [
+            start for item in [*self._ir.filters, *metric.filters]
+            if isinstance(item, TimeRangeFilter) and item.dimension == ref.id
+            and (start := time_bounds(item, self._ontology)[0]) is not None
+        ]
         analysis_start = self._ontology.reference_dates[ANALYSIS_START_DATE].value
         if not starts or max(starts) < analysis_start:
             return None
-        asked_starts = starts_of(shown.id) if shown.id != ref.id else []
-        earliest: date = max([analysis_start, *asked_starts])
         unit = PeriodUnit(ref.grain.value)
         begins = [moved_back(period_start(max(starts), unit), count, unit) for count in range(-1, calc.n)]
-        return min((day for day in begins if day >= earliest), default=None)
+        return min((day for day in begins if day >= analysis_start), default=None)
 
     def _in_its_periods(self, value: exp.Expr, metric: ResultMetric, calc: MovingAverage) -> exp.Expr:
         """지표에 건 기간 조건이 받지 않는 기간의 값을 비운다. 그런 기간의 행은 다른 지표가 만든다."""

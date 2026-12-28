@@ -26,7 +26,7 @@ from text_to_sql.ir import (
     TimeRangeFilter,
     per_concepts,
 )
-from text_to_sql.joins import dimension_nodes, groups_by_value, per_dimensions, per_nodes
+from text_to_sql.joins import dimension_nodes, groups_by_value, per_nodes
 from text_to_sql.ontology import CUSTOMER, FIRST_PURCHASE_DATE, ORDER_CUSTOMER, PURCHASE_NUMBER, Ontology, TimeDimension
 from text_to_sql.response import Answer, Response
 
@@ -40,7 +40,7 @@ def points_to_confirm(response: Response, ontology: Ontology) -> list[str]:
     ir = response.ir
     return [*_ranges_left_out(ir, ontology), *_places_left_out(ir, ontology), *_wholes_left_out(ir),
             *_ranges_in_rows(ir, ontology), *_cohort_times_in_rows(ir, ontology),
-            *_values_left_out(ir), *_percents_written_whole(ir), *_top_not_chosen(ir), *_graded_before_choosing(ir),
+            *_rows_out_of_range(ir, ontology), *_values_left_out(ir), *_percents_written_whole(ir), *_top_not_chosen(ir), *_graded_before_choosing(ir),
             *_ranked_before_having(ir), *_last_place_first(ir), *_off_the_default_date(ir, ontology),
             *_later_orders_of_new_customers(ir, ontology)]
 
@@ -239,6 +239,31 @@ def _cohort_times_in_rows(ir: IR, ontology: Ontology) -> Iterator[str]:
             )
 
 
+def _rows_out_of_range(ir: IR, ontology: Ontology) -> Iterator[str]:
+    """날짜 조건을 건 시간 차원을 다른 날짜로 바꿔 나누면서, 바꾼 날짜에는 조건을 걸지 않은 지표."""
+    refs = {ref.ref: ref.id for ref in ir.dimensions if isinstance(ref, DimensionRef)}
+    chosen = {having.dimension for having in ir.having if isinstance(having, DimensionHaving)}
+    for metric in ir.metrics:
+        for measure in (metric, *(calc for calc in metric.calc if isinstance(calc, (Minus, Divide)))):
+            dated = {id_ for item in (*ir.filters, *measure.filters) for id_ in _dated(item, ontology)}
+            for ref, target in measure.split_by.items():
+                if target is not None and refs.get(ref) in dated and target not in dated and ref not in chosen:
+                    yield (
+                        f"{metric.ref}: 기간은 {refs[ref]}에 걸었는데 {target}로 나누어 그 기간 밖의 행도 나온다. 질문한 "
+                        f"기간의 행만 내려면 {target}의 기간을 split_by를 적은 곳의 filters에 더하고, 기간 밖의 행도 물었으면 "
+                        "그대로 답한다"
+                    )
+
+
+def _dated(item: Filter, ontology: Ontology) -> list[str]:
+    """날짜 조건이 걸린 시간 차원의 id. 날짜 조건이 아니면 비어 있다."""
+    if isinstance(item, TimeRangeFilter):
+        return [item.dimension]
+    if not isinstance(item, DimensionFilter) or item.value is None or item.dimension.id is None:
+        return []
+    return [item.dimension.id] if _time_dimension(item.dimension, ontology) is not None else []
+
+
 def _time_dimension(ref: Dimension, ontology: Ontology) -> TimeDimension | None:
     if not isinstance(ref, DimensionRef) or ref.id is None or (ref.grain is not None and ref.grain.is_extracted):
         return None
@@ -263,7 +288,7 @@ def _is_set_by(row: Dimension, ref: DimensionRef | EntityDimension, ontology: On
     """`ref`의 값이 `row`의 값마다 하나로 정해지는지 본다. `row`는 개체나, `ref`의 등급을 매긴 차원이다."""
     if not isinstance(row, DimensionRef):
         return False
-    if isinstance(ref, EntityDimension) and row.id in {same.id for same in per_dimensions(ref.per, ontology)}:
+    if isinstance(ref, EntityDimension) and row.id == ref.per:
         return True
     if row.id not in ontology.concepts:
         return False

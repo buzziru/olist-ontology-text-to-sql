@@ -375,113 +375,6 @@ ENTITY_CASES = [
 SOLD = {"id": "order_count", "name": "sold"}
 SPLIT_CASES = [
     Case(
-        "range_also_holds_for_the_date_that_replaces_the_asked_one",
-        {"metrics": [{"id": "order_count"},
-                     {"id": "order_count", "name": "delivered", "split_by": {"purchase_date": "delivered_date"}}],
-         "dimensions": [MONTH], "filters": [HALF]},
-        f"""
-        , b AS (SELECT mon, COUNT(*) AS n FROM d WHERE {IN_HALF} GROUP BY 1),
-        t AS (SELECT DATE_TRUNC('month', delivered_at)::DATE AS mon, COUNT(*) AS n FROM d
-              WHERE {IN_HALF} AND delivered_at >= '2018-01-01' {{}} GROUP BY 1)
-        SELECT mon, COALESCE(b.n, 0), COALESCE(t.n, 0) FROM b FULL JOIN t USING (mon)""",
-        "AND delivered_at < '2018-07-01'", "",
-    ),
-    Case(
-        "range_of_a_metric_holds_for_its_replaced_day",
-        {"metrics": [{**SOLD, "split_by": {"purchase_date": "delivered_date"}, "filters": [during("2018-02-05", "2018-03-05")]}],
-         "dimensions": [{"id": "purchase_date", "grain": "day"}]},
-        """
-        , t AS (SELECT CAST(delivered_at AS DATE) AS day, COUNT(*) AS n FROM d
-                WHERE purchased_at >= '2018-02-05' AND purchased_at < '2018-03-05' {} GROUP BY 1),
-        days AS (SELECT CAST(UNNEST(GENERATE_SERIES(MIN(day), MAX(day), INTERVAL 1 DAY)) AS DATE) AS day FROM t)
-        SELECT day, COALESCE(n, 0) FROM days LEFT JOIN t USING (day)""",
-        "AND delivered_at < '2018-03-05'", "",
-    ),
-    Case(
-        "open_range_holds_for_the_replaced_date",
-        {"metrics": [{"id": "seller_count"},
-                     {"id": "seller_count", "name": "new", "split_by": {"purchase_date": "seller_first_sale_date"}}],
-         "dimensions": [MONTH], "filters": [{"kind": "time_range", "dimension": "purchase_date", "start": "2018-01-01"}]},
-        """
-        , sales AS (SELECT i.seller_id, i.purchased_at, s.first_sale_at FROM gold.fact_order_items i
-                JOIN gold.dim_sellers s USING (seller_id) WHERE i.order_status = 'delivered' AND i.purchased_at >= '2018-01-01'),
-        b AS (SELECT DATE_TRUNC('month', purchased_at)::DATE AS mon, COUNT(DISTINCT seller_id) AS n FROM sales GROUP BY 1),
-        t AS (SELECT DATE_TRUNC('month', first_sale_at)::DATE AS mon, COUNT(DISTINCT seller_id) AS n FROM sales {} GROUP BY 1)
-        SELECT mon, COALESCE(b.n, 0), COALESCE(t.n, 0) FROM b FULL JOIN t USING (mon)""",
-        "WHERE first_sale_at >= '2018-01-01'", "",
-    ),
-    Case(
-        "subtracted_and_its_divisor_stay_in_the_range",
-        {"metrics": [{"id": "order_count", "name": "gap", "calc": [
-            {"type": "divide", "metric": "customer_count"},
-            {"type": "minus", "metric": "order_count", "split_by": {"purchase_date": "delivered_date"}}]}],
-         "dimensions": [MONTH], "filters": [HALF]},
-        f"""
-        , b AS (SELECT mon, COUNT(*) / COUNT(DISTINCT customer_unique_id) AS v FROM gold.fact_orders
-                JOIN (SELECT order_id, mon FROM d) USING (order_id) WHERE {IN_HALF} GROUP BY 1),
-        t AS (SELECT DATE_TRUNC('month', delivered_at)::DATE AS mon, COUNT(*) / COUNT(DISTINCT customer_unique_id) AS v
-              FROM gold.fact_orders WHERE order_status = 'delivered' AND {IN_HALF} AND delivered_at >= '2018-01-01' {{}}
-              GROUP BY 1)
-        SELECT mon, b.v - t.v FROM b FULL JOIN t USING (mon)""",
-        "AND delivered_at < '2018-07-01'", "",
-    ),
-    Case(
-        "divisor_split_by_another_date_stays_in_the_range",
-        {"metrics": [{"id": "order_count", "name": "ratio", "calc": [
-            {"type": "divide", "metric": "order_count", "split_by": {"purchase_date": "delivered_date"}}]}],
-         "dimensions": [MONTH], "filters": [HALF]},
-        f"""
-        , b AS (SELECT mon, COUNT(*) AS n FROM d WHERE {IN_HALF} GROUP BY 1),
-        t AS (SELECT DATE_TRUNC('month', delivered_at)::DATE AS mon, COUNT(*) AS n FROM d
-              WHERE {IN_HALF} AND delivered_at >= '2018-01-01' {{}} GROUP BY 1)
-        SELECT mon, COALESCE(b.n, 0) / t.n FROM b FULL JOIN t USING (mon)""",
-        "AND delivered_at < '2018-07-01'", "",
-    ),
-    Case(
-        "chosen_month_also_holds_for_the_replaced_date",
-        {"metrics": [{"id": "order_count"},
-                     {"id": "order_count", "name": "delivered", "split_by": {"purchase_date": "delivered_date"}}],
-         "dimensions": [MONTH],
-         "filters": [{"kind": "dimension", "dimension": MONTH, "op": "=", "value": "2018-03-01"}]},
-        """
-        , b AS (SELECT mon, COUNT(*) AS n FROM d WHERE mon = '2018-03-01' GROUP BY 1),
-        t AS (SELECT DATE_TRUNC('month', delivered_at)::DATE AS mon, COUNT(*) AS n FROM d
-              WHERE d.mon = '2018-03-01' {} GROUP BY 1)
-        SELECT mon, COALESCE(b.n, 0), COALESCE(t.n, 0) FROM b FULL JOIN t USING (mon)""",
-        "AND DATE_TRUNC('month', delivered_at) = '2018-03-01'", "",
-    ),
-    Case(
-        "chosen_state_does_not_move_to_the_replaced_state",
-        {"metrics": [{**SOLD, "split_by": {"customer_state": "seller_state"}}], "dimensions": [STATE],
-         "filters": [HALF, {"kind": "dimension", "dimension": STATE, "op": "=", "value": "SP"}]},
-        f"""
-        SELECT seller_state, COUNT(DISTINCT order_id) FROM i WHERE customer_state = 'SP' AND {IN_HALF} {{}} GROUP BY 1""",
-        "", "AND seller_state = 'SP'",
-    ),
-    Case(
-        "moving_average_by_another_date_is_filled_when_the_asked_range_has_no_start",
-        {"metrics": [{"id": "order_count", "name": "average", "split_by": {"purchase_date": "delivered_date"},
-                      "filters": [during("2018-01-01", "2018-07-01", "delivered_date")],
-                      "calc": [{"type": "moving_average", "along": "purchase_date", "n": 3}]}],
-         "dimensions": [MONTH],
-         "filters": [{"kind": "time_range", "dimension": "purchase_date", "end": "2018-09-01"}]},
-        """
-        , m AS (SELECT DATE_TRUNC('month', delivered_at)::DATE AS mon, COUNT(*) AS n FROM d
-                WHERE purchased_at < '2018-09-01' AND delivered_at < '2018-07-01' {} GROUP BY 1),
-        a AS (SELECT mon, AVG(n) OVER (ORDER BY mon ROWS 2 PRECEDING) AS v FROM m)
-        SELECT mon, v FROM a WHERE mon >= '2018-01-01'""",
-        "", "AND delivered_at >= '2018-01-01'",
-    ),
-    Case(
-        "ratio_split_by_another_date_stays_in_the_range",
-        {"metrics": [{"id": "late_delivery_rate", "split_by": {"purchase_date": "delivered_date"}}],
-         "dimensions": [MONTH], "filters": [HALF]},
-        f"""
-        SELECT DATE_TRUNC('month', delivered_at)::DATE, AVG(IF(CAST(delivered_at AS DATE) > estimated_delivery_date, 1, 0))
-        FROM gold.fact_orders WHERE order_status = 'delivered' AND delivered_at IS NOT NULL AND {IN_HALF} {{}} GROUP BY 1""",
-        "AND delivered_at < '2018-07-01'", "",
-    ),
-    Case(
         "split_empties_use_the_name_of_the_result_dimension",
         {"metrics": [
             {"id": "order_count", "orders": "all"},
@@ -732,10 +625,12 @@ CALC_CASES = [
         b AS (SELECT DATE_TRUNC('month', purchased_at)::DATE AS mon, COUNT(*) AS n FROM d
               WHERE purchased_at >= '2018-01-01' AND purchased_at < '2018-07-01' GROUP BY 1),
         t AS (SELECT DATE_TRUNC('month', delivered_at)::DATE AS mon, COUNT(*) AS n FROM p
-              WHERE delivered_at >= '2018-01-01' AND delivered_at < '2018-07-01' GROUP BY 1)
+              WHERE delivered_at IS NOT NULL GROUP BY 1)
         SELECT k.mon, COALESCE(b.n, 0), (SELECT IF(COUNT(*) = 3, AVG(x.n), NULL) FROM t x
                                          WHERE x.mon BETWEEN k.mon - INTERVAL 2 MONTH AND k.mon)
-        FROM (SELECT mon FROM b UNION SELECT mon FROM t) k LEFT JOIN b USING (mon)""",
+        FROM (SELECT mon FROM b UNION SELECT mon FROM t WHERE mon >= '2018-01-01'
+              UNION ALL SELECT NULL WHERE EXISTS (SELECT 1 FROM p WHERE delivered_at IS NULL)) k
+        LEFT JOIN b USING (mon)""",
         "'2018-01-01'", "'2017-11-01'",
     ),
     Case(
@@ -792,14 +687,12 @@ CALC_CASES = [
         "moving_average_is_blank_after_its_range_where_another_date_makes_the_row",
         {"metrics": [{"id": "order_count", "name": "average",
                       "calc": [{"type": "moving_average", "along": "purchase_date", "n": 3}]},
-                     {"id": "order_count", "name": "delivered", "split_by": {"purchase_date": "delivered_date"},
-                      "filters": [during("2018-01-01", "2018-10-01", "delivered_date")]}],
+                     {"id": "order_count", "name": "delivered", "split_by": {"purchase_date": "delivered_date"}}],
          "dimensions": [MONTH], "filters": [HALF]},
         """
         , m AS (SELECT mon, COUNT(*) AS n FROM d WHERE purchased_at < '2018-07-01' GROUP BY 1),
         t AS (SELECT DATE_TRUNC('month', delivered_at)::DATE AS mon, COUNT(*) AS n FROM d
-              WHERE purchased_at >= '2018-01-01' AND purchased_at < '2018-07-01'
-              AND delivered_at >= '2018-01-01' AND delivered_at < '2018-10-01' GROUP BY 1)
+              WHERE purchased_at >= '2018-01-01' AND purchased_at < '2018-07-01' GROUP BY 1)
         SELECT t.mon, (SELECT IF(t.mon < '2018-07-01' {}, SUM(b.n) / 3, NULL) FROM m b
                        WHERE b.mon BETWEEN t.mon - INTERVAL 2 MONTH AND t.mon), t.n FROM t""",
         "", "OR t.mon < '2018-09-01'",

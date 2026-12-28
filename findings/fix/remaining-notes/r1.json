@@ -1,0 +1,6 @@
+{"task": "fix/remaining-notes", "round": 1, "commit": "a44c713216aa3529e94adf808d13f869b78c8481", "date": "2026-12-28",
+ "evaluator": "code-evaluator", "rubric": ".claude/rubrics/code.md",
+ "inputs": ["ontology/calculation_rules.yaml", "src/text_to_sql/compiler.py", "src/text_to_sql/confirm.py", "src/text_to_sql/dialog.py", "src/text_to_sql/ir.py", "tests/test_confirm.py"],
+ "findings": [
+  {"id": "F1", "item": "R5", "severity": "should", "file": "src/text_to_sql/ir.py", "line": 913, "summary": "MovingAverage 설명은 along의 기간을 DimensionFilter로 고르지 말라고만 적어, 같은 검증(_picks_period)이 받는 하루를 빼는 조건(일별 결과 제외)과 요일·시간대 조건도 쓰지 못하는 것으로 읽힐 수 있다. Change 설명(937~940행)에는 이 예외가 있다. 예: '블랙프라이데이 하루를 빼고 월별 매출과 3개월 이동평균을 보여 줘'는 purchase_date에 != 조건을 걸어야 답할 수 있다."}
+ ]}

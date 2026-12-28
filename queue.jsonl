@@ -1048,3 +1048,4 @@
 {"kind":"round","date":"2026-12-28","at":"2026-12-28T07:39:06.899Z","task":"feat/hidden-errors","n":1,"counts":[1,0]}
 {"kind":"round","date":"2026-12-28","at":"2026-12-28T07:42:15.821Z","task":"feat/hidden-errors","n":2,"counts":[0,1]}
 {"kind":"pr","date":"2026-12-28","at":"2026-12-28T07:42:35.801Z","task":"feat/hidden-errors","harness":false}
+{"kind":"round","date":"2026-12-28","at":"2026-12-28T07:48:11.214Z","task":"fix/remaining-notes","n":1,"counts":[0,1]}

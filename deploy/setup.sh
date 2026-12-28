@@ -59,15 +59,16 @@ grant gcloud artifacts repositories add-iam-policy-binding demo --location="$REG
 grant gcloud iam service-accounts add-iam-policy-binding "$SERVER" \
   --member="serviceAccount:$DEPLOYER" --role=roles/iam.serviceAccountUser
 
-step "GitHub Actions가 키 파일 없이 배포 계정을 쓰게 하기"
+step "GitHub Actions가 main에서만 키 파일 없이 배포 계정을 쓰게 하기"
 exists gcloud iam workload-identity-pools describe github --location=global ||
   gcloud iam workload-identity-pools create github --location=global
-exists gcloud iam workload-identity-pools providers describe actions --location=global \
-  --workload-identity-pool=github ||
-  gcloud iam workload-identity-pools providers create-oidc actions --location=global \
-    --workload-identity-pool=github --issuer-uri=https://token.actions.githubusercontent.com \
-    --attribute-mapping=google.subject=assertion.sub,attribute.repository_id=assertion.repository_id \
-    --attribute-condition="assertion.repository_id == '$REPOSITORY_ID'"
+provider=(actions --location=global --workload-identity-pool=github)
+action=create-oidc
+exists gcloud iam workload-identity-pools providers describe "${provider[@]}" && action=update-oidc
+gcloud iam workload-identity-pools providers "$action" "${provider[@]}" \
+  --issuer-uri=https://token.actions.githubusercontent.com \
+  --attribute-mapping=google.subject=assertion.sub,attribute.repository_id=assertion.repository_id \
+  --attribute-condition="assertion.repository_id == '$REPOSITORY_ID' && assertion.ref == 'refs/heads/main'"
 grant gcloud iam service-accounts add-iam-policy-binding "$DEPLOYER" \
   --member="principalSet://iam.googleapis.com/$POOL/attribute.repository_id/$REPOSITORY_ID" \
   --role=roles/iam.workloadIdentityUser
@@ -78,15 +79,17 @@ for name in anthropic-api-key signing-key; do
   grant gcloud secrets add-iam-policy-binding "$name" \
     --member="serviceAccount:$SERVER" --role=roles/secretmanager.secretAccessor
 done
-has_value() { [ -n "$(gcloud secrets versions list "$1" --filter=state=ENABLED --format='value(name)')" ]; }
-has_value signing-key ||
+signing_key=$(gcloud secrets versions list signing-key --format='value(name)')
+[ -n "$signing_key" ] ||
   openssl rand -hex 32 | tr -d '\n' | gcloud secrets versions add signing-key --data-file=-
-if ! has_value anthropic-api-key; then
+api_key=$(gcloud secrets versions list anthropic-api-key --format='value(name)')
+if [ -z "$api_key" ]; then
   read -rsp "Anthropic API 키를 붙여 넣고 Enter(화면에 보이지 않는다): " key
   echo
   [[ $key == sk-ant-* ]] || { echo "sk-ant-로 시작하지 않는다. 다시 돌린다." >&2; exit 1; }
   printf %s "$key" | gcloud secrets versions add anthropic-api-key --data-file=-
 fi
 
-step "끝. 아래 줄을 Claude에게 알려 준다(비밀 값이 아니다)"
-echo "프로젝트 번호: $NUMBER"
+step "끝. .github/workflows/deploy.yml에 아래 두 값을 적는다(비밀 값이 아니다)"
+echo "PROJECT: $PROJECT"
+echo "PROJECT_NUMBER: \"$NUMBER\""

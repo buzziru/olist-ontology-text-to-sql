@@ -37,7 +37,7 @@ jobs:
         run: |
           image=$REGION-docker.pkg.dev/$PROJECT/demo/api:$GITHUB_SHA
           gcloud auth configure-docker "$REGION-docker.pkg.dev" --quiet
-          docker build --tag "$image" .
+          docker build --provenance=false --tag "$image" .
           docker push "$image"
           gcloud run deploy demo-api --project="$PROJECT" --region="$REGION" --image="$image" \
             --service-account="demo-server@$PROJECT.iam.gserviceaccount.com" --allow-unauthenticated \

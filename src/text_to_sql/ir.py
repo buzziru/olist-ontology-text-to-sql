@@ -1519,7 +1519,10 @@ class IR(_Model):
                 "모든 값을 낸다"
             )
         if any(order.by not in dimensions or order.by == spread.dimension for order in self.order_by):
-            raise ValueError("spread를 쓰면 행에 남은 차원으로만 정렬한다")
+            raise ValueError(
+                "spread를 쓰면 행에 남은 차원으로만 정렬한다. 한 열의 값으로 정렬하려면 spread와 그 차원을 빼고, "
+                "열마다 filters로 조건을 건 지표를 하나씩 적은 뒤 그 지표로 정렬한다"
+            )
 
     def _check_pair(self, refs: list[str]) -> None:
         pairs = [d for d in self.dimensions if isinstance(d, PairDimension)]

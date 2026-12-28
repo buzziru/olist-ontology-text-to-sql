@@ -6,7 +6,7 @@ from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from text_to_sql.ir import IR
+from text_to_sql.ir import IR, MetricRef
 from text_to_sql.ontology import Ontology, Text
 from text_to_sql.validate import Problems, validate
 
@@ -91,7 +91,18 @@ def validate_response(response: Response, ontology: Ontology) -> Problems:
 def response_problems(response: Response, ontology: Ontology) -> list[str]:
     """`validate_response`가 찾은 문제를 LLM에 알려 줄 문장으로 적는다."""
     found = validate_response(response, ontology)
-    return [_missing_problem(*reference, ontology) for reference in found.missing] + found.rejected
+    unnamed = _unnamed_problems(response.ir) if isinstance(response, Answer) else []
+    return [_missing_problem(*reference, ontology) for reference in found.missing] + found.rejected + unnamed
+
+
+def _unnamed_problems(ir: IR) -> list[str]:
+    """계산이나 조건으로 뜻이 달라졌는데 `id`가 그대로 열 이름이 되는 지표."""
+    return [
+        f"{metric.id}: 계산이나 조건으로 id와 뜻이 달라진 열이다. 사용자가 읽을 한국어 이름을 name에 적는다"
+        for metric in ir.shown_metrics
+        if isinstance(metric, MetricRef) and (metric.name or metric.id) == metric.id
+        and (metric.calc or metric.filters or metric.each or metric.top or None in metric.split_by.values())
+    ]
 
 
 def _missing_problem(kind: str, id_: str, ontology: Ontology) -> str:

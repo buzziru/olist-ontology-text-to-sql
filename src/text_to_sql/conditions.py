@@ -418,8 +418,11 @@ def _shown(value: object, ref: Dimension | None, ontology: Ontology) -> str:
     return f"{value:,}" if isinstance(value, float | int) and not isinstance(value, bool) else str(value)
 
 
+PARAMS = {"days": "첫 구매일부터 {}일까지"}
+
+
 def _params(params: dict[str, int]) -> list[str]:
-    return [f"{name}={value}" for name, value in params.items()]
+    return [PARAMS[name].format(value) for name, value in params.items()]
 
 
 def _orders(orders: str) -> list[str]:

@@ -1,0 +1,625 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { CSSProperties, ReactNode } from "react";
+import { areaY, barX, barY, cell, defineChart, dot, lineY, link, ruleY, text } from "@tanstack/charts";
+import type { ChartGradient, ChartTheme } from "@tanstack/charts";
+import { crosshair } from "@tanstack/charts/crosshair";
+import { scaleBand } from "@tanstack/charts/scales/band";
+import { scaleLinear } from "@tanstack/charts/scales/linear";
+import { scalePoint } from "@tanstack/charts/scales/point";
+import { tooltip } from "@tanstack/charts/tooltip";
+import { Chart } from "@tanstack/react-charts";
+import { Figure } from "./change";
+import { formatNumber, formatTick } from "./format";
+import { SaveSvg } from "./save-svg";
+import { cn } from "./utils";
+
+export type Row = { x: string; y: number | null; series?: string };
+type ChartProps = { title: string; unit: string; data: Row[] };
+
+const SERIES_FALLBACK = "값";
+const PALETTE = [
+  "var(--ts-chart-1)",
+  "var(--ts-chart-2)",
+  "var(--ts-chart-3)",
+  "var(--ts-chart-4)",
+  "var(--ts-chart-5)",
+  "var(--ts-chart-6)",
+];
+const paletteAt = (i: number) => PALETTE[((i % PALETTE.length) + PALETTE.length) % PALETTE.length];
+
+/** Scene theme shared by every chart: muted axis text, hairline grid, the a2 palette. The colours are
+ * variables (src/app/globals.css), so a chart follows the page from light to dark without being rebuilt. */
+const THEME: Partial<ChartTheme> = {
+  foreground: "var(--a2-chart-fg)",
+  muted: "var(--a2-chart-muted)",
+  grid: "var(--a2-chart-grid)",
+  background: "transparent",
+  palette: PALETTE,
+  focusRing: { radius: 4.5, fill: "var(--a2-surface)", strokeWidth: 2 },
+};
+
+const GRID = {
+  stroke: "var(--a2-chart-grid)",
+  strokeDasharray: "2 4",
+} as const;
+
+/** Tooltip chrome, read by the built-in tooltip from the chart container. */
+const TOOLTIP_VARS = {
+  "--ts-chart-tooltip-background": "var(--a2-tooltip-bg)",
+  "--ts-chart-tooltip-color": "var(--a2-tooltip-fg)",
+  "--ts-chart-tooltip-border": "var(--a2-tooltip-border)",
+  "--ts-chart-tooltip-border-radius": "10px",
+  "--ts-chart-tooltip-shadow": "var(--a2-tooltip-shadow)",
+  "--ts-chart-tooltip-padding": "8px 10px",
+  "--ts-chart-tooltip-font": "500 11.5px/1.45 var(--font-sans)",
+  "--ts-chart-tooltip-max-width": "240px",
+} as CSSProperties;
+
+type LegendItem = string | { label: string; color?: string; value?: string };
+
+function Legend({ items, className }: { items: LegendItem[]; className?: string }) {
+  return (
+    <div className={cn("flex flex-wrap items-center gap-x-3 gap-y-1", className)}>
+      {items.map((it, i) => {
+        const item = typeof it === "string" ? { label: it } : it;
+        return (
+          <span
+            key={`${item.label}-${i}`}
+            className="inline-flex min-w-0 items-center gap-1.5 text-[11.5px] text-muted-foreground"
+          >
+            <span
+              className="size-2 shrink-0 rounded-[3px]"
+              style={{ background: item.color ?? paletteAt(i) }}
+            />
+            <span className="truncate">{item.label}</span>
+            {item.value ? <span className="tabular-nums text-foreground/85">{item.value}</span> : null}
+          </span>
+        );
+      })}
+    </div>
+  );
+}
+
+function ChartFrame({
+  title,
+  subtitle,
+  legend,
+  aside,
+  footer,
+  children,
+  className,
+  empty,
+}: {
+  title?: string;
+  subtitle?: string;
+  legend?: LegendItem[];
+  aside?: ReactNode;
+  footer?: ReactNode;
+  children: ReactNode;
+  className?: string;
+  empty?: boolean;
+}) {
+  const showLegend = !!legend && legend.length > 1;
+  return (
+    <figure
+      className={cn(
+        "a2-card a2-chart a2-enter relative flex w-full min-w-0 max-w-full flex-col gap-3 overflow-hidden px-4 pb-3 pt-3.5",
+        className,
+      )}
+      style={TOOLTIP_VARS}
+    >
+      {(title || subtitle || showLegend || aside) && (
+        <figcaption className="flex min-w-0 flex-wrap items-start justify-between gap-x-4 gap-y-1.5">
+          <div className="min-w-0">
+            {title ? (
+              <div className="truncate text-[13.5px] font-semibold tracking-tight text-foreground">
+                {title}
+              </div>
+            ) : null}
+            {subtitle ? (
+              <div className="mt-0.5 text-[11.5px] leading-snug text-muted-foreground">{subtitle}</div>
+            ) : null}
+          </div>
+          <div className="ml-auto flex min-w-0 items-start gap-2">
+            {aside ?? (showLegend ? <Legend items={legend} className="pt-0.5" /> : null)}
+            {empty ? null : <SaveSvg name={title ?? ""} />}
+          </div>
+        </figcaption>
+      )}
+      {empty ? <EmptyState /> : children}
+      {footer && !empty ? footer : null}
+    </figure>
+  );
+}
+
+function EmptyState({ label = "데이터가 없습니다" }: { label?: string }) {
+  return (
+    <div className="a2-well grid h-36 place-items-center rounded-[10px] text-[12px] text-muted-foreground">
+      <div className="flex items-center gap-2">
+        <span className="a2-shimmer h-1.5 w-10 rounded-full" />
+        {label}
+      </div>
+    </div>
+  );
+}
+
+/** Width-safe wrapper for a TanStack <Chart>. */
+function Plot({ children, className }: { children: ReactNode; className?: string }) {
+  return (
+    <div className={cn("relative w-full min-w-0 [&_.ts-chart-host]:!max-w-full", className)}>{children}</div>
+  );
+}
+const seriesName = (r: { series?: string }) => r.series ?? SERIES_FALLBACK;
+
+/** Vertical fade per palette slot, referenced as url(#a2-fade-N). */
+const FADES: ChartGradient[] = PALETTE.map((color, i) => ({
+  id: `a2-fade-${i}`,
+  x1: 0,
+  y1: 0,
+  x2: 0,
+  y2: 1,
+  stops: [
+    { offset: 0, color, opacity: 0.34 },
+    { offset: 0.65, color, opacity: 0.08 },
+    { offset: 1, color, opacity: 0 },
+  ],
+}));
+
+const xTicks = {
+  ticks: { size: 0, padding: 8 },
+  line: false,
+  tickLabels: { thin: true, fontSize: 12, opacity: 1 },
+} as const;
+const VALUE_AXIS = {
+  line: false,
+  ticks: { size: 0, padding: 8, count: 5, format: formatTick },
+  tickLabels: { fontSize: 12, opacity: 1 },
+} as const;
+
+function useStableSeries(rows: Row[]) {
+  return useMemo(() => {
+    const names = Array.from(new Set(rows.map(seriesName)));
+    const range = names.map((_, i) => paletteAt(i));
+    return {
+      names,
+      color: { domain: names, range },
+      legend: names.map((label, i) => ({ label, color: range[i] })),
+    };
+  }, [rows]);
+}
+
+/** Points with no value on either side: a line alone would not draw them. */
+const alone = (rows: Row[]) =>
+  rows.filter((r, i) => {
+    const joined = (other?: Row) => other?.y != null && other.series === r.series;
+    return r.y !== null && !joined(rows[i - 1]) && !joined(rows[i + 1]);
+  });
+
+/** Order x categories by first appearance so string x stays in authored order. */
+const xDomain = (rows: Row[]) => Array.from(new Set(rows.map((r) => r.x)));
+
+const MEAN = "var(--a2-mean)";
+
+export function LineChart(props: ChartProps & { mean?: { label: string; value: number } }) {
+  const rows = props.data;
+  const { names, color, legend } = useStableSeries(rows);
+  const { unit, mean } = props;
+  const definition = useMemo(() => {
+    const single = names.length === 1;
+    const nonNegative = rows.every((r) => r.y === null || r.y >= 0);
+    return defineChart({
+      svgAnimation: true,
+      marks: [
+        ...(single && nonNegative
+          ? [
+              areaY(rows, {
+                x: "x",
+                y1: 0,
+                y2: "y",
+                fill: "url(#a2-fade-0)",
+                fillOpacity: 1,
+              }),
+            ]
+          : []),
+        ...(mean
+          ? [ruleY([mean.value], { y: (v: number) => v, stroke: MEAN, strokeOpacity: 1, strokeWidth: 1.75, strokeDasharray: "6 4" })]
+          : []),
+        lineY(rows, {
+          x: "x",
+          y: "y",
+          z: seriesName,
+          color: seriesName,
+          strokeWidth: 2,
+          points: single && rows.length <= 16,
+        }),
+        dot(alone(rows), { x: "x", y: "y", z: seriesName, color: seriesName, r: 4 }),
+        crosshair({ x: true, y: false }),
+      ],
+      scales: {
+        x: {
+          scale: scalePoint<string>().domain(xDomain(rows)).padding(0.25),
+          axis: xTicks,
+        },
+        y: {
+          scale: scaleLinear,
+          nice: true,
+          grid: GRID,
+          axis: VALUE_AXIS,
+        },
+      },
+      color,
+      gradients: FADES,
+      theme: THEME,
+      focus: single ? "nearest-x" : "group-x",
+      maxFocusDistance: Number.POSITIVE_INFINITY,
+      tooltip: {
+        use: tooltip,
+        content: (points) => ({
+          title: String(points[0]?.datum.x ?? ""),
+          rows: points.map((p) => ({
+            label: single ? props.title : seriesName(p.datum),
+            value: formatNumber(p.datum.y, { unit }),
+            color: p.color,
+          })),
+        }),
+      },
+    });
+  }, [rows, names, color, unit, mean, props.title]);
+  return (
+    <ChartFrame
+      title={props.title}
+      legend={legend}
+      aside={
+        mean ? (
+          <Legend
+            items={[{ label: mean.label, color: MEAN, value: formatNumber(Number(mean.value.toFixed(1)), { unit }) }]}
+          />
+        ) : undefined
+      }
+      empty={rows.length === 0}
+    >
+      <Plot>
+        <Chart definition={definition} height={240} ariaLabel={props.title} />
+      </Plot>
+    </ChartFrame>
+  );
+}
+
+export function BarChart(props: ChartProps) {
+  const { data: rows, title, unit } = props;
+  const definition = useMemo(
+    () =>
+      defineChart({
+        svgAnimation: true,
+        marks: [barX(rows, { x: "y", y: "x", fill: paletteAt(0), radius: { end: 4 }, maxThickness: 22 })],
+        scales: {
+          x: { scale: scaleLinear, nice: true, grid: GRID, axis: VALUE_AXIS },
+          y: {
+            scale: scaleBand<string>().domain(xDomain(rows)).padding(0.32),
+            axis: {
+              ...xTicks,
+              ticks: {
+                size: 0,
+                padding: 10,
+                format: (v: string) => (v.length > 24 ? `${v.slice(0, 23)}…` : v),
+              },
+            },
+          },
+        },
+        theme: THEME,
+        tooltip: {
+          use: tooltip,
+          content: (points) => ({
+            title: points[0]?.datum.x ?? "",
+            rows: points.map((p) => ({
+              label: title,
+              value: formatNumber(p.datum.y, { unit }),
+              color: paletteAt(0),
+            })),
+          }),
+        },
+      }),
+    [rows, title, unit],
+  );
+  return (
+    <ChartFrame title={title} empty={rows.length === 0}>
+      <Plot>
+        <Chart definition={definition} height={rows.length * 30 + 40} ariaLabel={title} />
+      </Plot>
+    </ChartFrame>
+  );
+}
+
+type HeatmapProps = {
+  title: string;
+  subtitle: string;
+  label: string;
+  unit: string;
+  xs: string[];
+  ys: string[];
+  values: (number | null)[][];
+  low: number;
+  high: number;
+  clipped: boolean;
+};
+
+/** `clipped` means some cells are above `high`: they keep the darkest shade. */
+export function Heatmap(props: HeatmapProps) {
+  const { title, subtitle, label, unit, xs, ys, values, low, high, clipped } = props;
+  const rows = useMemo(
+    () =>
+      ys.flatMap((y, i) =>
+        xs.flatMap((x, j) => {
+          const value = values[i][j];
+          return value === null ? [] : [{ x, y, value }];
+        }),
+      ),
+    [xs, ys, values],
+  );
+  const definition = useMemo(() => {
+    const strength = (v: number) => Math.max(0, Math.min(1, (v - low) / (high - low || 1)));
+    const shade = (v: unknown) => {
+      const pct = Math.round(4 + Math.pow(typeof v === "number" ? strength(v) : 0, 0.8) * 96);
+      return `color-mix(in oklch, var(--ts-chart-1) ${pct}%, var(--a2-heat-low))`;
+    };
+    const showText = xs.length <= 12 && rows.length <= 160;
+    return defineChart({
+      svgAnimation: true,
+      marks: [
+        cell(rows, {
+          x: "x",
+          y: "y",
+          color: "value",
+          key: (r) => `${r.y}\u0000${r.x}`,
+          inset: 1.5,
+          radius: 4,
+          states: [
+            { when: { focus: "primary" }, style: { stroke: "var(--a2-chart-focus)", strokeWidth: 1.5 } },
+          ],
+        }),
+        ...(showText
+          ? [
+              text(rows, {
+                x: "x",
+                y: "y",
+                text: (r) => formatTick(r.value),
+                fill: (r) => (strength(r.value) > 0.55 ? "var(--a2-heat-ink-hi)" : "var(--a2-heat-ink-lo)"),
+                fontSize: 11,
+                fontWeight: 600,
+              }),
+            ]
+          : []),
+      ],
+      scales: {
+        x: {
+          scale: scaleBand<string>().domain(xs).padding(0),
+          axis: { ...xTicks, ticks: { size: 0, padding: 6 } },
+        },
+        y: {
+          scale: scaleBand<string>().domain(ys).padding(0),
+          axis: { ...xTicks, ticks: { size: 0, padding: 8 } },
+        },
+      },
+      color: {
+        resolver: {
+          id: "a2-heat",
+          resolve: () => ({
+            type: "a2-heat",
+            kind: "continuous",
+            domain: [low, high],
+            range: [shade(low), shade(high)],
+            map: shade,
+          }),
+        },
+      },
+      theme: { ...THEME, focusRing: false },
+      tooltip: {
+        use: tooltip,
+        content: (points) => {
+          const d = points[0]?.datum;
+          return d
+            ? {
+                title: `${d.y} · ${d.x}`,
+                rows: [{ label, value: formatNumber(d.value, { unit }), color: shade(d.value) }],
+              }
+            : { rows: [] };
+        },
+      },
+    });
+  }, [rows, xs, ys, low, high, label, unit]);
+  return (
+    <ChartFrame
+      title={title}
+      subtitle={subtitle}
+      empty={rows.length === 0}
+      aside={
+        <div className="flex items-center gap-2 pt-0.5 text-[11.5px] tabular-nums text-muted-foreground">
+          <span>{formatTick(low)}</span>
+          <span
+            className="h-1.5 w-20 rounded-full"
+            style={{ background: "linear-gradient(90deg, var(--a2-heat-low), var(--ts-chart-1))" }}
+          />
+          <span>
+            {formatTick(high)}
+            {clipped ? " 이상" : ""}
+          </span>
+        </div>
+      }
+    >
+      <Plot>
+        <Chart definition={definition} height={ys.length * 28 + 36} ariaLabel={title} />
+      </Plot>
+    </ChartFrame>
+  );
+}
+
+type SparklineProps = {
+  label: string;
+  unit: string;
+  value: number;
+  signed: boolean;
+  values: number[];
+  delta: number | null;
+  deltaUnit: string;
+  against: string;
+};
+
+export function Sparkline({ label, unit, value, signed, values, delta, deltaUnit, against }: SparklineProps) {
+  const definition = useMemo(() => {
+    const rows = values.map((v, i) => ({ i, v }));
+    const low = Math.min(...values);
+    const stroke = "var(--ts-chart-1)";
+    return defineChart({
+      svgAnimation: true,
+      marks: [
+        areaY(rows, { x: "i", y1: () => low, y2: "v", fill: "url(#a2-fade-0)", fillOpacity: 1 }),
+        lineY(rows, { x: "i", y: "v", stroke, strokeWidth: 1.75 }),
+        dot(rows.slice(-1), {
+          x: "i",
+          y: "v",
+          r: 2.75,
+          fill: stroke,
+          stroke: "var(--a2-surface)",
+          strokeWidth: 1.5,
+        }),
+      ],
+      scales: {
+        x: { scale: scaleLinear, axis: false },
+        y: { scale: scaleLinear, axis: false },
+      },
+      gradients: FADES,
+      margin: { top: 4, right: 4, bottom: 2, left: 2 },
+      theme: THEME,
+    });
+  }, [values]);
+  return (
+    <div className="a2-card a2-chart flex w-full min-w-0 flex-col gap-2 px-4 py-3">
+      <div className="truncate text-[12.5px] text-muted-foreground">{label}</div>
+      <div className="flex flex-col gap-0.5">
+        <span className="text-[20px] font-semibold tracking-tight">
+          <Figure value={value} signed={signed}>
+            <span className="ml-0.5 text-[13px] font-medium">{unit}</span>
+          </Figure>
+        </span>
+        {delta === null ? null : (
+          <span className="text-[12px] tabular-nums text-muted-foreground">
+            {against} {delta > 0 ? "▲ " : delta < 0 ? "▼ " : ""}
+            {formatNumber(Math.abs(delta))}
+            {deltaUnit}
+          </span>
+        )}
+      </div>
+      {values.length > 1 ? <Chart definition={definition} height={44} ariaLabel={label} /> : null}
+    </div>
+  );
+}
+
+type Step = { label: string; from: number; to: number; kind: "total" | "part" | "up" | "down" };
+
+const STEP = {
+  total: { name: "합계", color: "var(--ts-chart-1)" },
+  part: { name: "몫", color: "color-mix(in oklch, var(--ts-chart-1) 50%, var(--a2-surface))" },
+  up: { name: "증가", color: "var(--a2-positive)" },
+  down: { name: "감소", color: "var(--a2-negative)" },
+} as const;
+
+const shortened = (label: string) => (label.length > 18 ? `${label.slice(0, 17)}…` : label);
+
+/** Whether the labels fit side by side, and whether the columns are too narrow for full-size values. */
+function useColumns(labels: string[]) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+  useEffect(() => {
+    if (!ref.current) return;
+    const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width));
+    observer.observe(ref.current);
+    return () => observer.disconnect();
+  }, []);
+  const longest = Math.max(...labels.map((label) => shortened(label).length));
+  const column = (width - 60) / labels.length;
+  return { ref, fits: longest * 7.5 < column, narrow: column < 56 };
+}
+
+export function Waterfall({ title, unit, steps }: { title: string; unit: string; steps: Step[] }) {
+  const { ref, fits, narrow } = useColumns(steps.map((s) => s.label));
+  const definition = useMemo(() => {
+    const joins = steps.slice(1).map((step, i) => ({ at: steps[i].to, before: steps[i].label, after: step.label }));
+    const change = (s: Step) => s.to - s.from;
+    const signed = (s: Step) => (s.kind === "up" ? "+" : "");
+    const highest = Math.max(0, ...steps.flatMap((s) => [s.from, s.to]));
+    const lowest = Math.min(0, ...steps.flatMap((s) => [s.from, s.to]));
+    return defineChart({
+      svgAnimation: true,
+      marks: [
+        link(joins, {
+          x1: "before",
+          x2: "after",
+          y1: "at",
+          y2: "at",
+          stroke: "var(--a2-chart-muted)",
+          strokeOpacity: () => 0.6,
+          strokeDasharray: "2 3",
+        }),
+        barY(steps, {
+          x: "label",
+          y1: "from",
+          y2: "to",
+          fill: (s) => STEP[s.kind].color,
+          radius: 3,
+          maxThickness: 56,
+        }),
+        text(steps, {
+          x: "label",
+          y: (s) => Math.max(s.from, s.to),
+          text: (s) => `${signed(s)}${formatTick(change(s))}`,
+          anchor: () => "middle",
+          dy: () => -9,
+          fill: () => "var(--a2-chart-fg)",
+          fontSize: narrow ? 9 : 12,
+        }),
+      ],
+      scales: {
+        x: {
+          scale: scaleBand<string>().domain(steps.map((s) => s.label)).padding(0.25),
+          axis: {
+            line: false,
+            ticks: { size: 0, padding: 8, format: shortened },
+            tickLabels: { fontSize: 12, opacity: 1, thin: false, ...(fits ? {} : { rotate: -40, anchor: "end" }) },
+          },
+        },
+        y: {
+          scale: scaleLinear().domain([lowest, highest + (highest - lowest) * 0.1]),
+          grid: GRID,
+          axis: VALUE_AXIS,
+        },
+      },
+      theme: THEME,
+      tooltip: {
+        use: tooltip,
+        content: (points) => {
+          const s = points.map((p) => p.datum).find((d): d is Step => "kind" in d);
+          if (!s) return { rows: [] };
+          return {
+            title: s.label,
+            rows: [
+              { label: STEP[s.kind].name, value: `${signed(s)}${formatNumber(change(s), { unit })}`, color: STEP[s.kind].color },
+              ...(s.kind === "total" ? [] : [{ label: "여기까지", value: formatNumber(s.to, { unit }) }]),
+            ],
+          };
+        },
+      },
+    });
+  }, [steps, unit, fits, narrow]);
+  const kinds = (["up", "down", "part", "total"] as const).filter((kind) => steps.some((s) => s.kind === kind));
+  return (
+    <ChartFrame title={title} legend={kinds.map((kind) => ({ label: STEP[kind].name, color: STEP[kind].color }))}>
+      <div ref={ref}>
+        <Plot>
+          <Chart definition={definition} height={fits ? 280 : 340} ariaLabel={title} />
+        </Plot>
+      </div>
+    </ChartFrame>
+  );
+}

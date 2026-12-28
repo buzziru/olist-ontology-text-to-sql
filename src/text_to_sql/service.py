@@ -17,12 +17,16 @@ from text_to_sql.ask import Reply, ask
 from text_to_sql.catalog import dimension_values, system_prompt
 from text_to_sql.compiler import Compiled, compile_ir
 from text_to_sql.dialog import Turn, resolve_response, turn_of
+from text_to_sql.display import display_name
 from text_to_sql.execute import fetch_within
+from text_to_sql.ir import IR, DimensionRef
 from text_to_sql.llm import LLM, InvalidResponse, StoppedEarly, parse
 from text_to_sql.llm_http import APIFailed
 from text_to_sql.ontology import Ontology
 from text_to_sql.response import RESPONSE, Answer, Clarification, GlossaryTerm, Rejection, Response, response_problems
+from text_to_sql.roles import Role, has_mean, is_change, is_signed, makes_whole, role_of
 from text_to_sql.signed import InvalidDialog, Said, read_signed, sign
+from text_to_sql.values import Grain
 
 MAX_TURNS = 5
 MAX_ROWS = 1000
@@ -34,11 +38,35 @@ _log = logging.getLogger(__name__)
 
 
 class Column(BaseModel):
-    """`empty`는 이 열의 빈 값을 보일 이름이다. 데이터가 없는 기간의 행에 남은 빈 값에는 맞지 않는다."""
+    """`empty`는 이 열의 빈 값을 보일 이름이다. 데이터가 없는 기간의 행에 남은 빈 값에는 맞지 않는다.
+
+    `grain`은 날짜를 묶은 단위이고 시간 차원에만 있다. `elapsed`는 경과 기간을 센 단위이고 경과 기간 차원에만 있다.
+    `dimension`은 온톨로지의 차원 id다. `is_ratio`면 값이 1을 전체로 본 비율이다. `role`은 이 열이 지표 열 `of`의
+    비교 기간 값, 증감, 누적이라는 뜻이다. `of`는 `columns`에서의 위치다. `makes_whole`이면 모든 행을 더한 값이 전체의
+    값이고, `is_change`면 그 값이 비교 기간보다 늘거나 준 양이다. `is_signed`는
+    증감률까지 넣어, 부호가 늘고 준 것을 나타낸다는 뜻이다. `has_mean`이면 행끼리 평균한 값도 뜻이 있다.
+    """
 
     title: str
     kind: Literal["dimension", "metric"]
     empty: str | None = None
+    grain: Grain | None = None
+    elapsed: str | None = None
+    dimension: str | None = None
+    is_ratio: bool = False
+    role: Role | None = None
+    of: int | None = None
+    makes_whole: bool = False
+    is_change: bool = False
+    is_signed: bool = False
+    has_mean: bool = False
+
+
+class Across(BaseModel):
+    """열로 펼친 차원과, 칸에 든 지표. 이때 `Table.columns`의 지표 열마다 `by`의 값 하나를 이름으로 쓴다."""
+
+    by: Column
+    metric: Column
 
 
 class Table(BaseModel):
@@ -48,6 +76,7 @@ class Table(BaseModel):
     rows: list[list[Cell]]
     row_count: int
     total: list[Cell] | None
+    across: Across | None = None
 
 
 class _Reply(BaseModel):
@@ -143,7 +172,7 @@ class Service:
         match response:
             case Answer():
                 compiled = compile_ir(response.ir, self.ontology)
-                table = _table(compiled, self._run(compiled.sql()))
+                table = _table(compiled, self._run(compiled.sql()), response.ir, self.ontology)
                 cut = f"결과가 {table.row_count:,}행이라 앞의 {MAX_ROWS:,}행만 보인다."
                 return Answered(
                     dialog=dialog,
@@ -183,18 +212,51 @@ class Service:
                 yield TermToClarify(term=item.term, question=item.question, options=item.options)
 
 
-def _table(compiled: Compiled, found: Sequence[tuple[object, ...]]) -> Table:
+def _table(compiled: Compiled, found: Sequence[tuple[object, ...]], ir: IR, ontology: Ontology) -> Table:
     names, _ = compiled.shown(found)
     titles, rows = compiled.displayed(found)
     keys = len(names) - len(compiled.column_displays(len(names)))
-    columns = [
-        Column(title=title, kind="dimension", empty=compiled.null_labels.get(name))
-        if place < keys else Column(title=title, kind="metric")
-        for place, (name, title) in enumerate(zip(names, titles, strict=True))
-    ]
+    dimensions = [_dimension(name, compiled, ir) for name in compiled.columns[:compiled.dimensions]]
+    across = None
+    if compiled.spread is not None:
+        by = dimensions.pop(compiled.spread.place)
+        across = Across(by=by, metric=_metric(0, compiled, ir, ontology))
+        metrics = [Column(title=title, kind="metric", is_ratio=across.metric.is_ratio) for title in titles[keys:]]
+    else:
+        metrics = [_metric(place, compiled, ir, ontology) for place in range(len(titles) - keys)]
     cells = [[_cell(value) for value in row] for row in rows]
     total = cells.pop() if compiled.has_total and cells else None
-    return Table(columns=columns, rows=cells[:MAX_ROWS], row_count=len(cells), total=total)
+    return Table(
+        columns=[*dimensions, *metrics], rows=cells[:MAX_ROWS], row_count=len(cells), total=total, across=across,
+    )
+
+
+def _dimension(name: str, compiled: Compiled, ir: IR) -> Column:
+    column = Column(title=compiled.titles[name], kind="dimension", empty=compiled.null_labels.get(name))
+    ref = next((ref for ref in ir.dimensions if ref.ref == name), None)
+    if isinstance(ref, DimensionRef) and ref.bins is None:
+        column.grain = ref.grain
+        column.elapsed = ref.elapsed.unit if ref.elapsed else None
+        column.dimension = ref.id
+    return column
+
+
+def _metric(place: int, compiled: Compiled, ir: IR, ontology: Ontology) -> Column:
+    """제목에 단위가 이미 들어 있으면(`%`로 보인 비율) `is_ratio`가 아니다."""
+    name, unit, display = compiled.columns[compiled.dimensions + place], compiled.units[place], compiled.displays[place]
+    column = Column(
+        title=display_name(compiled.titles[name], unit, display),
+        kind="metric",
+        is_ratio=unit.is_ratio and (display is None or display.unit is None),
+        makes_whole=makes_whole(ir, place, ontology),
+        is_change=is_change(ir, place),
+        is_signed=is_signed(ir, place),
+        has_mean=has_mean(ir, place, ontology),
+    )
+    related = role_of(ir, place)
+    if related is not None:
+        column.role, column.of = related[0], compiled.dimensions + related[1]
+    return column
 
 
 def _cell(value: object) -> Cell:

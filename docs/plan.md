@@ -70,7 +70,7 @@
 
 ## 데모 배포
 
-- 프런트엔드: Vercel의 Next.js(TypeScript). 질문 입력, 예시 질문, IR, SQL, 결과 표, 차트, 요약을 보여 준다. 구현은 에이전트에게 맡기고 사용자는 검토한다.
+- 프런트엔드: Vercel의 Next.js(TypeScript). 질문 입력, 예시 질문, IR, SQL, 결과 표, 차트, 요약을 보여 준다. 답 영역은 A2UI로 그린다. 화면을 정하는 메시지는 LLM이 아니라 서버 코드가 결과의 모양에 따라 만든다. 구현은 에이전트에게 맡기고 사용자는 검토한다.
 - 백엔드: Google Cloud Run에 올린 FastAPI(`src/text_to_sql/api.py`). `main`에 병합하면 GitHub Actions(`.github/workflows/deploy.yml`)가 배포한다. 최소 인스턴스를 0으로 두어 무료 한도 안에서 쓴다. 주기적으로 깨우지 않고, 쉬다가 처음 부르면 늦다는 것을 화면에 안내한다. 페이지를 열 때 `/health`를 한 번 불러 서버를 켜기 시작한다. Vercel을 거치지 않고 브라우저가 바로 부른다. 거치면 방문자의 IP를 가릴 수 없다.
 - DB: BigQuery에 bronze, silver, gold를 모두 올리고, 백엔드의 서비스 계정에는 gold를 읽는 권한만 준다. 연동하기 전까지는 gold만 담은 DuckDB 파일(`text_to_sql.export`)을 이미지에 함께 싣는다. DuckDB가 개발·평가의 정본이고, 컴파일러가 sqlglot으로 BigQuery 방언을 낸다.
 - 배포를 마치면 기록용 브랜치 `records`를 원격에서 지운다.
@@ -124,13 +124,13 @@
 ### 6단계에서 먼저 확인할 것
 
 - **BigQuery 방언**: 컴파일한 SQL을 BigQuery에서 실행해 고칠 곳을 찾는다. `IS NOT DISTINCT FROM`으로 한 조인이 되는지 먼저 본다.
+- **답을 기다리는 동안의 표시**: BigQuery로 바꾼 뒤 조회 시간을 잰다. 1초를 넘으면 질문을 어떻게 이해했는지(기준과 조건)를 조회 결과보다 먼저 보낸다. DuckDB는 조회가 짧아 나눠 보내지 않는다.
 - **커넥터**: 이 저장소에서 꺼 둔 Vercel 커넥터를 켠다. `.claude/settings.json`의 `permissions.deny`에서 그 줄을 지운다. PC에서는 `.claude/settings.local.json`의 `deniedMcpServers`에서도 지운다.
 
 ### 6단계에서 할 일
 
 - 데이터가 없는 기간의 행에서 날짜와 수치 차원 열은 NULL이다. `Compiled.null_labels`의 이름("결제 기록 없음")으로 보이지 않도록 이 행을 가르는 방법을 정한다.
 - 답의 `notes`는 결과 표 아래에 캡션으로 보인다(사용자 결정 2026-12-24, 2026-12-27).
-- 답의 `basis`와 `conditions`를 화면의 어디에 보일지 정한다.
 
 ## Power BI 단계
 

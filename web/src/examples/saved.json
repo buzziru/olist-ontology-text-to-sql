@@ -1,0 +1,2356 @@
+[
+ {
+  "question": "2017년 월별 주문 수는?",
+  "reply": {
+   "kind": "answer",
+   "dialog": "W3sicXVlc3Rpb24iOiIyMDE364WEIOyblOuzhCDso7zrrLgg7IiY64qUPyIsInRleHQiOiJgYGBqc29uXG57XG4gIFwia2luZFwiOiBcImFuc3dlclwiLFxuICBcImlyXCI6IHtcbiAgICBcIm1ldHJpY3NcIjogW1xuICAgICAge1xuICAgICAgICBcImlkXCI6IFwib3JkZXJfY291bnRcIlxuICAgICAgfVxuICAgIF0sXG4gICAgXCJkaW1lbnNpb25zXCI6IFtcbiAgICAgIHtcbiAgICAgICAgXCJpZFwiOiBcInB1cmNoYXNlX2RhdGVcIixcbiAgICAgICAgXCJncmFpblwiOiBcIm1vbnRoXCJcbiAgICAgIH1cbiAgICBdLFxuICAgIFwiZmlsdGVyc1wiOiBbXG4gICAgICB7XG4gICAgICAgIFwia2luZFwiOiBcInRpbWVfcmFuZ2VcIixcbiAgICAgICAgXCJkaW1lbnNpb25cIjogXCJwdXJjaGFzZV9kYXRlXCIsXG4gICAgICAgIFwic3RhcnRcIjogXCIyMDE3LTAxLTAxXCIsXG4gICAgICAgIFwiZW5kXCI6IFwiMjAxOC0wMS0wMVwiXG4gICAgICB9XG4gICAgXVxuICB9XG59XG5gYGAifV0=.b31b5400c10e574f98250e7f0df0f3baa73143b95c7e214090995bfa93535e5c",
+   "screen": [
+    {
+     "version": "1.0",
+     "createSurface": {
+      "surfaceId": "answer_52a73e7afe434de2b5c333d00b201d23",
+      "catalogId": "https://github.com/buzziru/olist-ontology-text-to-sql/web/catalog/v1",
+      "components": [
+       {
+        "id": "root",
+        "component": "Stack",
+        "children": [
+         "part_0",
+         "part_1",
+         "part_2",
+         "part_3"
+        ]
+       },
+       {
+        "id": "part_0",
+        "component": "Scope",
+        "basis": [
+         "배송 완료 주문"
+        ],
+        "conditions": [
+         "구매 시점: 2017-01-01부터 2017-12-31까지"
+        ]
+       },
+       {
+        "id": "part_1",
+        "component": "LineChart",
+        "title": "주문 수 (건)",
+        "unit": "건",
+        "data": [
+         {
+          "x": "2017-01",
+          "y": 750
+         },
+         {
+          "x": "2017-02",
+          "y": 1653
+         },
+         {
+          "x": "2017-03",
+          "y": 2546
+         },
+         {
+          "x": "2017-04",
+          "y": 2303
+         },
+         {
+          "x": "2017-05",
+          "y": 3546
+         },
+         {
+          "x": "2017-06",
+          "y": 3135
+         },
+         {
+          "x": "2017-07",
+          "y": 3872
+         },
+         {
+          "x": "2017-08",
+          "y": 4193
+         },
+         {
+          "x": "2017-09",
+          "y": 4150
+         },
+         {
+          "x": "2017-10",
+          "y": 4478
+         },
+         {
+          "x": "2017-11",
+          "y": 7289
+         },
+         {
+          "x": "2017-12",
+          "y": 5513
+         }
+        ],
+        "mean": {
+         "label": "월평균",
+         "value": 3619.0
+        }
+       },
+       {
+        "id": "part_2",
+        "component": "DataTable",
+        "title": "",
+        "saveAs": "조회 결과",
+        "whole": null,
+        "file": null,
+        "columns": [
+         {
+          "key": "c0",
+          "label": "구매 월",
+          "format": "text",
+          "tones": {}
+         },
+         {
+          "key": "c1",
+          "label": "주문 수 (건)",
+          "format": "number",
+          "tones": {}
+         }
+        ],
+        "rows": [
+         {
+          "c0": "2017-01",
+          "c1": 750
+         },
+         {
+          "c0": "2017-02",
+          "c1": 1653
+         },
+         {
+          "c0": "2017-03",
+          "c1": 2546
+         },
+         {
+          "c0": "2017-04",
+          "c1": 2303
+         },
+         {
+          "c0": "2017-05",
+          "c1": 3546
+         },
+         {
+          "c0": "2017-06",
+          "c1": 3135
+         },
+         {
+          "c0": "2017-07",
+          "c1": 3872
+         },
+         {
+          "c0": "2017-08",
+          "c1": 4193
+         },
+         {
+          "c0": "2017-09",
+          "c1": 4150
+         },
+         {
+          "c0": "2017-10",
+          "c1": 4478
+         },
+         {
+          "c0": "2017-11",
+          "c1": 7289
+         },
+         {
+          "c0": "2017-12",
+          "c1": 5513
+         }
+        ],
+        "total": null
+       },
+       {
+        "id": "part_3",
+        "component": "Accordion",
+        "items": [
+         {
+          "title": "실행한 SQL",
+          "child": "sql"
+         },
+         {
+          "title": "LLM이 고른 조회 내용(IR)",
+          "child": "ir"
+         }
+        ]
+       },
+       {
+        "id": "sql",
+        "component": "CodeBlock",
+        "language": "SQL",
+        "code": "WITH a0 AS (\n  SELECT\n    CAST(DATE_TRUNC('MONTH', t0.purchased_at) AS DATE) AS \"purchase_date\",\n    COUNT(DISTINCT t0.order_id) AS \"__value\"\n  FROM gold.fact_orders AS t0\n  WHERE\n    t0.order_status = 'delivered'\n    AND (\n      t0.purchased_at >= CAST('2017-01-01' AS DATE)\n      AND t0.purchased_at < CAST('2018-01-01' AS DATE)\n    )\n  GROUP BY\n    1\n), shown AS (\n  SELECT\n    \"purchase_date\"\n  FROM a0\n), keys AS (\n  SELECT\n    \"purchase_date\"\n  FROM shown\n  UNION\n  SELECT\n    CAST(DATE_TRUNC('MONTH', t0.purchased_at) AS DATE) AS \"purchase_date\"\n  FROM (\n    SELECT\n      UNNEST(GENERATE_SERIES(first, last, INTERVAL '1' DAY)) AS purchased_at\n    FROM (\n      SELECT\n        MIN(\"purchase_date\") AS first,\n        MAX(\"purchase_date\") AS last\n      FROM shown\n    ) AS bounds\n  ) AS t0\n  WHERE\n    t0.purchased_at >= CAST('2017-01-01' AS DATE)\n    AND t0.purchased_at < CAST('2018-01-01' AS DATE)\n)\nSELECT\n  \"keys\".\"purchase_date\",\n  COALESCE(\"a0\".\"__value\", 0) AS \"order_count\"\nFROM keys\nLEFT JOIN a0\n  ON \"keys\".\"purchase_date\" IS NOT DISTINCT FROM \"a0\".\"purchase_date\""
+       },
+       {
+        "id": "ir",
+        "component": "CodeBlock",
+        "language": "JSON",
+        "code": "{\n  \"metrics\": [\n    {\n      \"id\": \"order_count\"\n    }\n  ],\n  \"dimensions\": [\n    {\n      \"id\": \"purchase_date\",\n      \"grain\": \"month\"\n    }\n  ],\n  \"filters\": [\n    {\n      \"kind\": \"time_range\",\n      \"dimension\": \"purchase_date\",\n      \"start\": \"2017-01-01\",\n      \"end\": \"2018-01-01\"\n    }\n  ]\n}"
+       }
+      ],
+      "dataModel": {}
+     }
+    }
+   ]
+  }
+ },
+ {
+  "question": "2017년 상품 매출 상위 10개 상품 카테고리는?",
+  "reply": {
+   "kind": "answer",
+   "dialog": "W3sicXVlc3Rpb24iOiIyMDE364WEIOyDge2SiCDrp6Tstpwg7IOB7JyEIDEw6rCcIOyDge2SiCDsubTthYzqs6DrpqzripQ_IiwidGV4dCI6ImBgYGpzb25cbntcbiAgXCJraW5kXCI6IFwiYW5zd2VyXCIsXG4gIFwiaXJcIjoge1xuICAgIFwibWV0cmljc1wiOiBbXG4gICAgICB7XG4gICAgICAgIFwiaWRcIjogXCJwcm9kdWN0X2Ftb3VudFwiXG4gICAgICB9XG4gICAgXSxcbiAgICBcImRpbWVuc2lvbnNcIjogW1xuICAgICAge1xuICAgICAgICBcImlkXCI6IFwicHJvZHVjdF9jYXRlZ29yeVwiXG4gICAgICB9XG4gICAgXSxcbiAgICBcImZpbHRlcnNcIjogW1xuICAgICAge1xuICAgICAgICBcImtpbmRcIjogXCJ0aW1lX3JhbmdlXCIsXG4gICAgICAgIFwiZGltZW5zaW9uXCI6IFwicHVyY2hhc2VfZGF0ZVwiLFxuICAgICAgICBcInN0YXJ0XCI6IFwiMjAxNy0wMS0wMVwiLFxuICAgICAgICBcImVuZFwiOiBcIjIwMTgtMDEtMDFcIlxuICAgICAgfVxuICAgIF0sXG4gICAgXCJvcmRlcl9ieVwiOiBbXG4gICAgICB7XG4gICAgICAgIFwiYnlcIjogXCJwcm9kdWN0X2Ftb3VudFwiLFxuICAgICAgICBcImRpcmVjdGlvblwiOiBcImRlc2NcIlxuICAgICAgfVxuICAgIF0sXG4gICAgXCJsaW1pdFwiOiB7XG4gICAgICBcIm5cIjogMTBcbiAgICB9XG4gIH1cbn1cbmBgYCJ9XQ==.c001e46650dafe577a3ca42faa011e21757c8146381f9fa4be5d4a00f92eec5f",
+   "screen": [
+    {
+     "version": "1.0",
+     "createSurface": {
+      "surfaceId": "answer_c842723e55144012b92c07e413c979f9",
+      "catalogId": "https://github.com/buzziru/olist-ontology-text-to-sql/web/catalog/v1",
+      "components": [
+       {
+        "id": "root",
+        "component": "Stack",
+        "children": [
+         "part_0",
+         "part_1",
+         "part_2",
+         "part_3"
+        ]
+       },
+       {
+        "id": "part_0",
+        "component": "Scope",
+        "basis": [
+         "배송 완료 주문"
+        ],
+        "conditions": [
+         "구매 시점: 2017-01-01부터 2017-12-31까지",
+         "결과 행: 상품 매출 내림차순 10개"
+        ]
+       },
+       {
+        "id": "part_1",
+        "component": "BarChart",
+        "title": "상품 매출 (헤알)",
+        "unit": "헤알",
+        "data": [
+         {
+          "x": "bed_bath_table",
+          "y": 490596.92
+         },
+         {
+          "x": "watches_gifts",
+          "y": 475610.71
+         },
+         {
+          "x": "health_beauty",
+          "y": 473833.0
+         },
+         {
+          "x": "sports_leisure",
+          "y": 435674.14
+         },
+         {
+          "x": "computers_accessories",
+          "y": 391786.29
+         },
+         {
+          "x": "cool_stuff",
+          "y": 381414.3
+         },
+         {
+          "x": "furniture_decor",
+          "y": 324587.6
+         },
+         {
+          "x": "toys",
+          "y": 299056.71
+         },
+         {
+          "x": "garden_tools",
+          "y": 256949.2
+         },
+         {
+          "x": "auto",
+          "y": 234550.09
+         }
+        ]
+       },
+       {
+        "id": "part_2",
+        "component": "DataTable",
+        "title": "",
+        "saveAs": "조회 결과",
+        "whole": null,
+        "file": null,
+        "columns": [
+         {
+          "key": "c0",
+          "label": "상품 카테고리",
+          "format": "text",
+          "tones": {}
+         },
+         {
+          "key": "c1",
+          "label": "상품 매출 (헤알)",
+          "format": "number",
+          "tones": {}
+         }
+        ],
+        "rows": [
+         {
+          "c0": "bed_bath_table",
+          "c1": 490596.92
+         },
+         {
+          "c0": "watches_gifts",
+          "c1": 475610.71
+         },
+         {
+          "c0": "health_beauty",
+          "c1": 473833.0
+         },
+         {
+          "c0": "sports_leisure",
+          "c1": 435674.14
+         },
+         {
+          "c0": "computers_accessories",
+          "c1": 391786.29
+         },
+         {
+          "c0": "cool_stuff",
+          "c1": 381414.3
+         },
+         {
+          "c0": "furniture_decor",
+          "c1": 324587.6
+         },
+         {
+          "c0": "toys",
+          "c1": 299056.71
+         },
+         {
+          "c0": "garden_tools",
+          "c1": 256949.2
+         },
+         {
+          "c0": "auto",
+          "c1": 234550.09
+         }
+        ],
+        "total": null
+       },
+       {
+        "id": "part_3",
+        "component": "Accordion",
+        "items": [
+         {
+          "title": "실행한 SQL",
+          "child": "sql"
+         },
+         {
+          "title": "LLM이 고른 조회 내용(IR)",
+          "child": "ir"
+         }
+        ]
+       },
+       {
+        "id": "sql",
+        "component": "CodeBlock",
+        "language": "SQL",
+        "code": "SELECT\n  CASE\n    WHEN t1.product_category_name_english IS NULL\n    THEN '카테고리 없음'\n    ELSE t1.product_category_name_english\n  END AS \"product_category\",\n  SUM(t0.price) AS \"product_amount\"\nFROM gold.fact_order_items AS t0\nLEFT JOIN gold.dim_products AS t1\n  ON t0.product_id = t1.product_id\nWHERE\n  t0.order_status = 'delivered'\n  AND (\n    t0.purchased_at >= CAST('2017-01-01' AS DATE)\n    AND t0.purchased_at < CAST('2018-01-01' AS DATE)\n  )\nGROUP BY\n  1\nORDER BY\n  \"product_amount\" DESC,\n  \"product_category\"\nLIMIT 10"
+       },
+       {
+        "id": "ir",
+        "component": "CodeBlock",
+        "language": "JSON",
+        "code": "{\n  \"metrics\": [\n    {\n      \"id\": \"product_amount\"\n    }\n  ],\n  \"dimensions\": [\n    {\n      \"id\": \"product_category\"\n    }\n  ],\n  \"filters\": [\n    {\n      \"kind\": \"time_range\",\n      \"dimension\": \"purchase_date\",\n      \"start\": \"2017-01-01\",\n      \"end\": \"2018-01-01\"\n    }\n  ],\n  \"order_by\": [\n    {\n      \"by\": \"product_amount\",\n      \"direction\": \"desc\"\n    }\n  ],\n  \"limit\": {\n    \"n\": 10\n  }\n}"
+       }
+      ],
+      "dataModel": {}
+     }
+    }
+   ]
+  }
+ },
+ {
+  "question": "2017년 상반기 대비 2018년 상반기 상품 매출 증감을 카테고리별로 보여줘",
+  "reply": {
+   "kind": "answer",
+   "dialog": "W3sicXVlc3Rpb24iOiIyMDE364WEIOyDgeuwmOq4sCDrjIDruYQgMjAxOOuFhCDsg4HrsJjquLAg7IOB7ZKIIOunpOy2nCDspp3qsJDsnYQg7Lm07YWM6rOg66as67OE66GcIOuztOyXrOykmCIsInRleHQiOiJgYGBqc29uXG57XG4gIFwia2luZFwiOiBcImFuc3dlclwiLFxuICBcImlyXCI6IHtcbiAgICBcIm1ldHJpY3NcIjogW1xuICAgICAge1xuICAgICAgICBcImlkXCI6IFwicHJvZHVjdF9hbW91bnRcIixcbiAgICAgICAgXCJmaWx0ZXJzXCI6IFtcbiAgICAgICAgICB7XG4gICAgICAgICAgICBcImtpbmRcIjogXCJ0aW1lX3JhbmdlXCIsXG4gICAgICAgICAgICBcImRpbWVuc2lvblwiOiBcInB1cmNoYXNlX2RhdGVcIixcbiAgICAgICAgICAgIFwic3RhcnRcIjogXCIyMDE4LTAxLTAxXCIsXG4gICAgICAgICAgICBcImVuZFwiOiBcIjIwMTgtMDctMDFcIlxuICAgICAgICAgIH1cbiAgICAgICAgXSxcbiAgICAgICAgXCJjYWxjXCI6IFtcbiAgICAgICAgICB7XG4gICAgICAgICAgICBcInR5cGVcIjogXCJjaGFuZ2VcIixcbiAgICAgICAgICAgIFwidGltZV9kaW1lbnNpb25cIjogXCJwdXJjaGFzZV9kYXRlXCIsXG4gICAgICAgICAgICBcInNoaWZ0XCI6IDEsXG4gICAgICAgICAgICBcInVuaXRcIjogXCJ5ZWFyXCIsXG4gICAgICAgICAgICBcIm91dHB1dFwiOiBcImRpZmZlcmVuY2VcIlxuICAgICAgICAgIH1cbiAgICAgICAgXSxcbiAgICAgICAgXCJuYW1lXCI6IFwi7IOB7ZKIIOunpOy2nCDspp3qsJAoMjAxOCDsg4HrsJjquLAg64yA67mEIDIwMTcg7IOB67CY6riwKVwiXG4gICAgICB9XG4gICAgXSxcbiAgICBcImRpbWVuc2lvbnNcIjogW1xuICAgICAge1xuICAgICAgICBcImlkXCI6IFwicHJvZHVjdF9jYXRlZ29yeVwiXG4gICAgICB9XG4gICAgXVxuICB9XG59XG5gYGAifV0=.84b9742d4f18ed0405d0394dbe285f1fb1de51ff7e2ed9fe24e868dbfa3ef7a9",
+   "screen": [
+    {
+     "version": "1.0",
+     "createSurface": {
+      "surfaceId": "answer_d57dd3b2b982434e8fdb7db4358c4315",
+      "catalogId": "https://github.com/buzziru/olist-ontology-text-to-sql/web/catalog/v1",
+      "components": [
+       {
+        "id": "root",
+        "component": "Stack",
+        "children": [
+         "part_0",
+         "part_1",
+         "part_2",
+         "part_3"
+        ]
+       },
+       {
+        "id": "part_0",
+        "component": "Scope",
+        "basis": [
+         "배송 완료 주문"
+        ],
+        "conditions": [
+         "상품 매출 증감(2018 상반기 대비 2017 상반기)에만: 구매 시점: 2018-01-01부터 2018-06-30까지"
+        ]
+       },
+       {
+        "id": "part_1",
+        "component": "Waterfall",
+        "title": "상품 매출 증감(2018 상반기 대비 2017 상반기) (헤알)",
+        "unit": "헤알",
+        "steps": [
+         {
+          "label": "watches_gifts",
+          "from": 0,
+          "to": 391658.86,
+          "kind": "up"
+         },
+         {
+          "label": "health_beauty",
+          "from": 391658.86,
+          "to": 764216.11,
+          "kind": "up"
+         },
+         {
+          "label": "bed_bath_table",
+          "from": 764216.11,
+          "to": 1046201.41,
+          "kind": "up"
+         },
+         {
+          "label": "sports_leisure",
+          "from": 1046201.41,
+          "to": 1319010.87,
+          "kind": "up"
+         },
+         {
+          "label": "computers_accessories",
+          "from": 1319010.87,
+          "to": 1591535.64,
+          "kind": "up"
+         },
+         {
+          "label": "그 밖 69개",
+          "from": 1591535.64,
+          "to": 3554443.11,
+          "kind": "up"
+         },
+         {
+          "label": "전체 증감",
+          "from": 0,
+          "to": 3554443.11,
+          "kind": "total"
+         }
+        ]
+       },
+       {
+        "id": "part_2",
+        "component": "DataTable",
+        "title": "",
+        "saveAs": "조회 결과",
+        "whole": null,
+        "file": null,
+        "columns": [
+         {
+          "key": "c0",
+          "label": "상품 카테고리",
+          "format": "text",
+          "tones": {}
+         },
+         {
+          "key": "c1",
+          "label": "상품 매출 증감(2018 상반기 대비 2017 상반기) (헤알)",
+          "format": "number",
+          "tones": {}
+         }
+        ],
+        "rows": [
+         {
+          "c0": "watches_gifts",
+          "c1": 391658.86
+         },
+         {
+          "c0": "health_beauty",
+          "c1": 372557.25
+         },
+         {
+          "c0": "bed_bath_table",
+          "c1": 281985.3
+         },
+         {
+          "c0": "sports_leisure",
+          "c1": 272809.46
+         },
+         {
+          "c0": "computers_accessories",
+          "c1": 272524.77
+         },
+         {
+          "c0": "housewares",
+          "c1": 186621.63
+         },
+         {
+          "c0": "furniture_decor",
+          "c1": 181852.86
+         },
+         {
+          "c0": "baby",
+          "c1": 174138.35
+         },
+         {
+          "c0": "auto",
+          "c1": 162350.91
+         },
+         {
+          "c0": "construction_tools_construction",
+          "c1": 83879.93
+         },
+         {
+          "c0": "stationery",
+          "c1": 76201.71
+         },
+         {
+          "c0": "garden_tools",
+          "c1": 74052.7
+         },
+         {
+          "c0": "telephony",
+          "c1": 73191.63
+         },
+         {
+          "c0": "office_furniture",
+          "c1": 72702.16
+         },
+         {
+          "c0": "musical_instruments",
+          "c1": 64756.74
+         },
+         {
+          "c0": "home_appliances_2",
+          "c1": 61019.39
+         },
+         {
+          "c0": "electronics",
+          "c1": 60871.84
+         },
+         {
+          "c0": "cool_stuff",
+          "c1": 59408.4
+         },
+         {
+          "c0": "toys",
+          "c1": 57360.09
+         },
+         {
+          "c0": "pet_shop",
+          "c1": 50816.19
+         },
+         {
+          "c0": "home_construction",
+          "c1": 38175.66
+         },
+         {
+          "c0": "home_appliances",
+          "c1": 38170.29
+         },
+         {
+          "c0": "small_appliances_home_oven_and_coffee",
+          "c1": 38086.48
+         },
+         {
+          "c0": "computers",
+          "c1": 36703.85
+         },
+         {
+          "c0": "perfumery",
+          "c1": 32752.28
+         },
+         {
+          "c0": "fashion_bags_accessories",
+          "c1": 29755.16
+         },
+         {
+          "c0": "agro_industry_and_commerce",
+          "c1": 26353.25
+         },
+         {
+          "c0": "construction_tools_safety",
+          "c1": 24688.15
+         },
+         {
+          "c0": "카테고리 없음",
+          "c1": 23032.04
+         },
+         {
+          "c0": "audio",
+          "c1": 22835.95
+         },
+         {
+          "c0": "industry_commerce_and_business",
+          "c1": 21266.87
+         },
+         {
+          "c0": "construction_tools_lights",
+          "c1": 20441.38
+         },
+         {
+          "c0": "consoles_games",
+          "c1": 18364.3
+         },
+         {
+          "c0": "kitchen_dining_laundry_garden_furniture",
+          "c1": 18184.85
+         },
+         {
+          "c0": "luggage_accessories",
+          "c1": 15343.65
+         },
+         {
+          "c0": "drinks",
+          "c1": 13595.9
+         },
+         {
+          "c0": "small_appliances",
+          "c1": 13444.87
+         },
+         {
+          "c0": "books_general_interest",
+          "c1": 12985.23
+         },
+         {
+          "c0": "signaling_and_security",
+          "c1": 10609.55
+         },
+         {
+          "c0": "fixed_telephony",
+          "c1": 10306.7
+         },
+         {
+          "c0": "books_technical",
+          "c1": 8744.39
+         },
+         {
+          "c0": "costruction_tools_garden",
+          "c1": 6800.75
+         },
+         {
+          "c0": "air_conditioning",
+          "c1": 5825.91
+         },
+         {
+          "c0": "food_drink",
+          "c1": 5312.01
+         },
+         {
+          "c0": "furniture_living_room",
+          "c1": 5295.65
+         },
+         {
+          "c0": "christmas_supplies",
+          "c1": 4618.27
+         },
+         {
+          "c0": "food",
+          "c1": 4591.21
+         },
+         {
+          "c0": "art",
+          "c1": 3929.32
+         },
+         {
+          "c0": "cine_photo",
+          "c1": 3890.64
+         },
+         {
+          "c0": "costruction_tools_tools",
+          "c1": 3526.79
+         },
+         {
+          "c0": "furniture_bedroom",
+          "c1": 3398.13
+         },
+         {
+          "c0": "home_confort",
+          "c1": 2708.46
+         },
+         {
+          "c0": "books_imported",
+          "c1": 2245.09
+         },
+         {
+          "c0": "portable_kitchen_and_food_preparers",
+          "c1": 1958.0
+         },
+         {
+          "c0": "music",
+          "c1": 1954.36
+         },
+         {
+          "c0": "party_supplies",
+          "c1": 1279.0
+         },
+         {
+          "c0": "furniture_mattress_and_upholstery",
+          "c1": 939.91
+         },
+         {
+          "c0": "diapers_and_hygiene",
+          "c1": 937.0
+         },
+         {
+          "c0": "fashion_shoes",
+          "c1": 873.11
+         },
+         {
+          "c0": "fashion_underwear_beach",
+          "c1": 830.65
+         },
+         {
+          "c0": "flowers",
+          "c1": 791.55
+         },
+         {
+          "c0": "la_cuisine",
+          "c1": 564.0
+         },
+         {
+          "c0": "arts_and_craftmanship",
+          "c1": 83.8
+         },
+         {
+          "c0": "cds_dvds_musicals",
+          "c1": 65.0
+         },
+         {
+          "c0": "fashion_childrens_clothes",
+          "c1": -50.03
+         },
+         {
+          "c0": "security_and_services",
+          "c1": -183.29
+         },
+         {
+          "c0": "home_comfort_2",
+          "c1": -329.09
+         },
+         {
+          "c0": "pc_gamer",
+          "c1": -389.97
+         },
+         {
+          "c0": "fashion_sport",
+          "c1": -525.42
+         },
+         {
+          "c0": "fashio_female_clothing",
+          "c1": -561.61
+         },
+         {
+          "c0": "fashion_male_clothing",
+          "c1": -1037.75
+         },
+         {
+          "c0": "dvds_blu_ray",
+          "c1": -1109.77
+         },
+         {
+          "c0": "tablets_printing_image",
+          "c1": -3240.9
+         },
+         {
+          "c0": "market_place",
+          "c1": -5148.64
+         }
+        ],
+        "total": null
+       },
+       {
+        "id": "part_3",
+        "component": "Accordion",
+        "items": [
+         {
+          "title": "실행한 SQL",
+          "child": "sql"
+         },
+         {
+          "title": "LLM이 고른 조회 내용(IR)",
+          "child": "ir"
+         }
+        ]
+       },
+       {
+        "id": "sql",
+        "component": "CodeBlock",
+        "language": "SQL",
+        "code": "WITH a0 AS (\n  SELECT\n    CASE\n      WHEN t1.product_category_name_english IS NULL\n      THEN '카테고리 없음'\n      ELSE t1.product_category_name_english\n    END AS \"product_category\",\n    SUM(t0.price) AS \"__value\"\n  FROM gold.fact_order_items AS t0\n  LEFT JOIN gold.dim_products AS t1\n    ON t0.product_id = t1.product_id\n  WHERE\n    t0.order_status = 'delivered'\n    AND (\n      t0.purchased_at >= CAST('2018-01-01' AS DATE)\n      AND t0.purchased_at < CAST('2018-07-01' AS DATE)\n    )\n  GROUP BY\n    1\n), a1 AS (\n  SELECT\n    CASE\n      WHEN t1.product_category_name_english IS NULL\n      THEN '카테고리 없음'\n      ELSE t1.product_category_name_english\n    END AS \"product_category\",\n    SUM(t0.price) AS \"__value\"\n  FROM gold.fact_order_items AS t0\n  LEFT JOIN gold.dim_products AS t1\n    ON t0.product_id = t1.product_id\n  WHERE\n    t0.order_status = 'delivered'\n    AND (\n      t0.purchased_at >= CAST('2017-01-01' AS DATE)\n      AND t0.purchased_at < CAST('2017-07-01' AS DATE)\n    )\n  GROUP BY\n    1\n), keys AS (\n  SELECT\n    \"product_category\"\n  FROM a0\n  UNION\n  SELECT\n    \"product_category\"\n  FROM a1\n)\nSELECT\n  \"keys\".\"product_category\",\n  (\n    COALESCE(\"a0\".\"__value\", 0)\n  ) - (\n    COALESCE(\"a1\".\"__value\", 0)\n  ) AS \"상품 매출 증감(2018 상반기 대비 2017 상반기)\"\nFROM keys\nLEFT JOIN a0\n  ON \"keys\".\"product_category\" IS NOT DISTINCT FROM \"a0\".\"product_category\"\nLEFT JOIN a1\n  ON \"keys\".\"product_category\" IS NOT DISTINCT FROM \"a1\".\"product_category\""
+       },
+       {
+        "id": "ir",
+        "component": "CodeBlock",
+        "language": "JSON",
+        "code": "{\n  \"metrics\": [\n    {\n      \"filters\": [\n        {\n          \"kind\": \"time_range\",\n          \"dimension\": \"purchase_date\",\n          \"start\": \"2018-01-01\",\n          \"end\": \"2018-07-01\"\n        }\n      ],\n      \"id\": \"product_amount\",\n      \"calc\": [\n        {\n          \"type\": \"change\",\n          \"time_dimension\": \"purchase_date\",\n          \"shift\": 1,\n          \"unit\": \"year\",\n          \"output\": \"difference\"\n        }\n      ],\n      \"name\": \"상품 매출 증감(2018 상반기 대비 2017 상반기)\"\n    }\n  ],\n  \"dimensions\": [\n    {\n      \"id\": \"product_category\"\n    }\n  ]\n}"
+       }
+      ],
+      "dataModel": {}
+     }
+    }
+   ]
+  }
+ },
+ {
+  "question": "배송이 늦은 주문과 제때 도착한 주문의 평균 리뷰 점수를 비교해줘",
+  "reply": {
+   "kind": "answer",
+   "dialog": "W3sicXVlc3Rpb24iOiLrsLDshqHsnbQg64qm7J2AIOyjvOusuOqzvCDsoJzrlYwg64-E7LCp7ZWcIOyjvOusuOydmCDtj4nqt6Ag66as67ewIOygkOyImOulvCDruYTqtZDtlbTspJgiLCJ0ZXh0IjoiYGBganNvblxue1xuICBcImtpbmRcIjogXCJhbnN3ZXJcIixcbiAgXCJpclwiOiB7XG4gICAgXCJtZXRyaWNzXCI6IFtcbiAgICAgIHsgXCJpZFwiOiBcImF2ZXJhZ2VfcmV2aWV3X3Njb3JlXCIgfVxuICAgIF0sXG4gICAgXCJkaW1lbnNpb25zXCI6IFtcbiAgICAgIHsgXCJpZFwiOiBcImxhdGVfZGVsaXZlcnlfc3RhdHVzXCIgfVxuICAgIF0sXG4gICAgXCJmaWx0ZXJzXCI6IFtcbiAgICAgIHtcbiAgICAgICAgXCJraW5kXCI6IFwiZGltZW5zaW9uXCIsXG4gICAgICAgIFwiZGltZW5zaW9uXCI6IHsgXCJpZFwiOiBcImxhdGVfZGVsaXZlcnlfc3RhdHVzXCIgfSxcbiAgICAgICAgXCJvcFwiOiBcImlzX25vdF9udWxsXCJcbiAgICAgIH1cbiAgICBdXG4gIH1cbn1cbmBgYCJ9XQ==.0c36b5a7eac384ba22873b15286058eb8684a28240e08c766e652caefd07f5ef",
+   "screen": [
+    {
+     "version": "1.0",
+     "createSurface": {
+      "surfaceId": "answer_4278534aee734bd8973a4241e641b0f3",
+      "catalogId": "https://github.com/buzziru/olist-ontology-text-to-sql/web/catalog/v1",
+      "components": [
+       {
+        "id": "root",
+        "component": "Stack",
+        "children": [
+         "part_0",
+         "part_1",
+         "part_2",
+         "part_3",
+         "part_4"
+        ]
+       },
+       {
+        "id": "part_0",
+        "component": "Scope",
+        "basis": [
+         "배송 완료 주문"
+        ],
+        "conditions": [
+         "배송 지연 여부: 값 있음"
+        ]
+       },
+       {
+        "id": "part_1",
+        "component": "BarChart",
+        "title": "평균 리뷰 점수 (점)",
+        "unit": "점",
+        "data": [
+         {
+          "x": "정시 도착",
+          "y": 4.290589164793965
+         },
+         {
+          "x": "지연",
+          "y": 2.2718225983388183
+         }
+        ]
+       },
+       {
+        "id": "part_2",
+        "component": "DataTable",
+        "title": "",
+        "saveAs": "조회 결과",
+        "whole": null,
+        "file": null,
+        "columns": [
+         {
+          "key": "c0",
+          "label": "배송 지연 여부",
+          "format": "badge",
+          "tones": {
+           "정시 도착": "positive",
+           "지연": "negative"
+          }
+         },
+         {
+          "key": "c1",
+          "label": "평균 리뷰 점수 (점)",
+          "format": "number",
+          "tones": {}
+         }
+        ],
+        "rows": [
+         {
+          "c0": "정시 도착",
+          "c1": 4.290589164793965
+         },
+         {
+          "c0": "지연",
+          "c1": 2.2718225983388183
+         }
+        ],
+        "total": null
+       },
+       {
+        "id": "part_3",
+        "component": "Notes",
+        "items": [
+         "평균 리뷰 점수: 제외한 주문 수: 8 (배송일 미기록)"
+        ]
+       },
+       {
+        "id": "part_4",
+        "component": "Accordion",
+        "items": [
+         {
+          "title": "실행한 SQL",
+          "child": "sql"
+         },
+         {
+          "title": "LLM이 고른 조회 내용(IR)",
+          "child": "ir"
+         }
+        ]
+       },
+       {
+        "id": "sql",
+        "component": "CodeBlock",
+        "language": "SQL",
+        "code": "SELECT\n  CASE\n    WHEN CASE\n      WHEN t0.order_status = 'delivered'\n      THEN CAST(t0.delivered_at AS DATE) > t0.estimated_delivery_date\n    END IS NULL\n    THEN '배송일 미기록'\n    WHEN CASE\n      WHEN t0.order_status = 'delivered'\n      THEN CAST(t0.delivered_at AS DATE) > t0.estimated_delivery_date\n    END\n    THEN '지연'\n    WHEN NOT CASE\n      WHEN t0.order_status = 'delivered'\n      THEN CAST(t0.delivered_at AS DATE) > t0.estimated_delivery_date\n    END\n    THEN '정시 도착'\n  END AS \"late_delivery_status\",\n  AVG(t0.review_score) AS \"average_review_score\"\nFROM gold.fact_orders AS t0\nWHERE\n  t0.order_status = 'delivered'\n  AND NOT CASE\n    WHEN t0.order_status = 'delivered'\n    THEN CAST(t0.delivered_at AS DATE) > t0.estimated_delivery_date\n  END IS NULL\nGROUP BY\n  1"
+       },
+       {
+        "id": "ir",
+        "component": "CodeBlock",
+        "language": "JSON",
+        "code": "{\n  \"metrics\": [\n    {\n      \"id\": \"average_review_score\"\n    }\n  ],\n  \"dimensions\": [\n    {\n      \"id\": \"late_delivery_status\"\n    }\n  ],\n  \"filters\": [\n    {\n      \"kind\": \"dimension\",\n      \"dimension\": {\n        \"id\": \"late_delivery_status\"\n      },\n      \"op\": \"is_not_null\"\n    }\n  ]\n}"
+       }
+      ],
+      "dataModel": {}
+     }
+    }
+   ]
+  }
+ },
+ {
+  "question": "결제 수단별 월별 주문 수는?",
+  "reply": {
+   "kind": "answer",
+   "dialog": "W3sicXVlc3Rpb24iOiLqsrDsoJwg7IiY64uo67OEIOyblOuzhCDso7zrrLgg7IiY64qUPyIsInRleHQiOiJgYGBqc29uXG57XG4gIFwia2luZFwiOiBcImFuc3dlclwiLFxuICBcImlyXCI6IHtcbiAgICBcIm1ldHJpY3NcIjogW1xuICAgICAge1xuICAgICAgICBcImlkXCI6IFwib3JkZXJfY291bnRcIlxuICAgICAgfVxuICAgIF0sXG4gICAgXCJkaW1lbnNpb25zXCI6IFtcbiAgICAgIHtcbiAgICAgICAgXCJpZFwiOiBcInBheW1lbnRfdHlwZVwiXG4gICAgICB9LFxuICAgICAge1xuICAgICAgICBcImlkXCI6IFwicHVyY2hhc2VfZGF0ZVwiLFxuICAgICAgICBcImdyYWluXCI6IFwibW9udGhcIlxuICAgICAgfVxuICAgIF0sXG4gICAgXCJmaWx0ZXJzXCI6IFtdLFxuICAgIFwiaGF2aW5nXCI6IFtdLFxuICAgIFwib3JkZXJfYnlcIjogW10sXG4gICAgXCJsaW1pdFwiOiBudWxsLFxuICAgIFwidG90YWxzXCI6IG51bGwsXG4gICAgXCJzcHJlYWRcIjogbnVsbFxuICB9XG59XG5gYGAifV0=.c1d1de7415c694b5476b4ef40f07f57af3d000fe5393e9d541f4450dc8581cc9",
+   "screen": [
+    {
+     "version": "1.0",
+     "createSurface": {
+      "surfaceId": "answer_a32dcc4e40014443b9a837c928724b80",
+      "catalogId": "https://github.com/buzziru/olist-ontology-text-to-sql/web/catalog/v1",
+      "components": [
+       {
+        "id": "root",
+        "component": "Stack",
+        "children": [
+         "part_0",
+         "part_1",
+         "part_2",
+         "part_3",
+         "part_4"
+        ]
+       },
+       {
+        "id": "part_0",
+        "component": "Scope",
+        "basis": [
+         "배송 완료 주문"
+        ],
+        "conditions": []
+       },
+       {
+        "id": "part_1",
+        "component": "LineChart",
+        "title": "주문 수 (건)",
+        "unit": "건",
+        "data": [
+         {
+          "x": "2016-09",
+          "y": null,
+          "series": "credit_card"
+         },
+         {
+          "x": "2016-10",
+          "y": 208,
+          "series": "credit_card"
+         },
+         {
+          "x": "2016-11",
+          "y": null,
+          "series": "credit_card"
+         },
+         {
+          "x": "2016-12",
+          "y": 1,
+          "series": "credit_card"
+         },
+         {
+          "x": "2017-01",
+          "y": 541,
+          "series": "credit_card"
+         },
+         {
+          "x": "2017-02",
+          "y": 1249,
+          "series": "credit_card"
+         },
+         {
+          "x": "2017-03",
+          "y": 1901,
+          "series": "credit_card"
+         },
+         {
+          "x": "2017-04",
+          "y": 1761,
+          "series": "credit_card"
+         },
+         {
+          "x": "2017-05",
+          "y": 2714,
+          "series": "credit_card"
+         },
+         {
+          "x": "2017-06",
+          "y": 2362,
+          "series": "credit_card"
+         },
+         {
+          "x": "2017-07",
+          "y": 2960,
+          "series": "credit_card"
+         },
+         {
+          "x": "2017-08",
+          "y": 3174,
+          "series": "credit_card"
+         },
+         {
+          "x": "2017-09",
+          "y": 3175,
+          "series": "credit_card"
+         },
+         {
+          "x": "2017-10",
+          "y": 3402,
+          "series": "credit_card"
+         },
+         {
+          "x": "2017-11",
+          "y": 5686,
+          "series": "credit_card"
+         },
+         {
+          "x": "2017-12",
+          "y": 4232,
+          "series": "credit_card"
+         },
+         {
+          "x": "2018-01",
+          "y": 5360,
+          "series": "credit_card"
+         },
+         {
+          "x": "2018-02",
+          "y": 5096,
+          "series": "credit_card"
+         },
+         {
+          "x": "2018-03",
+          "y": 5509,
+          "series": "credit_card"
+         },
+         {
+          "x": "2018-04",
+          "y": 5327,
+          "series": "credit_card"
+         },
+         {
+          "x": "2018-05",
+          "y": 5376,
+          "series": "credit_card"
+         },
+         {
+          "x": "2018-06",
+          "y": 4743,
+          "series": "credit_card"
+         },
+         {
+          "x": "2018-07",
+          "y": 4644,
+          "series": "credit_card"
+         },
+         {
+          "x": "2018-08",
+          "y": 4883,
+          "series": "credit_card"
+         },
+         {
+          "x": "2016-09",
+          "y": null,
+          "series": "boleto"
+         },
+         {
+          "x": "2016-10",
+          "y": 51,
+          "series": "boleto"
+         },
+         {
+          "x": "2016-11",
+          "y": null,
+          "series": "boleto"
+         },
+         {
+          "x": "2016-12",
+          "y": null,
+          "series": "boleto"
+         },
+         {
+          "x": "2017-01",
+          "y": 188,
+          "series": "boleto"
+         },
+         {
+          "x": "2017-02",
+          "y": 371,
+          "series": "boleto"
+         },
+         {
+          "x": "2017-03",
+          "y": 565,
+          "series": "boleto"
+         },
+         {
+          "x": "2017-04",
+          "y": 474,
+          "series": "boleto"
+         },
+         {
+          "x": "2017-05",
+          "y": 740,
+          "series": "boleto"
+         },
+         {
+          "x": "2017-06",
+          "y": 689,
+          "series": "boleto"
+         },
+         {
+          "x": "2017-07",
+          "y": 811,
+          "series": "boleto"
+         },
+         {
+          "x": "2017-08",
+          "y": 902,
+          "series": "boleto"
+         },
+         {
+          "x": "2017-09",
+          "y": 868,
+          "series": "boleto"
+         },
+         {
+          "x": "2017-10",
+          "y": 955,
+          "series": "boleto"
+         },
+         {
+          "x": "2017-11",
+          "y": 1445,
+          "series": "boleto"
+         },
+         {
+          "x": "2017-12",
+          "y": 1134,
+          "series": "boleto"
+         },
+         {
+          "x": "2018-01",
+          "y": 1473,
+          "series": "boleto"
+         },
+         {
+          "x": "2018-02",
+          "y": 1294,
+          "series": "boleto"
+         },
+         {
+          "x": "2018-03",
+          "y": 1316,
+          "series": "boleto"
+         },
+         {
+          "x": "2018-04",
+          "y": 1265,
+          "series": "boleto"
+         },
+         {
+          "x": "2018-05",
+          "y": 1242,
+          "series": "boleto"
+         },
+         {
+          "x": "2018-06",
+          "y": 1089,
+          "series": "boleto"
+         },
+         {
+          "x": "2018-07",
+          "y": 1200,
+          "series": "boleto"
+         },
+         {
+          "x": "2018-08",
+          "y": 1119,
+          "series": "boleto"
+         },
+         {
+          "x": "2016-09",
+          "y": null,
+          "series": "voucher"
+         },
+         {
+          "x": "2016-10",
+          "y": 9,
+          "series": "voucher"
+         },
+         {
+          "x": "2016-11",
+          "y": null,
+          "series": "voucher"
+         },
+         {
+          "x": "2016-12",
+          "y": null,
+          "series": "voucher"
+         },
+         {
+          "x": "2017-01",
+          "y": 32,
+          "series": "voucher"
+         },
+         {
+          "x": "2017-02",
+          "y": 63,
+          "series": "voucher"
+         },
+         {
+          "x": "2017-03",
+          "y": 120,
+          "series": "voucher"
+         },
+         {
+          "x": "2017-04",
+          "y": 107,
+          "series": "voucher"
+         },
+         {
+          "x": "2017-05",
+          "y": 168,
+          "series": "voucher"
+         },
+         {
+          "x": "2017-06",
+          "y": 140,
+          "series": "voucher"
+         },
+         {
+          "x": "2017-07",
+          "y": 193,
+          "series": "voucher"
+         },
+         {
+          "x": "2017-08",
+          "y": 189,
+          "series": "voucher"
+         },
+         {
+          "x": "2017-09",
+          "y": 171,
+          "series": "voucher"
+         },
+         {
+          "x": "2017-10",
+          "y": 196,
+          "series": "voucher"
+         },
+         {
+          "x": "2017-11",
+          "y": 257,
+          "series": "voucher"
+         },
+         {
+          "x": "2017-12",
+          "y": 214,
+          "series": "voucher"
+         },
+         {
+          "x": "2018-01",
+          "y": 292,
+          "series": "voucher"
+         },
+         {
+          "x": "2018-02",
+          "y": 214,
+          "series": "voucher"
+         },
+         {
+          "x": "2018-03",
+          "y": 264,
+          "series": "voucher"
+         },
+         {
+          "x": "2018-04",
+          "y": 235,
+          "series": "voucher"
+         },
+         {
+          "x": "2018-05",
+          "y": 199,
+          "series": "voucher"
+         },
+         {
+          "x": "2018-06",
+          "y": 228,
+          "series": "voucher"
+         },
+         {
+          "x": "2018-07",
+          "y": 209,
+          "series": "voucher"
+         },
+         {
+          "x": "2018-08",
+          "y": 179,
+          "series": "voucher"
+         },
+         {
+          "x": "2016-09",
+          "y": null,
+          "series": "debit_card"
+         },
+         {
+          "x": "2016-10",
+          "y": 2,
+          "series": "debit_card"
+         },
+         {
+          "x": "2016-11",
+          "y": null,
+          "series": "debit_card"
+         },
+         {
+          "x": "2016-12",
+          "y": null,
+          "series": "debit_card"
+         },
+         {
+          "x": "2017-01",
+          "y": 9,
+          "series": "debit_card"
+         },
+         {
+          "x": "2017-02",
+          "y": 13,
+          "series": "debit_card"
+         },
+         {
+          "x": "2017-03",
+          "y": 30,
+          "series": "debit_card"
+         },
+         {
+          "x": "2017-04",
+          "y": 25,
+          "series": "debit_card"
+         },
+         {
+          "x": "2017-05",
+          "y": 29,
+          "series": "debit_card"
+         },
+         {
+          "x": "2017-06",
+          "y": 26,
+          "series": "debit_card"
+         },
+         {
+          "x": "2017-07",
+          "y": 20,
+          "series": "debit_card"
+         },
+         {
+          "x": "2017-08",
+          "y": 33,
+          "series": "debit_card"
+         },
+         {
+          "x": "2017-09",
+          "y": 43,
+          "series": "debit_card"
+         },
+         {
+          "x": "2017-10",
+          "y": 51,
+          "series": "debit_card"
+         },
+         {
+          "x": "2017-11",
+          "y": 65,
+          "series": "debit_card"
+         },
+         {
+          "x": "2017-12",
+          "y": 62,
+          "series": "debit_card"
+         },
+         {
+          "x": "2018-01",
+          "y": 109,
+          "series": "debit_card"
+         },
+         {
+          "x": "2018-02",
+          "y": 68,
+          "series": "debit_card"
+         },
+         {
+          "x": "2018-03",
+          "y": 74,
+          "series": "debit_card"
+         },
+         {
+          "x": "2018-04",
+          "y": 94,
+          "series": "debit_card"
+         },
+         {
+          "x": "2018-05",
+          "y": 49,
+          "series": "debit_card"
+         },
+         {
+          "x": "2018-06",
+          "y": 179,
+          "series": "debit_card"
+         },
+         {
+          "x": "2018-07",
+          "y": 234,
+          "series": "debit_card"
+         },
+         {
+          "x": "2018-08",
+          "y": 270,
+          "series": "debit_card"
+         },
+         {
+          "x": "2016-09",
+          "y": 1,
+          "series": "결제 기록 없음"
+         },
+         {
+          "x": "2016-10",
+          "y": null,
+          "series": "결제 기록 없음"
+         },
+         {
+          "x": "2016-11",
+          "y": null,
+          "series": "결제 기록 없음"
+         },
+         {
+          "x": "2016-12",
+          "y": null,
+          "series": "결제 기록 없음"
+         },
+         {
+          "x": "2017-01",
+          "y": null,
+          "series": "결제 기록 없음"
+         },
+         {
+          "x": "2017-02",
+          "y": null,
+          "series": "결제 기록 없음"
+         },
+         {
+          "x": "2017-03",
+          "y": null,
+          "series": "결제 기록 없음"
+         },
+         {
+          "x": "2017-04",
+          "y": null,
+          "series": "결제 기록 없음"
+         },
+         {
+          "x": "2017-05",
+          "y": null,
+          "series": "결제 기록 없음"
+         },
+         {
+          "x": "2017-06",
+          "y": null,
+          "series": "결제 기록 없음"
+         },
+         {
+          "x": "2017-07",
+          "y": null,
+          "series": "결제 기록 없음"
+         },
+         {
+          "x": "2017-08",
+          "y": null,
+          "series": "결제 기록 없음"
+         },
+         {
+          "x": "2017-09",
+          "y": null,
+          "series": "결제 기록 없음"
+         },
+         {
+          "x": "2017-10",
+          "y": null,
+          "series": "결제 기록 없음"
+         },
+         {
+          "x": "2017-11",
+          "y": null,
+          "series": "결제 기록 없음"
+         },
+         {
+          "x": "2017-12",
+          "y": null,
+          "series": "결제 기록 없음"
+         },
+         {
+          "x": "2018-01",
+          "y": null,
+          "series": "결제 기록 없음"
+         },
+         {
+          "x": "2018-02",
+          "y": null,
+          "series": "결제 기록 없음"
+         },
+         {
+          "x": "2018-03",
+          "y": null,
+          "series": "결제 기록 없음"
+         },
+         {
+          "x": "2018-04",
+          "y": null,
+          "series": "결제 기록 없음"
+         },
+         {
+          "x": "2018-05",
+          "y": null,
+          "series": "결제 기록 없음"
+         },
+         {
+          "x": "2018-06",
+          "y": null,
+          "series": "결제 기록 없음"
+         },
+         {
+          "x": "2018-07",
+          "y": null,
+          "series": "결제 기록 없음"
+         },
+         {
+          "x": "2018-08",
+          "y": null,
+          "series": "결제 기록 없음"
+         }
+        ]
+       },
+       {
+        "id": "part_2",
+        "component": "DataTable",
+        "title": "주문 수 (건) · 결제 수단별",
+        "saveAs": "조회 결과",
+        "whole": null,
+        "file": {
+         "columns": [
+          "결제 수단",
+          "구매 월",
+          "주문 수 (건)"
+         ],
+         "rows": [
+          [
+           "credit_card",
+           "2016-10",
+           208
+          ],
+          [
+           "credit_card",
+           "2016-12",
+           1
+          ],
+          [
+           "credit_card",
+           "2017-01",
+           541
+          ],
+          [
+           "credit_card",
+           "2017-02",
+           1249
+          ],
+          [
+           "credit_card",
+           "2017-03",
+           1901
+          ],
+          [
+           "credit_card",
+           "2017-04",
+           1761
+          ],
+          [
+           "credit_card",
+           "2017-05",
+           2714
+          ],
+          [
+           "credit_card",
+           "2017-06",
+           2362
+          ],
+          [
+           "credit_card",
+           "2017-07",
+           2960
+          ],
+          [
+           "credit_card",
+           "2017-08",
+           3174
+          ],
+          [
+           "credit_card",
+           "2017-09",
+           3175
+          ],
+          [
+           "credit_card",
+           "2017-10",
+           3402
+          ],
+          [
+           "credit_card",
+           "2017-11",
+           5686
+          ],
+          [
+           "credit_card",
+           "2017-12",
+           4232
+          ],
+          [
+           "credit_card",
+           "2018-01",
+           5360
+          ],
+          [
+           "credit_card",
+           "2018-02",
+           5096
+          ],
+          [
+           "credit_card",
+           "2018-03",
+           5509
+          ],
+          [
+           "credit_card",
+           "2018-04",
+           5327
+          ],
+          [
+           "credit_card",
+           "2018-05",
+           5376
+          ],
+          [
+           "credit_card",
+           "2018-06",
+           4743
+          ],
+          [
+           "credit_card",
+           "2018-07",
+           4644
+          ],
+          [
+           "credit_card",
+           "2018-08",
+           4883
+          ],
+          [
+           "boleto",
+           "2016-10",
+           51
+          ],
+          [
+           "boleto",
+           "2017-01",
+           188
+          ],
+          [
+           "boleto",
+           "2017-02",
+           371
+          ],
+          [
+           "boleto",
+           "2017-03",
+           565
+          ],
+          [
+           "boleto",
+           "2017-04",
+           474
+          ],
+          [
+           "boleto",
+           "2017-05",
+           740
+          ],
+          [
+           "boleto",
+           "2017-06",
+           689
+          ],
+          [
+           "boleto",
+           "2017-07",
+           811
+          ],
+          [
+           "boleto",
+           "2017-08",
+           902
+          ],
+          [
+           "boleto",
+           "2017-09",
+           868
+          ],
+          [
+           "boleto",
+           "2017-10",
+           955
+          ],
+          [
+           "boleto",
+           "2017-11",
+           1445
+          ],
+          [
+           "boleto",
+           "2017-12",
+           1134
+          ],
+          [
+           "boleto",
+           "2018-01",
+           1473
+          ],
+          [
+           "boleto",
+           "2018-02",
+           1294
+          ],
+          [
+           "boleto",
+           "2018-03",
+           1316
+          ],
+          [
+           "boleto",
+           "2018-04",
+           1265
+          ],
+          [
+           "boleto",
+           "2018-05",
+           1242
+          ],
+          [
+           "boleto",
+           "2018-06",
+           1089
+          ],
+          [
+           "boleto",
+           "2018-07",
+           1200
+          ],
+          [
+           "boleto",
+           "2018-08",
+           1119
+          ],
+          [
+           "voucher",
+           "2016-10",
+           9
+          ],
+          [
+           "voucher",
+           "2017-01",
+           32
+          ],
+          [
+           "voucher",
+           "2017-02",
+           63
+          ],
+          [
+           "voucher",
+           "2017-03",
+           120
+          ],
+          [
+           "voucher",
+           "2017-04",
+           107
+          ],
+          [
+           "voucher",
+           "2017-05",
+           168
+          ],
+          [
+           "voucher",
+           "2017-06",
+           140
+          ],
+          [
+           "voucher",
+           "2017-07",
+           193
+          ],
+          [
+           "voucher",
+           "2017-08",
+           189
+          ],
+          [
+           "voucher",
+           "2017-09",
+           171
+          ],
+          [
+           "voucher",
+           "2017-10",
+           196
+          ],
+          [
+           "voucher",
+           "2017-11",
+           257
+          ],
+          [
+           "voucher",
+           "2017-12",
+           214
+          ],
+          [
+           "voucher",
+           "2018-01",
+           292
+          ],
+          [
+           "voucher",
+           "2018-02",
+           214
+          ],
+          [
+           "voucher",
+           "2018-03",
+           264
+          ],
+          [
+           "voucher",
+           "2018-04",
+           235
+          ],
+          [
+           "voucher",
+           "2018-05",
+           199
+          ],
+          [
+           "voucher",
+           "2018-06",
+           228
+          ],
+          [
+           "voucher",
+           "2018-07",
+           209
+          ],
+          [
+           "voucher",
+           "2018-08",
+           179
+          ],
+          [
+           "debit_card",
+           "2016-10",
+           2
+          ],
+          [
+           "debit_card",
+           "2017-01",
+           9
+          ],
+          [
+           "debit_card",
+           "2017-02",
+           13
+          ],
+          [
+           "debit_card",
+           "2017-03",
+           30
+          ],
+          [
+           "debit_card",
+           "2017-04",
+           25
+          ],
+          [
+           "debit_card",
+           "2017-05",
+           29
+          ],
+          [
+           "debit_card",
+           "2017-06",
+           26
+          ],
+          [
+           "debit_card",
+           "2017-07",
+           20
+          ],
+          [
+           "debit_card",
+           "2017-08",
+           33
+          ],
+          [
+           "debit_card",
+           "2017-09",
+           43
+          ],
+          [
+           "debit_card",
+           "2017-10",
+           51
+          ],
+          [
+           "debit_card",
+           "2017-11",
+           65
+          ],
+          [
+           "debit_card",
+           "2017-12",
+           62
+          ],
+          [
+           "debit_card",
+           "2018-01",
+           109
+          ],
+          [
+           "debit_card",
+           "2018-02",
+           68
+          ],
+          [
+           "debit_card",
+           "2018-03",
+           74
+          ],
+          [
+           "debit_card",
+           "2018-04",
+           94
+          ],
+          [
+           "debit_card",
+           "2018-05",
+           49
+          ],
+          [
+           "debit_card",
+           "2018-06",
+           179
+          ],
+          [
+           "debit_card",
+           "2018-07",
+           234
+          ],
+          [
+           "debit_card",
+           "2018-08",
+           270
+          ],
+          [
+           "결제 기록 없음",
+           "2016-09",
+           1
+          ],
+          [
+           "(데이터 없음)",
+           "2016-11",
+           0
+          ]
+         ]
+        },
+        "columns": [
+         {
+          "key": "c0",
+          "label": "구매 월",
+          "format": "text",
+          "tones": {}
+         },
+         {
+          "key": "c1",
+          "label": "credit_card",
+          "format": "number",
+          "tones": {}
+         },
+         {
+          "key": "c2",
+          "label": "boleto",
+          "format": "number",
+          "tones": {}
+         },
+         {
+          "key": "c3",
+          "label": "voucher",
+          "format": "number",
+          "tones": {}
+         },
+         {
+          "key": "c4",
+          "label": "debit_card",
+          "format": "number",
+          "tones": {}
+         },
+         {
+          "key": "c5",
+          "label": "결제 기록 없음",
+          "format": "number",
+          "tones": {}
+         }
+        ],
+        "rows": [
+         {
+          "c0": "2016-09",
+          "c1": null,
+          "c2": null,
+          "c3": null,
+          "c4": null,
+          "c5": 1
+         },
+         {
+          "c0": "2016-10",
+          "c1": 208,
+          "c2": 51,
+          "c3": 9,
+          "c4": 2,
+          "c5": null
+         },
+         {
+          "c0": "2016-11",
+          "c1": null,
+          "c2": null,
+          "c3": null,
+          "c4": null,
+          "c5": null
+         },
+         {
+          "c0": "2016-12",
+          "c1": 1,
+          "c2": null,
+          "c3": null,
+          "c4": null,
+          "c5": null
+         },
+         {
+          "c0": "2017-01",
+          "c1": 541,
+          "c2": 188,
+          "c3": 32,
+          "c4": 9,
+          "c5": null
+         },
+         {
+          "c0": "2017-02",
+          "c1": 1249,
+          "c2": 371,
+          "c3": 63,
+          "c4": 13,
+          "c5": null
+         },
+         {
+          "c0": "2017-03",
+          "c1": 1901,
+          "c2": 565,
+          "c3": 120,
+          "c4": 30,
+          "c5": null
+         },
+         {
+          "c0": "2017-04",
+          "c1": 1761,
+          "c2": 474,
+          "c3": 107,
+          "c4": 25,
+          "c5": null
+         },
+         {
+          "c0": "2017-05",
+          "c1": 2714,
+          "c2": 740,
+          "c3": 168,
+          "c4": 29,
+          "c5": null
+         },
+         {
+          "c0": "2017-06",
+          "c1": 2362,
+          "c2": 689,
+          "c3": 140,
+          "c4": 26,
+          "c5": null
+         },
+         {
+          "c0": "2017-07",
+          "c1": 2960,
+          "c2": 811,
+          "c3": 193,
+          "c4": 20,
+          "c5": null
+         },
+         {
+          "c0": "2017-08",
+          "c1": 3174,
+          "c2": 902,
+          "c3": 189,
+          "c4": 33,
+          "c5": null
+         },
+         {
+          "c0": "2017-09",
+          "c1": 3175,
+          "c2": 868,
+          "c3": 171,
+          "c4": 43,
+          "c5": null
+         },
+         {
+          "c0": "2017-10",
+          "c1": 3402,
+          "c2": 955,
+          "c3": 196,
+          "c4": 51,
+          "c5": null
+         },
+         {
+          "c0": "2017-11",
+          "c1": 5686,
+          "c2": 1445,
+          "c3": 257,
+          "c4": 65,
+          "c5": null
+         },
+         {
+          "c0": "2017-12",
+          "c1": 4232,
+          "c2": 1134,
+          "c3": 214,
+          "c4": 62,
+          "c5": null
+         },
+         {
+          "c0": "2018-01",
+          "c1": 5360,
+          "c2": 1473,
+          "c3": 292,
+          "c4": 109,
+          "c5": null
+         },
+         {
+          "c0": "2018-02",
+          "c1": 5096,
+          "c2": 1294,
+          "c3": 214,
+          "c4": 68,
+          "c5": null
+         },
+         {
+          "c0": "2018-03",
+          "c1": 5509,
+          "c2": 1316,
+          "c3": 264,
+          "c4": 74,
+          "c5": null
+         },
+         {
+          "c0": "2018-04",
+          "c1": 5327,
+          "c2": 1265,
+          "c3": 235,
+          "c4": 94,
+          "c5": null
+         },
+         {
+          "c0": "2018-05",
+          "c1": 5376,
+          "c2": 1242,
+          "c3": 199,
+          "c4": 49,
+          "c5": null
+         },
+         {
+          "c0": "2018-06",
+          "c1": 4743,
+          "c2": 1089,
+          "c3": 228,
+          "c4": 179,
+          "c5": null
+         },
+         {
+          "c0": "2018-07",
+          "c1": 4644,
+          "c2": 1200,
+          "c3": 209,
+          "c4": 234,
+          "c5": null
+         },
+         {
+          "c0": "2018-08",
+          "c1": 4883,
+          "c2": 1119,
+          "c3": 179,
+          "c4": 270,
+          "c5": null
+         }
+        ],
+        "total": null
+       },
+       {
+        "id": "part_3",
+        "component": "Notes",
+        "items": [
+         "주문 수: 한 대상을 여러 행에서 셀 수 있어, 행의 합이 전체보다 클 수 있다."
+        ]
+       },
+       {
+        "id": "part_4",
+        "component": "Accordion",
+        "items": [
+         {
+          "title": "실행한 SQL",
+          "child": "sql"
+         },
+         {
+          "title": "LLM이 고른 조회 내용(IR)",
+          "child": "ir"
+         }
+        ]
+       },
+       {
+        "id": "sql",
+        "component": "CodeBlock",
+        "language": "SQL",
+        "code": "WITH a0 AS (\n  SELECT\n    CASE WHEN t1.order_id IS NULL THEN '결제 기록 없음' ELSE t1.payment_type END AS \"payment_type\",\n    CAST(DATE_TRUNC('MONTH', t0.purchased_at) AS DATE) AS \"purchase_date\",\n    COUNT(DISTINCT t0.order_id) AS \"__value\"\n  FROM gold.fact_orders AS t0\n  LEFT JOIN gold.fact_payments AS t1\n    ON t0.order_id = t1.order_id\n  WHERE\n    t0.order_status = 'delivered'\n  GROUP BY\n    1,\n    2\n), shown AS (\n  SELECT\n    \"payment_type\",\n    \"purchase_date\"\n  FROM a0\n), keys AS (\n  SELECT\n    \"payment_type\",\n    \"purchase_date\",\n    FALSE AS \"__is_empty\"\n  FROM shown\n  UNION ALL\n  SELECT\n    '(데이터 없음)' AS \"payment_type\",\n    \"purchase_date\" AS \"purchase_date\",\n    TRUE AS \"__is_empty\"\n  FROM (\n    SELECT\n      CAST(DATE_TRUNC('MONTH', t0.purchased_at) AS DATE) AS \"purchase_date\"\n    FROM (\n      SELECT\n        UNNEST(GENERATE_SERIES(first, last, INTERVAL '1' DAY)) AS purchased_at\n      FROM (\n        SELECT\n          MIN(\"purchase_date\") AS first,\n          MAX(\"purchase_date\") AS last\n        FROM shown\n      ) AS bounds\n    ) AS t0\n    EXCEPT\n    SELECT\n      \"purchase_date\"\n    FROM shown\n  ) AS empty_periods\n)\nSELECT\n  \"keys\".\"payment_type\",\n  \"keys\".\"purchase_date\",\n  COALESCE(\"a0\".\"__value\", 0) AS \"order_count\"\nFROM keys\nLEFT JOIN a0\n  ON \"keys\".\"payment_type\" IS NOT DISTINCT FROM \"a0\".\"payment_type\"\n  AND \"keys\".\"purchase_date\" IS NOT DISTINCT FROM \"a0\".\"purchase_date\""
+       },
+       {
+        "id": "ir",
+        "component": "CodeBlock",
+        "language": "JSON",
+        "code": "{\n  \"metrics\": [\n    {\n      \"id\": \"order_count\"\n    }\n  ],\n  \"dimensions\": [\n    {\n      \"id\": \"payment_type\"\n    },\n    {\n      \"id\": \"purchase_date\",\n      \"grain\": \"month\"\n    }\n  ]\n}"
+       }
+      ],
+      "dataModel": {}
+     }
+    }
+   ]
+  }
+ },
+ {
+  "question": "단골 고객은 몇 명이야?",
+  "reply": {
+   "kind": "clarify",
+   "dialog": "W3sicXVlc3Rpb24iOiLri6jqs6gg6rOg6rCd7J2AIOuqhyDrqoXsnbTslbw_IiwidGV4dCI6ImBgYGpzb25cbntcbiAgXCJraW5kXCI6IFwiY2xhcmlmeVwiLFxuICBcInRlcm1zXCI6IFtcbiAgICB7XG4gICAgICBcInNvdXJjZVwiOiBcImdsb3NzYXJ5XCIsXG4gICAgICBcInRlcm1cIjogXCLri6jqs6hcIlxuICAgIH1cbiAgXVxufVxuYGBgIn1d.8d60a85ad985442ccdd01fb194ebfb04c7bb51cf6c96ce48ed7f83f946cb61c1",
+   "screen": [
+    {
+     "version": "1.0",
+     "createSurface": {
+      "surfaceId": "answer_a90bec5900be4b7e8227af67f833845e",
+      "catalogId": "https://github.com/buzziru/olist-ontology-text-to-sql/web/catalog/v1",
+      "components": [
+       {
+        "id": "root",
+        "component": "Stack",
+        "children": [
+         "part_0"
+        ]
+       },
+       {
+        "id": "part_0",
+        "component": "Clarify",
+        "terms": [
+         {
+          "term": "단골",
+          "question": "단골을 구매일이 2일 이상인 고객으로 볼까요, 다른 기준으로 볼까요?",
+          "options": [
+           "재구매 고객(구매일이 2일 이상)",
+           "구매 횟수나 금액으로 따로 정하는 기준"
+          ]
+         }
+        ],
+        "answer": {
+         "@path": "/answer"
+        },
+        "onAnswer": {
+         "event": {
+          "name": "ask",
+          "context": {
+           "question": {
+            "@path": "/answer"
+           }
+          }
+         }
+        }
+       }
+      ],
+      "dataModel": {}
+     }
+    }
+   ]
+  }
+ }
+]

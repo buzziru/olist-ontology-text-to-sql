@@ -3,7 +3,7 @@ from typing import Any, NamedTuple
 import pytest
 from rule_sql import LOADED as ONTOLOGY
 
-from text_to_sql.conditions import conditions_of
+from text_to_sql.conditions import PARAMS, conditions_of
 from text_to_sql.ir import IR, PeriodUnit
 from text_to_sql.values import Scalar
 
@@ -190,3 +190,12 @@ def test_value_of_each_entity_is_explained() -> None:
         "metric": "product_amount", "filters": [second], "minus": {"metric": "product_amount", "filters": [first]}}}],
     }) == ["v: 고객마다 구한 상품 매출 - 상품 매출의 하위 25% 위치의 값 "
            "(구매 차수: 2, 뺀 값에만 구매 차수: 1, 집계할 행이 없으면 뺌)"]
+
+
+def test_parameter_is_told_in_korean() -> None:
+    raw = {"metrics": [{"id": "repeat_rate_within", "params": {"days": 90}}]}
+    assert any("첫 구매일부터 90일까지" in line for line in shown(raw))
+
+
+def test_every_parameter_has_a_korean_text() -> None:
+    assert PARAMS.keys() == ONTOLOGY.parameters.keys()

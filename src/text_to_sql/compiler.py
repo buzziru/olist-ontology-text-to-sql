@@ -83,7 +83,7 @@ _PLACE = "__place"
 _SHOWN = "shown"
 _IS_TOTAL = "__is_total"
 TOTAL = "합계"
-_NO_DATA = "(데이터 없음)"
+NO_DATA = "(데이터 없음)"
 _IS_EMPTY = "__is_empty"
 
 
@@ -778,7 +778,7 @@ class _Table:
                 column.set("this", exp.case().when(_output(_IS_EMPTY, _KEYS), exp.null()).else_(column.this))
         every = exp.union(*periods, distinct=True) if len(periods) > 1 else periods[0]
         names = {
-            other.ref: exp.Literal.string(_NO_DATA) if is_text(other, self._ontology) else exp.null()
+            other.ref: exp.Literal.string(NO_DATA) if is_text(other, self._ontology) else exp.null()
             for other in self.dimensions
         } | {ref.ref: _output(ref.ref)}
         empty = exp.select(

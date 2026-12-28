@@ -13,7 +13,8 @@ import os
 from contextlib import suppress
 from datetime import UTC, date, datetime, timedelta, timezone
 from ipaddress import IPv6Address, IPv6Network, ip_address
-from typing import Annotated
+from typing import Annotated, Any
+from uuid import uuid4
 
 import duckdb
 from fastapi import FastAPI, HTTPException, Request
@@ -25,7 +26,8 @@ from text_to_sql.config import SERVED_DB_PATH
 from text_to_sql.limits import DAILY_LIMIT, VISITOR_LIMIT, Counter, FirestoreCounter, MemoryCounter
 from text_to_sql.llm import HAIKU, connect
 from text_to_sql.ontology import load_ontology
-from text_to_sql.service import Reaction, Service
+from text_to_sql.screen import messages
+from text_to_sql.service import Service
 from text_to_sql.signed import InvalidDialog
 
 _KOREA = timezone(timedelta(hours=9))
@@ -51,13 +53,14 @@ def create_app(service: Service, counter: Counter, origins: list[str]) -> FastAP
         return {"status": "ok"}
 
     @app.post("/questions")
-    def answer(asked: Asked, request: Request) -> Reaction:
+    def answer(asked: Asked, request: Request) -> dict[str, Any]:
         if refusal := counter.admit(_visitor(request, service.key), _today()):
             raise HTTPException(429, _REFUSED[refusal])
         try:
-            return service.react(asked.question, asked.dialog)
+            reaction = service.react(asked.question, asked.dialog)
         except InvalidDialog as error:
             raise HTTPException(400, "앞 대화를 이어갈 수 없습니다. 새로 물어봐 주세요.") from error
+        return {**reaction.model_dump(mode="json"), "screen": messages(reaction, f"answer_{uuid4().hex}")}
 
     return app
 

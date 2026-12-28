@@ -1,14 +1,15 @@
 {
-  "check": ["uv run ruff check", "uv run pyright", "uv run pyright -p .claude", "uv run pytest -q -n 4 --dist worksteal"],
+  "check": ["uv run ruff check", "uv run pyright", "uv run pyright -p .claude", "uv run pytest -q -n 4 --dist worksteal", "npm --prefix web run check"],
   "outputs": [
     "src/",
     "scripts/",
     "tests/",
     "sql/",
     "ontology/",
-    "eval/"
+    "eval/",
+    "web/src/"
   ],
-  "no_reevaluation": ["tests/", "eval/briefs/", "eval/runs/", "eval/measured/", "eval/costs.csv"],
+  "no_reevaluation": ["tests/", "eval/briefs/", "eval/runs/", "eval/measured/", "eval/costs.csv", "web/src/examples/"],
   "library": [],
   "axes": {
     "독자": [

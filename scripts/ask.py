@@ -45,6 +45,10 @@ def main(question: str, model: str, effort: Effort) -> None:
                 [(count,)] = con.execute(item.query.sql(dialect=DIALECT)).fetchall()
                 if count:
                     print(f"{item.column}: {item.caption(count)}")
+            for empty in compiled.without_values:
+                [(count,)] = con.execute(empty.query.sql(dialect=DIALECT)).fetchall()
+                if count:
+                    print(empty.caption(count))
     for usage in llm.calls:
         print(f"{usage} ${usage.cost(PRICES[model]):.4f}")
 

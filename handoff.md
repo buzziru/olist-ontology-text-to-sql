@@ -2,6 +2,16 @@
 
 진행 상태와 다음 할 일만 둔다. 무엇을 어디에 두는지는 `.claude/rules/docs.md`에 있다. 앞의 내용은 `records` 브랜치의 이력에 있다.
 
+
+## 이번 PR: 다중 턴 테스트용 점검(브랜치 `feat/multi-turn-test-review`)
+
+테스트용 점검의 범위와 기준은 아직 합의하지 않았다. 먼저 더한 일(구현과 테스트를 마치고 push했다. 평가는 점검과 함께 받는다):
+
+| 더한 일(2026-12-28) | 맞게 된 것의 기준 | 시험할 입력 |
+| --- | --- | --- |
+| `scripts/show_answers.py` | 측정 파일의 틀린 답을 정답과 다른 칸만 보인다. `--ids`로 고르고, `--against`로 새로 맞거나 틀린 문항을 가르고, `--regrade`로 저장된 응답을 지금 코드의 `ask`와 채점에 다시 넣어 결과가 바뀐 답만 보인다. LLM은 부르지 않는다 | 이름과 순서만 다른 IR(다르다고 나오지 않아야 함), 정답 IR이 없는 문항, 거절과 되묻기, 검증을 통과하지 못한 답, 여러 회차, 이어서 잰 대화(앞 턴을 다시 채점한 답이 뒤 턴에 들어감), 응답을 더 받아야 아는 답, 문장이 바뀐 문항 |
+| `scripts/show_compiled.py --ir` | 평가셋에 없는 IR도 컴파일한 SQL, 결과, 안내를 보인다. `--after <id>`로 앞 질문을 주면 `from_result`가 풀린다. 검증에 걸리면 까닭을 보인다 | IR 하나, IR 여러 개, `from_result`, 검증에 걸리는 IR |
+
 ## 지금 상태
 
 - 다중 턴의 평가셋 PR([buzziru/text-to-sql#72](https://github.com/buzziru/text-to-sql/pull/72))과 구현 PR([buzziru/text-to-sql#73](https://github.com/buzziru/text-to-sql/pull/73), `cece021`)이 병합됐다. 그 브랜치와 임시 폴더는 정리했다. 바뀐 내용과 확인하지 못한 것은 #73 본문에 있다.

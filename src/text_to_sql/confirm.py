@@ -23,6 +23,7 @@ from text_to_sql.ir import (
     PerEntity,
     PeriodUnit,
     Rank,
+    ResultMetric,
     RunningTotal,
     Share,
     TimeRangeFilter,
@@ -43,7 +44,7 @@ def points_to_confirm(response: Response, ontology: Ontology) -> list[str]:
     ir = response.ir
     return [*_ranges_left_out(ir, ontology), *_places_left_out(ir, ontology), *_wholes_left_out(ir),
             *_ranges_in_rows(ir, ontology), *_cohort_times_in_rows(ir, ontology),
-            *_values_left_out(ir), *_percents_written_whole(ir), *_top_not_chosen(ir), *_graded_before_choosing(ir),
+            *_values_left_out(ir), *_current_values_left_out(ir), *_percents_written_whole(ir), *_top_not_chosen(ir), *_graded_before_choosing(ir),
             *_ranked_before_having(ir), *_last_place_first(ir), *_off_the_default_date(ir, ontology),
             *_later_orders_of_new_customers(ir, ontology)]
 
@@ -180,6 +181,27 @@ def _ranked_before_having(ir: IR) -> Iterator[str]:
                     f"{metric.ref}: having으로 빠지는 행도 넣어 순위를 매긴다. 남은 행끼리 매기려면 after_having을 "
                     "true로, 전체에서의 순위가 맞으면 false로 적는다"
                 )
+
+
+def _current_values_left_out(ir: IR) -> Iterator[str]:
+    """`change`로 비교 기간의 값만 내고, 같은 지표의 현재 값은 열로 두지 않은 것. 교차표에는 열을 더하지 못한다."""
+    if ir.spread is not None:
+        return
+    changes = {
+        metric.ref: [calc for calc in metric.calc if isinstance(calc, Change)] for metric in ir.shown_metrics
+    }
+    current = [_measured(metric) for metric in ir.shown_metrics if not changes[metric.ref]]
+    for metric in ir.shown_metrics:
+        if any(calc.output == "previous" for calc in changes[metric.ref]) and _measured(metric) not in current:
+            yield (
+                f"{metric.ref}: 비교 기간의 값만 나오고, 조건에 적은 기간의 값은 결과에 없다. 질문이 두 기간의 값을 물었으면 "
+                "같은 지표에서 change만 뺀 열을 metrics에 더하고, 열마다 어느 기간의 값인지 name에 적는다. 비교 기간의 "
+                "값만 물었으면 그대로 답한다"
+            )
+
+
+def _measured(metric: ResultMetric) -> object:
+    return metric.id if isinstance(metric, MetricRef) else (metric.aggregate, metric.of)
 
 
 def _percents_written_whole(ir: IR) -> Iterator[str]:

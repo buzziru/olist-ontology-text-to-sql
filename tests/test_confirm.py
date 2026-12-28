@@ -14,6 +14,10 @@ TOP = {"metric": "product_amount", "per": "seller", "top_percent": 10, "name": "
 REPEAT = {"kind": "metric", "metric": "order_count", "per": "customer", "op": ">=", "value": 2}
 STATE = [{"id": "customer_state"}]
 CUSTOMERS = [{"id": "customer_count"}]
+RATE = [{"id": "late_delivery_rate"}]
+BY_YEAR = {"type": "change", "time_dimension": "purchase_date", "shift": 1, "unit": "year"}
+LAST_YEAR = {**RATE[0], "name": "작년", "calc": [{**BY_YEAR, "output": "previous"}]}
+GROWTH = {**RATE[0], "name": "증감률", "calc": [{**BY_YEAR, "output": "pct_change"}]}
 PER_SELLER = {"id": "order_count", "name": "ratio", "calc": [{"type": "divide", "metric": "seller_count"}]}
 
 
@@ -52,6 +56,15 @@ FIRST_ORDER = {"kind": "dimension", "dimension": {"id": "purchase_number"}, "op"
 CASES = {
     "바깥 기간이 걸리지 않는 상위 비율": Asked(
         {"metrics": [{"id": "product_amount"}], "dimensions": [TOP], "filters": [YEAR], "having": [CHOSEN]}, 1),
+    "작년 값만 나옴": Asked({"metrics": [LAST_YEAR], "dimensions": STATE, "filters": [YEAR]}, 1),
+    "작년 값과 증감률만 나옴": Asked({"metrics": [LAST_YEAR, GROWTH], "dimensions": STATE, "filters": [YEAR]}, 1),
+    "올해 값도 나옴": Asked({"metrics": [*RATE, LAST_YEAR, GROWTH], "dimensions": STATE, "filters": [YEAR]}, 0),
+    "올해 값은 숨김": Asked(
+        {"metrics": [{**RATE[0], "hidden": True}, LAST_YEAR], "dimensions": STATE, "filters": [YEAR],
+         "order_by": [{"by": "late_delivery_rate"}]}, 1),
+    "다른 지표의 올해 값만 나옴": Asked(
+        {"metrics": [*CUSTOMERS, LAST_YEAR], "dimensions": STATE, "filters": [YEAR]}, 1),
+    "증감률만 나옴": Asked({"metrics": [GROWTH], "dimensions": STATE, "filters": [YEAR]}, 0),
     "바깥 기간이 걸리지 않는 개체 조건": Asked({"metrics": CUSTOMERS, "filters": [YEAR, REPEAT]}, 1),
     "바깥 기간이 걸리지 않는 차원값 조건": Asked({"metrics": CUSTOMERS, "filters": [
         YEAR, {**REPEAT, "per": "customer_state"}]}, 1),

@@ -443,7 +443,10 @@ def ir_value_problems(ir: IR, ontology: Ontology) -> Iterator[str]:
         if metric.of.between_purchases and metric.per != ontology.rules[VALID_ORDER.rule].scope.concept:
             yield f"{metric.ref}: 이웃한 구매 사이의 기간은 per order로 집계한다. 같은 날의 주문은 한 번만 센다"
         elif value_fan_outs(metric.of, metric.per, ontology):
-            yield f"{metric.ref}: {metric.per} 하나에 값이 여럿이라 하나로 정해지지 않는다. per를 값이 속한 개체로 둔다"
+            fix = "값마다 한 번씩 세려면 per를 값이 속한 개체로 둔다"
+            if metric.aggregate != "count_distinct":
+                fix = f"질문이 이 단위로 세면 per는 두고 of에 EntityMetric을 적어 먼저 하나로 모은다. {fix}"
+            yield f"{metric.ref}: {metric.per} 하나에 값이 여럿이라 하나로 정해지지 않는다. {fix}"
 
 
 def ir_per_problems(ir: IR, ontology: Ontology) -> Iterator[str]:

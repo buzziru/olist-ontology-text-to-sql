@@ -17,6 +17,7 @@ from text_to_sql.ir import (
     Each,
     Elapsed,
     EntityDimension,
+    EntityMetric,
     Filter,
     Having,
     MetricFilter,
@@ -564,6 +565,18 @@ def test_counted_value_is_a_category_and_single_per_entity(case: Value) -> None:
         problems = list(ir_value_problems(ir, ONTOLOGY))
         assert len(problems) == (case.rejected is not None), problems
         assert all(case.rejected in problem for problem in problems if case.rejected)
+
+
+def test_many_values_keep_the_counted_unit() -> None:
+    """수치는 세는 단위를 두고 먼저 모으는 길을 알리고, 모을 수 없는 범주에는 알리지 않는다."""
+    [averaged] = ir_value_problems(average("customer", SCORE), ONTOLOGY)
+    city = ValueAggregate(aggregate="count_distinct", per="customer", of=DimensionRef(id="customer_city"), name="value")
+    [counted] = ir_value_problems(IR(metrics=[city]), ONTOLOGY)
+    assert "EntityMetric" in averaged
+    assert "EntityMetric" not in counted
+    collected = EntityMetric(metric=ValueDivisor(aggregate="max", per="order", of=SCORE))
+    column = ValueAggregate(aggregate="avg", per="customer", of=collected, name="value")
+    assert validate(IR(metrics=[column]), ONTOLOGY).rejected == []
 
 
 @pytest.mark.parametrize("of", [RECENCY, FIRST_TO_LAST_PURCHASE], ids=["수치", "두 시점"])

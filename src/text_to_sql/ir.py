@@ -784,13 +784,16 @@ class Top(_Model):
 
 _SPLIT_BY = """이 지표만 결과의 차원과 다른 차원으로 나눈다.
 
+행이 가리키는 대상과 다른 대상을 세거나 전체 값을 나란히 놓을 때 쓴다. 행의 대상 가운데 조건에 맞는 일부를 셀 때는
+그 지표의 `filters`를 쓴다. 결과의 행은 모든 지표의 차원값을 합친 것이다.
+
 키는 `dimensions`의 참조 이름이고 값은 대신 쓸 차원의 id다. `{"purchase_date": "delivered_date"}`이면 주문한 달로
 나눈 행에 그달에 도착한 주문 수를 놓는다. 지표마다 세는 대상이 달라 도시나 주 같은 차원이 여럿이면, 질문이 따로
 말하지 않는 한 각 지표를 그 대상의 차원으로 나눈다. `grain`과 `bins`는 결과의 차원을 따르고, 대신 쓸 차원은 값의
 종류(시간, 수치, 범주)가 같아야 한다. 도시와 주를 `dimensions`에 모두 적었으면 둘을 함께 바꾼다. 값이 `null`이면 그
 차원으로 나누지 않은 값을 모든 행에 놓는다(요일별 비율 옆의 전체 비율). IR의 `filters`는 달리 나눈 지표에도 그대로
 걸린다. 고객 주를 SP로 좁히면 판매자 주로 나눈 값도 SP 고객의 주문만 세고, 나누지 않은 비율도 전국이 아니라 SP의
-비율이 된다. 결과 행만 고르려면 `DimensionHaving`을, 한 지표만 좁히려면 그 지표의 `filters`를 쓴다."""
+비율이 된다. 결과 행만 고르려면 `DimensionHaving`을 쓴다."""
 type SplitBy = Annotated[dict[str, str | None], Field(description=_SPLIT_BY)]
 
 
@@ -1117,14 +1120,17 @@ class MetricRef(Measure):
 class ValueAggregate(Measure, _ValueSummary):
     """개체마다 하나인 차원값을 집계한 결과의 지표 열.
 
+    `per`는 질문이 한 번씩 세는 대상이다. 그 대상 하나에 수치나 기간이 여럿이면 `per`를 바꾸지 않고
+    `EntityMetric`으로 먼저 하나로 모은다. 같은 값도 `per`에 따라 평균이 다르다. 고객의 마지막 구매 후 경과일은 per
+    customer면 고객 평균이고 per order면 주문이 많은 고객을 그만큼 더 센 평균이다. `neighbor`를 적은 `elapsed`만 per
+    order로 적어도 구매마다 센다.
+
     인계부터 도착까지 걸린 일수의 평균은 per order, of는 carrier_date부터 delivered_date까지의 `elapsed`다.
     `count_distinct`는 서로 다른 값의 가짓수다. 상품을 보낸 판매자가 있는 도시의 수는 of seller_city, per
     order_item이다. 늘 함께 나누는 차원(`group_with`)까지 한 값으로 보아, 이름이 같아도 주가 다른 도시는 따로 센다.
     고객, 상품처럼 개체를 세는 것은 온톨로지의 개수 지표를 쓴다. `of`에는 `bins`와 `grain` 없이, `count_distinct`면
-    범주 차원을, 나머지는 수치 차원이나 `elapsed`를 적는다. `per`는 값을 한 번씩 셀 개체이고(`neighbor`를 적은
-    `elapsed`만 구매마다 센다), 그 개체 하나에 값이 하나로 정해져야 한다. 같은 값도 `per`에 따라 평균이 다르다. 고객의
-    마지막 구매 후 경과일은 per customer면 고객 평균이고 per order면 주문이 많은 고객을 그만큼 더 센 평균이다.
-    `orders`는 `per` 하나가 주문 하나에 속하거나(상품 항목, 결제, 리뷰 등) 상품의 속성을 집계할 때만 `all`로 둔다.
+    범주 차원을, 나머지는 수치 차원이나 `elapsed`를 적는다. `orders`는 `per` 하나가 주문 하나에 속하거나(상품 항목,
+    결제, 리뷰 등) 상품의 속성을 집계할 때만 `all`로 둔다.
 
     값이 없는 개체는 빼고 센다. 두 시점의 순서가 뒤바뀐 기간은 음수로 두고 함께 집계한다. 같은 뜻의 지표가
     있으면 그 지표를 쓰고, 개체마다 지표를 집계한 값으로 나누거나 거르려면 `EntityDimension`이나 `MetricFilter`를 쓴다.
@@ -1244,13 +1250,12 @@ class DimensionHaving(_Model):
 class Spread(_Model):
     """차원 하나의 값을 열로 놓은 교차표. 나머지 차원은 행에 남고, 칸에는 지표 하나의 값이 들어간다.
 
-    `dimension`은 `dimensions`의 참조 이름이다. `n`은 열로 놓을 값의 수이고, `calc`를 하기 전의 지표를 그
-    차원으로만 나눠 구한 값이 큰 것부터 고른다. 이때 빈 값은 고르지 않는다. 주문 요일을 행으로, 주문이 많은 고객
-    주 3개를 열로 보려면 `dimensions`에 주문 요일과 customer_state를 두고 `spread`에 customer_state와 3을
-    적는다. 그 차원에 `having`을 걸면 조건에 맞는 값에서 고른다. `n`이 없으면 모든 값이 열이 된다. 질문이 열이나
-    교차표를 말했을 때만 쓴다. "표로 보여 줘"만으로는 쓰지 않는다. 그때는 두 차원을 모두 행으로 둔다. 열마다
-    조건을 적을 수 있으면 지표별 `filters`로도 된다. 집계할 행이 없는 칸은 개수와 합, 그 비중이면 0이고 그 밖의
-    지표는 빈 값이다. 지표에 `having`을 걸면 조건에 맞지 않는 칸과 집계할 행이 없는 칸이 모두 빈 값이다.
+    `dimension`은 `dimensions`의 참조 이름이다. `n`은 열로 놓을 값의 수이고, `calc`를 하기 전의 지표를 그 차원으로만
+    나눠 구한 값이 큰 것부터 고른다. 이때 빈 값은 고르지 않는다. 주문 요일을 행으로, 주문이 많은 고객 주 3개를 열로
+    보려면 `dimensions`에 주문 요일과 customer_state를 두고 `spread`에 customer_state와 3을 적는다. 그 차원에
+    `having`을 걸면 조건에 맞는 값에서 고른다. `n`이 없으면 모든 값이 열이 된다. 집계할 행이 없는 칸은 개수와 합, 그
+    비중이면 0이고 그 밖의 지표는 빈 값이다. 지표에 `having`을 걸면 조건에 맞지 않는 칸과 집계할 행이 없는 칸이 모두
+    빈 값이다.
     """
 
     dimension: str
@@ -1415,6 +1420,10 @@ class IR(_Model):
     가리킨다(`order_by.by`, `limit.per`, `having.dimension`, `calc.within`, `calc.along`). 한 IR 안에서
     참조 이름은 겹치지 않아야 한다. 같은 차원을 grain만 바꿔 두 번 쓰거나 `dimensions`에
     `elapsed`를 쓸 때는 `name`을 붙인다.
+
+    질문이 나누는 기준은 행(`dimensions`)이고, 재는 값은 열(`metrics`)이다. 한 기준의 값들을 열로 두는 것은 질문이
+    열이나 교차표를 말했거나 값마다 따로 이름을 불러 물을 때다. 열로 둘 때는 `spread`를 쓰거나 지표마다 `filters`를
+    적는다. "표로 보여 줘"는 열을 말한 것이 아니다.
 
     참조 이름은 결과의 열 이름이 된다. `id`만으로 열의 뜻이 맞으면 `name`을 적지 않는다. 계산, 조건, 집계로 뜻이
     달라지면 사용자가 읽을 한국어 이름을 `name`에 적는다(7월 상품 매출).

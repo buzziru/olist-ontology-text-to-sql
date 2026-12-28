@@ -1,0 +1,6 @@
+{"task": "claude/funny-lovelace-ui1o45", "round": 3, "commit": "9732e9e9f541b75c593362bf0e0a94d3c37c8fda", "date": "2026-12-28",
+ "evaluator": "code-evaluator", "rubric": ".claude/rubrics/code.md",
+ "inputs": ["src/text_to_sql/api.py", "src/text_to_sql/conditions.py", "src/text_to_sql/notes.py", "tests/test_api.py", "tests/test_compiler_results_db.py", "tests/test_conditions.py"],
+ "findings": [
+  {"id": "F1", "item": "R2", "severity": "should", "file": "tests/test_api.py", "line": 172, "summary": "IPv4로 옮긴 IPv6(::ffff:1.1.1.1)는 한 번만 불러 200인지 보므로, api.py의 ipv4_mapped 처리를 지워 그런 주소가 모두 ::/64 한 방문자로 묶여도 테스트가 통과한다."}
+ ]}

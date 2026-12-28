@@ -6,7 +6,7 @@ import pytest
 from rule_sql import LOADED
 
 from text_to_sql.ir import IR
-from text_to_sql.roles import is_change, is_signed, makes_whole, role_of
+from text_to_sql.roles import has_mean, is_change, is_signed, makes_whole, role_of
 
 SALES = {"id": "product_amount"}
 CHANGE = {"type": "change", "time_dimension": "purchase_date", "shift": 1, "unit": "month"}
@@ -57,3 +57,13 @@ class Whole(NamedTuple):
 ])
 def test_rows_add_up_only_when_none_is_missing_or_counted_twice(case: Whole) -> None:
     assert makes_whole(case.ir, 0, LOADED) is case.whole
+
+
+@pytest.mark.parametrize("case", [
+    Whole(by("customer_state", {"id": "customer_count"}), True),
+    Whole(by("customer_state", {"id": "average_order_value"}), False),
+    Whole(by("customer_state", {**SALES, "calc": [{"type": "running_total", "largest_first": True}], "name": "total"}), False),
+    Whole(by("customer_state", SALES, order_by=[{"by": "product_amount"}], limit={"n": 3}), False),
+])
+def test_only_plain_sums_and_counts_have_a_mean(case: Whole) -> None:
+    assert has_mean(case.ir, 0, LOADED) is case.whole

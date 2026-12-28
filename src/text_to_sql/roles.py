@@ -28,6 +28,9 @@ def role_of(ir: IR, place: int) -> tuple[Role, int] | None:
     return None
 
 
+_ADDED = (Aggregation.SUM, Aggregation.COUNT, Aggregation.COUNT_DISTINCT)
+
+
 def makes_whole(ir: IR, place: int, ontology: Ontology) -> bool:
     """`place`번째 지표 열을 모든 행에서 더하면 전체의 값이 되는지 본다."""
     metric = ir.shown_metrics[place]
@@ -38,8 +41,16 @@ def makes_whole(ir: IR, place: int, ontology: Ontology) -> bool:
     item = ontology.metrics[metric.id]
     if isinstance(item, RatioMetric):
         return False
-    adds = item.aggregation in (Aggregation.SUM, Aggregation.COUNT, Aggregation.COUNT_DISTINCT)
-    return adds and not counts_again(metric, ir, ontology)
+    return item.aggregation in _ADDED and not counts_again(metric, ir, ontology)
+
+
+def has_mean(ir: IR, place: int, ontology: Ontology) -> bool:
+    """`place`번째 지표 열을 행끼리 평균해 읽을 수 있는지 본다. 비율과 평균은 다시 평균하면 전체의 값과 어긋난다."""
+    metric = ir.shown_metrics[place]
+    if ir.having or ir.limit or not isinstance(metric, MetricRef) or metric.each or metric.top or metric.calc:
+        return False
+    item = ontology.metrics[metric.id]
+    return not isinstance(item, RatioMetric) and item.aggregation in _ADDED
 
 
 def is_change(ir: IR, place: int) -> bool:

@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
-import { areaY, barX, barY, cell, defineChart, dot, lineY, link, text } from "@tanstack/charts";
+import { areaY, barX, barY, cell, defineChart, dot, lineY, link, ruleY, text } from "@tanstack/charts";
 import type { ChartGradient, ChartTheme } from "@tanstack/charts";
 import { crosshair } from "@tanstack/charts/crosshair";
 import { scaleBand } from "@tanstack/charts/scales/band";
@@ -12,6 +12,7 @@ import { tooltip } from "@tanstack/charts/tooltip";
 import { Chart } from "@tanstack/react-charts";
 import { Figure } from "./change";
 import { formatNumber, formatTick } from "./format";
+import { SaveSvg } from "./save-svg";
 import { cn } from "./utils";
 
 export type Row = { x: string; y: number | null; series?: string };
@@ -29,7 +30,7 @@ const PALETTE = [
 const paletteAt = (i: number) => PALETTE[((i % PALETTE.length) + PALETTE.length) % PALETTE.length];
 
 /** Scene theme shared by every chart: muted axis text, hairline grid, the a2 palette. The colours are
- * variables (renderers.css), so a chart follows the page from light to dark without being rebuilt. */
+ * variables (src/app/globals.css), so a chart follows the page from light to dark without being rebuilt. */
 const THEME: Partial<ChartTheme> = {
   foreground: "var(--a2-chart-fg)",
   muted: "var(--a2-chart-muted)",
@@ -121,7 +122,10 @@ function ChartFrame({
               <div className="mt-0.5 text-[11.5px] leading-snug text-muted-foreground">{subtitle}</div>
             ) : null}
           </div>
-          {aside ?? (showLegend ? <Legend items={legend} className="pt-0.5" /> : null)}
+          <div className="ml-auto flex min-w-0 items-start gap-2">
+            {aside ?? (showLegend ? <Legend items={legend} className="pt-0.5" /> : null)}
+            {empty ? null : <SaveSvg name={title ?? ""} />}
+          </div>
         </figcaption>
       )}
       {empty ? <EmptyState /> : children}
@@ -196,10 +200,12 @@ const alone = (rows: Row[]) =>
 /** Order x categories by first appearance so string x stays in authored order. */
 const xDomain = (rows: Row[]) => Array.from(new Set(rows.map((r) => r.x)));
 
-export function LineChart(props: ChartProps) {
+const MEAN = "var(--a2-mean)";
+
+export function LineChart(props: ChartProps & { mean?: { label: string; value: number } }) {
   const rows = props.data;
   const { names, color, legend } = useStableSeries(rows);
-  const { unit } = props;
+  const { unit, mean } = props;
   const definition = useMemo(() => {
     const single = names.length === 1;
     const nonNegative = rows.every((r) => r.y === null || r.y >= 0);
@@ -216,6 +222,9 @@ export function LineChart(props: ChartProps) {
                 fillOpacity: 1,
               }),
             ]
+          : []),
+        ...(mean
+          ? [ruleY([mean.value], { y: (v: number) => v, stroke: MEAN, strokeOpacity: 1, strokeWidth: 1.75, strokeDasharray: "6 4" })]
           : []),
         lineY(rows, {
           x: "x",
@@ -257,9 +266,20 @@ export function LineChart(props: ChartProps) {
         }),
       },
     });
-  }, [rows, names, color, unit, props.title]);
+  }, [rows, names, color, unit, mean, props.title]);
   return (
-    <ChartFrame title={props.title} legend={legend} empty={rows.length === 0}>
+    <ChartFrame
+      title={props.title}
+      legend={legend}
+      aside={
+        mean ? (
+          <Legend
+            items={[{ label: mean.label, color: MEAN, value: formatNumber(Number(mean.value.toFixed(1)), { unit }) }]}
+          />
+        ) : undefined
+      }
+      empty={rows.length === 0}
+    >
       <Plot>
         <Chart definition={definition} height={240} ariaLabel={props.title} />
       </Plot>

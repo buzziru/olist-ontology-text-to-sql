@@ -5,6 +5,7 @@ import {Fragment, useState} from 'react';
 import {z} from 'zod';
 import {Accordion, Alert, CodeBlock, StatGroup} from '@/a2ui-kit/blocks';
 import {BarChart, Heatmap, LineChart, Sparkline, Waterfall} from '@/a2ui-kit/charts';
+import {Donut} from '@/a2ui-kit/donut';
 import {DataTable} from '@/a2ui-kit/table';
 
 /** `src/text_to_sql/screen.py`의 `CATALOG`와 같아야 한다. */
@@ -61,7 +62,25 @@ const Scope = createComponentImplementation(
 );
 
 const kit = [
-  createComponentImplementation({name: 'LineChart', schema: chart}, ({props}) => <LineChart {...props} />),
+  createComponentImplementation(
+    {
+      name: 'Donut',
+      schema: z.object({
+        title: z.string(),
+        unit: z.string(),
+        slices: z.array(z.object({label: z.string(), value: z.number(), rest: z.boolean()})),
+        total: z.number(),
+      }),
+    },
+    ({props}) => <Donut {...props} />,
+  ),
+  createComponentImplementation(
+    {
+      name: 'LineChart',
+      schema: chart.extend({mean: z.object({label: z.string(), value: z.number()}).optional()}),
+    },
+    ({props}) => <LineChart {...props} />,
+  ),
   createComponentImplementation({name: 'BarChart', schema: chart}, ({props}) => <BarChart {...props} />),
   createComponentImplementation(
     {

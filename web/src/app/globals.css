@@ -39,6 +39,7 @@
   --a2-tooltip-shadow: 0 6px 20px rgb(0 0 0 / 12%);
   --a2-positive: oklch(0.52 0.13 160);
   --a2-negative: oklch(0.56 0.2 22);
+  --a2-mean: var(--series-2);
   --a2-chart-focus: var(--ink);
   --a2-heat-low: oklch(0.965 0.006 250);
   --a2-heat-ink-hi: oklch(0.2 0.02 250);

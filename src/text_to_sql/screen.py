@@ -2,10 +2,11 @@
 
 import json
 import re
+from collections import Counter
 from collections.abc import Iterator, Sequence
 from datetime import date
 from itertools import accumulate, pairwise
-from math import isclose
+from math import inf, isclose
 from typing import Any
 
 from text_to_sql.compiler import NO_DATA
@@ -15,6 +16,8 @@ from text_to_sql.values import Grain
 CATALOG = "https://github.com/buzziru/olist-ontology-text-to-sql/web/catalog/v1"
 MAX_LINES = 6
 MAX_BARS = 20
+MAX_PARTS = 8
+MAX_SLICES = 6
 MAX_STEPS = 6
 MAX_TRENDS = 6
 MAX_COLUMNS = 12
@@ -27,9 +30,11 @@ type Row = list[Cell]
 _ORDERED = {Grain.DAY, Grain.WEEK, Grain.MONTH, Grain.QUARTER, Grain.YEAR}
 _NUMBERED = {Grain.HOUR, Grain.MONTH_OF_YEAR}
 _WEEK = "월화수목금토일"
+_RANGE = re.compile(r"(-?[\d,.]+)\D*? ?(이상|미만)")
 _BEFORE = {
     Grain.DAY: "전일", Grain.WEEK: "전주", Grain.MONTH: "전월", Grain.QUARTER: "전분기", Grain.YEAR: "전년",
 }
+_MEAN = {Grain.DAY: "일", Grain.WEEK: "주", Grain.MONTH: "월", Grain.QUARTER: "분기 ", Grain.YEAR: "연"}
 _ELAPSED = {"hour": "시간", "day": "일", "week": "주", "month": "개월", "full_month": "개월"}
 TONES = {
     "order_status": {
@@ -74,13 +79,14 @@ def _parts(reaction: Reaction) -> Iterator[Component]:
 def _answer(reply: Answered) -> Iterator[Component]:
     table = _in_percent(reply.table)
     is_ordered = bool(reply.ir.get("order_by") or reply.ir.get("limit"))
+    table = _with_empty_periods_named(table)
     if not is_ordered and table.row_count == len(table.rows):
         table = _sorted(table)
     yield {"component": "Scope", "basis": reply.basis, "conditions": reply.conditions}
     if table.rows:
         yield from _picture(table)
         if len(table.rows) > 1 or _keys(table):
-            yield from _wide_tables(table) or [_shown_table(table)]
+            yield from _wide_tables(table, reply.ir) or [_shown_table(table)]
     else:
         yield _alert("info", "결과가 없습니다", "조건에 맞는 데이터가 없습니다.")
     if reply.notes:
@@ -98,10 +104,25 @@ def _alert(tone: str, title: str, message: str) -> Component:
     return {"component": "Alert", "tone": tone, "title": title, "message": message}
 
 
+def _with_empty_periods_named(table: Table) -> Table:
+    """데이터가 없는 기간의 행에서 수나 시간대인 차원의 빈 값도 `NO_DATA`로 적은 표."""
+    keys = _keys(table)
+    if len(keys) != 2 or table.across or [key.grain in _ORDERED for key in keys].count(True) != 1:
+        return table
+    time = 0 if keys[0].grain in _ORDERED else 1
+    counts = Counter(row[time] for row in table.rows)
+
+    def named(row: list[Cell]) -> list[Cell]:
+        is_empty = row[1 - time] is None and counts[row[time]] == 1 and not any(row[2:])
+        return [NO_DATA if is_empty and place == 1 - time else value for place, value in enumerate(row)]
+
+    return table.model_copy(update={"rows": [named(row) for row in table.rows]})
+
+
 def _picture(table: Table) -> Iterator[Component]:
     """결과의 모양에 맞는 그림. 맞는 것이 없으면 표로만 보인다.
 
-    숫자 하나는 큰 숫자, 기간별은 선, 범주별은 막대다. 지표가 여럿인 기간별은 지표마다 작은 추이를 더한다. 증감, 누적,
+    숫자 하나는 큰 숫자, 기간별은 선, 범주별은 막대다. 더하면 전체가 되는 적은 범주는 도넛이다. 지표가 여럿인 기간별은 지표마다 작은 추이를 더한다. 증감, 누적,
     전체에 대한 몫은 폭포로, 두 차원으로 나눈 값은 히트맵으로 그린다.
     """
     keys = _keys(table)
@@ -141,6 +162,8 @@ def _picture(table: Table) -> Iterator[Component]:
             if len(table.columns) > 2 and len(rows) > 1:
                 yield from _trends(table, [*rows])
             yield from _line(table.columns[metric], time, {"": [(row[0], row[metric]) for row in rows]})
+        case [key] if table.columns[1].makes_whole and _is_in_parts(table, key, 1):
+            yield _donut(table, key, 1)
         case [_] if len(table.rows) <= MAX_BARS and _is_number(table.rows, metric):
             data = [{"x": _label(row[0], keys[0]), "y": row[metric]} for row in table.rows]
             yield _chart("BarChart", table.columns[metric], data)
@@ -148,6 +171,26 @@ def _picture(table: Table) -> Iterator[Component]:
             yield from _crossed(one, other, table.columns[metric], [row[:3] for row in table.rows])
         case _:
             return
+
+
+def _is_in_parts(table: Table, key: Column, place: int) -> bool:
+    if not (_is_named(key, table.rows) and _is_number(table.rows, place)):
+        return False
+    values: list[Any] = [row[place] or 0 for row in table.rows]
+    return len(values) <= MAX_PARTS and min(values) >= 0 and sum(value > 0 for value in values) > 1
+
+
+def _donut(table: Table, key: Column, place: int) -> Component:
+    """값이 큰 조각부터 놓고, 조각이 많으면 작은 것을 모은다. 모은 것의 값은 아래 표에 있다."""
+    values: list[tuple[str, Any]] = [(_label(row[0], key), row[place] or 0) for row in table.rows]
+    values.sort(key=lambda part: -part[1])
+    kept = len(values) if len(values) <= MAX_SLICES else MAX_SLICES - 1
+    slices = [{"label": label, "value": value, "rest": False} for label, value in values[:kept]]
+    if rest := values[kept:]:
+        slices.append({"label": f"그 밖 {len(rest)}개", "value": sum(value for _, value in rest), "rest": True})
+    metric = table.columns[place]
+    total = sum(value for _, value in values)
+    return {"component": "Donut", "title": _headed(metric), "unit": _named(metric)[1], "slices": slices, "total": total}
 
 
 def _without_fixed(table: Table) -> Table:
@@ -225,7 +268,7 @@ def _heatmap(
 def _is_named(key: Column, rows: Sequence[Row]) -> bool:
     """값에 정해진 순서가 없는 범주인지 본다. 기간, 구간, 수(할부 횟수)는 순서가 있다."""
     ordered = key.grain or key.elapsed or not key.dimension
-    return not ordered and not all(row[0] is None or _is_numeral(row[0]) for row in rows)
+    return not ordered and not all(row[0] in (None, NO_DATA) or _is_numeral(row[0]) for row in rows)
 
 
 def _values(rows: list[Row], place: int, column: Column) -> list[Cell]:
@@ -236,7 +279,21 @@ def _values(rows: list[Row], place: int, column: Column) -> list[Cell]:
         return sorted(values, key=lambda value: _WEEK.find(str(value)[:1]) % 8)
     if column.grain in _ORDERED:
         return sorted(values, key=lambda value: (value is None, str(value)))
+    if not column.dimension and any(_RANGE.match(str(value)) for value in values):
+        return sorted(values, key=_low)
     return values
+
+
+def _low(value: Cell) -> float:
+    """구간(`31 이상 61 미만`)이 시작하는 값. 구간이 아니면 맨 뒤에 놓을 값이다."""
+    found = _RANGE.match(str(value))
+    if found is None:
+        return inf
+    return float(found[1].replace(",", "")) if found[2] == "이상" else -inf
+
+
+def _is_date(value: Cell) -> bool:
+    return re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(value)) is not None
 
 
 def _is_numeral(value: Cell) -> bool:
@@ -275,23 +332,43 @@ def _alike(table: Table, time: Column) -> Component | None:
 def _trends(table: Table, rows: list[list[Any]]) -> Iterator[Component]:
     """지표마다의 작은 추이와 마지막 기간의 값."""
     time = table.columns[0]
+    is_next = _is_next(rows[-2][0], rows[-1][0], time)
     sparks = []
     for place, column in enumerate(table.columns[1:MAX_TRENDS + 1], start=1):
         values = [row[place] for row in rows]
         if not _is_number(rows, place) or values[-1] is None:
             continue
         name, unit = _named(column)
+        delta = _delta(values[-2], values[-1], unit) if is_next and not column.is_signed else None
         sparks.append({
             "id": f"trend_{place}", "component": "Sparkline",
             "label": f"{name} · {_label(rows[-1][0], time)}", "unit": unit, "value": values[-1],
             "signed": column.is_signed,
             "values": [value for value in values if value is not None],
-            "delta": None if column.is_signed else _delta(values[-2], values[-1], unit), "deltaUnit": "%p" if unit == "%" else "%",
-            "against": f"{_BEFORE[time.grain]} 대비" if time.grain else "",
+            "delta": delta, "deltaUnit": "%p" if unit == "%" else "%",
+            "against": f"{_BEFORE[time.grain]} 대비" if time.grain and delta is not None else "",
         })
     if len(sparks) > 1:
         yield {"id": "trends", "component": "Grid", "children": [spark["id"] for spark in sparks]}
         yield from sparks
+
+
+def _is_next(before: Cell, after: Cell, time: Column) -> bool:
+    if not (_is_date(before) and _is_date(after)):
+        return False
+    first, second = date.fromisoformat(str(before)), date.fromisoformat(str(after))
+    months = (second.year - first.year) * 12 + second.month - first.month
+    match time.grain:
+        case Grain.DAY:
+            return (second - first).days == 1
+        case Grain.WEEK:
+            return (second - first).days == 7
+        case Grain.MONTH:
+            return months == 1
+        case Grain.QUARTER:
+            return months == 3
+        case _:
+            return months == 12
 
 
 def _delta(before: float | None, after: float, unit: str) -> float | None:
@@ -350,7 +427,10 @@ def _by_period(
 
 
 def _whole(table: Table, key: Column) -> Component | None:
-    """합계나 비중을 함께 물었으면 행마다 전체에서 차지하는 몫을, 증감을 물었으면 행마다의 증감을 쌓는다."""
+    """합계나 비중을 함께 물었으면 행마다 전체에서 차지하는 몫을, 증감을 물었으면 행마다의 증감을 쌓는다.
+
+    몫은 범주가 적으면 도넛으로 그린다.
+    """
     wholes = [place for place, column in enumerate(table.columns) if column.makes_whole]
     shares = [place for place in wholes if _named(table.columns[place])[1] == "%"]
     if not wholes or len(shares) > 1 or not _is_number(table.rows, wholes[0]):
@@ -365,6 +445,8 @@ def _whole(table: Table, key: Column) -> Component | None:
     adds = adds or any(isclose(sum(row[place] or 0 for row in rows), 100, abs_tol=0.5) for place in shares)
     if not adds or min(values) < 0:
         return None
+    if _is_in_parts(table, key, wholes[0]):
+        return _donut(table, key, wholes[0])
     parts = [(_label(row[0], key), value) for row, value in zip(rows, values, strict=True)]
     return _steps(table.columns[wholes[0]], None, 0, parts, "전체", is_named=_is_named(key, rows), kind="part")
 
@@ -438,24 +520,33 @@ def _line(metric: Column, time: Column, lines: dict[str, list[tuple[Cell, Any]]]
         for name in names
         for date in dates
     ]
-    yield _chart("LineChart", metric, data)
+    values: list[Any] = [point["y"] for point in data if point["y"] is not None]
+    mean: Component = {}
+    if metric.has_mean and names == [""] and time.grain and len(values) > 2:
+        mean = {"mean": {"label": f"{_MEAN[time.grain]}평균", "value": sum(values) / len(values)}}
+    yield {**_chart("LineChart", metric, data), **mean}
 
 
 def _chart(component: str, metric: Column, data: list[Component]) -> Component:
     return {"component": component, "title": _headed(metric), "unit": _named(metric)[1], "data": data}
 
 
-def _wide_tables(table: Table) -> list[Component]:
+def _wide_tables(table: Table, ir: dict[str, Any]) -> list[Component]:
     """차원 둘로 나눈 결과를 지표마다 가로세로 표로 만든다. 맞지 않으면 비어 있고, 이때는 조회한 모양대로 보인다.
 
     기간은 행에, 경과 기간과 값이 적은 쪽은 열에 둔다. 그래서 열이 너무 많으면 둘을 바꾼다.
+    결과의 행을 지표나 개수로 골랐으면 바꾸지 않는다. 빠진 칸이 데이터가 없는 칸처럼 보인다.
     """
+    if ir.get("limit") or any("dimension" not in item for item in ir.get("having") or []):
+        return []
     keys = _keys(table)
     metrics = range(len(keys), len(table.columns))
     if len(keys) != 2 or table.across or table.row_count > len(table.rows) or len(metrics) > MAX_WIDE:
         return []
     found = {(row[0], row[1]): row for row in table.rows}
-    values = [[value for value in _values(table.rows, place, key) if value != NO_DATA] for place, key in enumerate(keys)]
+    values = [
+        [value for value in _ordered(table.rows, place, key, ir) if value != NO_DATA] for place, key in enumerate(keys)
+    ]
     ranks = [(bool(key.elapsed), key.grain not in _ORDERED, -len(own)) for key, own in zip(keys, values, strict=True)]
     side = 0 if ranks[0] > ranks[1] else 1
     if len(values[side]) > (MAX_HEATMAP[1] if keys[side].elapsed else MAX_COLUMNS):
@@ -482,6 +573,19 @@ def _wide_tables(table: Table) -> list[Component]:
     ]
 
 
+def _ordered(rows: list[Row], place: int, column: Column, ir: dict[str, Any]) -> list[Cell]:
+    """차원의 값. 시간이나 수처럼 순서가 있는 차원을 질문이 내림차순으로 정했으면 뒤집는다."""
+    values = _values(rows, place, column)
+    ref = (ir.get("dimensions") or [{}, {}])[place]
+    is_descending = any(
+        item["by"] in (ref.get("name"), ref.get("id")) and item.get("direction") == "desc"
+        for item in ir.get("order_by") or []
+    )
+    if not is_descending or _is_named(column, [[value] for value in values]):
+        return values
+    return [*(value for value in reversed(values) if value is not None), *(value for value in values if value is None)]
+
+
 def _shown_table(table: Table, total: Cell = None) -> Component:
     """`total`은 열로 펼친 표에서 행이 아니라 제목 옆에 보이는 전체 값이다."""
     by = table.across.by if table.across else None
@@ -505,30 +609,31 @@ def _shown_table(table: Table, total: Cell = None) -> Component:
 
 def _sorted(table: Table) -> Table:
     """질문이 순서를 정하지 않은 결과. 기간, 요일, 시간대, 수는 작은 것부터, 범주는 첫 지표를 더한 값이 큰 것부터 놓는다.
-    구간은 처음 나온 순서로 둔다.
+    구간도 작은 것부터 놓고, 순위는 1위부터 놓는다.
     """
     keys = _keys(table)
     if len(keys) == len(table.columns) or not _is_number(table.rows, len(keys)):
         return table
+    is_rank = _named(table.columns[len(keys)])[1] == "위"
     orders = [
-        {value: rank for rank, value in enumerate(_ranked(table.rows, place, column, len(keys)))}
+        {value: rank for rank, value in enumerate(_ranked(table.rows, place, column, len(keys), is_rank=is_rank))}
         for place, column in enumerate(keys)
     ]
     rows = sorted(table.rows, key=lambda row: [order[value] for order, value in zip(orders, row, strict=False)])
     return table.model_copy(update={"rows": rows})
 
 
-def _ranked(rows: list[list[Cell]], place: int, column: Column, metric: int) -> list[Cell]:
+def _ranked(rows: list[list[Cell]], place: int, column: Column, metric: int, *, is_rank: bool) -> list[Cell]:
     values = _values(rows, place, column)
     if not column.dimension or column.grain or column.elapsed:
         return values
     if not _is_named(column, [[value] for value in values]):
-        return sorted(values, key=lambda value: (value is None, float(str(value)) if value is not None else 0))
+        return sorted(values, key=lambda value: (not _is_numeral(value), float(str(value)) if _is_numeral(value) else 0))
     sums: dict[Cell, float] = {}
     for row in rows:
         sums[row[place]] = sums.get(row[place], 0) + float(row[metric] or 0)
     known = {row[place] for row in rows if row[metric] is not None}
-    return sorted(values, key=lambda value: (value not in known, -sums[value]))
+    return sorted(values, key=lambda value: (value not in known, sums[value] if is_rank else -sums[value]))
 
 
 def _labelled(row: Row, columns: Sequence[Column], *, total: bool = False) -> dict[str, Cell]:
@@ -544,6 +649,8 @@ def _label(value: Cell, column: Column) -> str:
     text = str(value)
     if column.elapsed and _is_numeral(value):
         return f"{float(text):g}{_ELAPSED[column.elapsed]}"
+    if not _is_date(value):
+        return text
     match column.grain:
         case Grain.MONTH:
             return text[:7]

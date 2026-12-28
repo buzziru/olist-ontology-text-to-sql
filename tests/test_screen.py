@@ -365,3 +365,151 @@ def test_result_stays_long_when_widening_would_lose_something() -> None:
     for reaction in (cut, sparse):
         [table] = tables(reaction)
         assert len(table["columns"]) == 3
+
+
+APPROVED = "승인 기록 없음"
+
+
+class Spread(NamedTuple):
+    grain: Grain
+    names: list[str]
+    shown: list[str]
+
+
+@pytest.mark.parametrize("case", [
+    Spread(Grain.QUARTER, ["2017-01-01", "2017-04-01", APPROVED], ["2017 1분기", "2017 2분기", APPROVED]),
+    Spread(Grain.MONTH, ["2017-01-01", "2017-02-01", APPROVED], ["2017-01", "2017-02", APPROVED]),
+    Spread(Grain.YEAR, ["2017-01-01", "2018-01-01", "값 없음"], ["2017", "2018", "값 없음"]),
+])
+def test_column_without_a_date_keeps_its_name(case: Spread) -> None:
+    by = Column(title="승인 시점", kind="dimension", grain=case.grain, empty=APPROVED)
+    columns = [STATE, *(Column(title=name, kind="metric") for name in case.names)]
+    reply = answered(columns, [["SP", 3, 2, 1], ["RJ", 3, 2, 1]])
+    reply.table.across = Across(by=by, metric=ORDERS)
+    [table] = tables(reply)
+    assert [column["label"] for column in table["columns"][1:]] == case.shown
+
+
+class Neighbors(NamedTuple):
+    grain: Grain
+    before: str
+    after: str
+    delta: float | None
+
+
+@pytest.mark.parametrize("case", [
+    Neighbors(Grain.MONTH, "2017-12-01", "2018-01-01", 50.0),
+    Neighbors(Grain.MONTH, "2017-11-01", "2018-05-01", None),
+    Neighbors(Grain.QUARTER, "2017-10-01", "2018-01-01", 50.0),
+    Neighbors(Grain.QUARTER, "2017-07-01", "2018-01-01", None),
+    Neighbors(Grain.YEAR, "2016-01-01", "2018-01-01", None),
+    Neighbors(Grain.WEEK, "2017-12-25", "2018-01-01", 50.0),
+    Neighbors(Grain.WEEK, "2017-12-18", "2018-01-01", None),
+    Neighbors(Grain.DAY, "2018-02-28", "2018-03-01", 50.0),
+    Neighbors(Grain.DAY, "2018-02-28", "2018-03-02", None),
+])
+def test_only_neighboring_periods_are_compared(case: Neighbors) -> None:
+    time = Column(title="기간", kind="dimension", grain=case.grain)
+    [message] = messages(answered([time, ORDERS, SALES], [[case.before, 10, 2], [case.after, 15, 3]]), "s")
+    sparks = [part for part in message["createSurface"]["components"] if part["component"] == "Sparkline"]
+    assert [(spark["delta"], bool(spark["against"])) for spark in sparks] == [(case.delta, case.delta is not None)] * 2
+
+
+def test_wide_table_keeps_the_order_the_question_asked_for() -> None:
+    dimensions = [{"id": "purchase_date", "grain": "month"}, {"id": "payment.type", "name": "수단"}]
+    rows: list[list[Cell]] = [[month, kind, 1] for month in ("2017-02-01", "2017-01-01") for kind in ("b", "a")]
+    ir = {"dimensions": dimensions, "order_by": [{"by": "purchase_date", "direction": "desc"}]}
+    [table] = tables(answered([MONTH, PAYMENT, ORDERS], rows, ir=ir))
+    assert [row["c0"] for row in table["rows"]] == ["2017-02", "2017-01"]
+    assert [column["label"] for column in table["columns"]] == ["구매 월", "b", "a"]
+
+
+@pytest.mark.parametrize("chosen", [
+    {"order_by": [{"by": "order_count", "direction": "desc"}], "limit": {"n": 5}},
+    {"having": [{"metric": "order_count", "op": ">", "value": 1}]},
+])
+def test_chosen_rows_stay_long_because_blanks_would_look_like_no_data(chosen: dict[str, Any]) -> None:
+    [table] = tables(answered([PAYMENT, MONTH, ORDERS], BY_PAYMENT, ir=chosen))
+    assert len(table["columns"]) == 3
+
+
+def test_first_rank_comes_first() -> None:
+    rank = Column(title="순위(단위: 위)", kind="metric")
+    state = STATE.model_copy(update={"dimension": "customer_state"})
+    assert cells(drawn(answered([state, rank], [["RJ", 2], ["MG", 3], ["SP", 1]]))) == [["SP", 1], ["RJ", 2], ["MG", 3]]
+
+
+def test_ranges_go_from_low_to_high() -> None:
+    gap = Column(title="간격", kind="dimension", empty="기록 없음")
+    rows: list[list[Cell]] = [["91 이상 181 미만", 4], ["181 이상", 9], [None, 7], ["31 미만", 6], ["31 이상 91 미만", 3]]
+    assert [row[0] for row in cells(drawn(answered([gap, ORDERS], rows)))] == [
+        "31 미만", "31 이상 91 미만", "91 이상 181 미만", "181 이상", "기록 없음"]
+
+
+def test_period_without_data_does_not_add_a_group() -> None:
+    hour = Column(title="시간대", kind="dimension", grain=Grain.HOUR)
+    rows: list[list[Cell]] = [
+        [0, "2017-01-01", 1], [1, "2017-01-01", 2], [None, "2017-02-01", 0], [0, "2017-03-01", 3], [1, "2017-03-01", 4],
+    ]
+    [table] = tables(answered([hour, MONTH, ORDERS], rows))
+    assert [list(row.values()) for row in table["rows"]] == [["2017-01", 1, 2], ["2017-02", None, None], ["2017-03", 3, 4]]
+    assert {series for series, _, _ in points(drawn(answered([hour, MONTH, ORDERS], rows))["LineChart"])} == {"0", "1"}
+
+
+def test_group_without_a_name_stays_when_it_has_data() -> None:
+    hour = Column(title="할부 횟수", kind="dimension", empty="결제 기록 없음", dimension="payment_installments")
+    rows: list[list[Cell]] = [
+        [1, "2017-01-01", 1], [None, "2017-01-01", 2], [1, "2017-02-01", 0], [None, "2017-02-01", 5],
+    ]
+    [table] = tables(answered([hour, MONTH, ORDERS], rows))
+    assert [column["label"] for column in table["columns"]] == ["구매 월", "1", "결제 기록 없음"]
+
+
+def counted(values: list[Cell], *, makes_whole: bool = True) -> dict[str, dict[str, Any]]:
+    status = Column(title="주문 상태", kind="dimension", dimension="order_status")
+    metric = ORDERS.model_copy(update={"makes_whole": makes_whole})
+    return drawn(answered([status, metric], [[f"s{place}", value] for place, value in enumerate(values)]))
+
+
+def test_few_parts_of_a_whole_are_a_donut() -> None:
+    donut = counted([1, 7, None, 2])["Donut"]
+    assert [(part["label"], part["value"]) for part in donut["slices"]] == [("s1", 7), ("s3", 2), ("s0", 1), ("s2", 0)]
+    assert donut["total"] == 10
+
+
+def test_small_parts_are_gathered() -> None:
+    parts = counted([8, 7, 6, 5, 4, 3, 2, 1])
+    assert [part["label"] for part in parts["Donut"]["slices"]] == ["s0", "s1", "s2", "s3", "s4", "그 밖 3개"]
+    assert (parts["Donut"]["slices"][-1]["value"], parts["Donut"]["slices"][-1]["rest"]) == (6, True)
+    assert len(parts["DataTable"]["rows"]) == 8
+
+
+def test_only_parts_of_a_whole_are_a_donut() -> None:
+    for parts in (counted([3, 2], makes_whole=False), counted([1] * 9), counted([3, -1]), counted([3, 0])):
+        assert "Donut" not in parts
+        assert "BarChart" in parts
+
+
+def mean_of(values: list[Cell], metric: Column) -> object:
+    rows: list[list[Cell]] = [[f"2017-0{place}-01", value] for place, value in enumerate(values, start=1)]
+    return drawn(answered([MONTH, metric], rows))["LineChart"].get("mean")
+
+
+def test_single_line_has_the_mean_of_its_periods() -> None:
+    counts = ORDERS.model_copy(update={"has_mean": True})
+    assert mean_of([10, None, 20, 60], counts) == {"label": "월평균", "value": 30}
+    assert mean_of([10, 20], counts) is None
+    assert mean_of([10, 20, 60], ORDERS) is None
+
+
+def test_lines_of_groups_have_no_mean() -> None:
+    counts = ORDERS.model_copy(update={"has_mean": True})
+    assert "mean" not in drawn(answered([PAYMENT, MONTH, counts], BY_PAYMENT))["LineChart"]
+
+
+@pytest.mark.parametrize("groups", [3, 9])
+def test_asked_shares_are_a_donut_until_there_are_many(groups: int) -> None:
+    kind = Column(title="결제 수단", kind="dimension", dimension="payment_type")
+    share = Column(title="비중(단위: %)", kind="metric", makes_whole=True)
+    parts = drawn(answered([kind, share], [[f"k{place}", 100 / groups] for place in range(groups)]))
+    assert ("Donut" in parts, "Waterfall" in parts) == (groups == 3, groups == 9)

@@ -2,7 +2,7 @@ import json
 import os
 import subprocess
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 import pytest
 
@@ -34,9 +34,14 @@ def test_log_shows_rounds_and_prs_after_the_last_retro_in_order(tmp_path: Path) 
     assert rows == [["r2", "3", "1"], ["PR", "-", "-"], ["r3", "?", "?"]]
 
 
-@pytest.mark.parametrize(("tasks", "due"), [("abcde", True), ("abcdd", False)], ids=["five_tasks", "reopened"])
-def test_retro_is_due_after_five_tasks(tasks: str, due: bool, tmp_path: Path) -> None:
+class Opened(NamedTuple):
+    tasks: str
+    due: bool
+
+
+@pytest.mark.parametrize("case", [Opened("abcde", True), Opened("abcdd", False)], ids=["five_tasks", "reopened"])
+def test_retro_is_due_after_five_tasks(case: Opened, tmp_path: Path) -> None:
     done = [entry("pr", 1, "feat/before", harness=False), entry("retro", 2)]
-    opened = [entry("pr", 3, f"feat/{task}", harness=False) for task in tasks]
+    opened = [entry("pr", 3, f"feat/{task}", harness=False) for task in case.tasks]
     skipped = entry("pr", 4, "feat/harness", harness=True)
-    assert ("작업 PR이 5개 쌓였다" in signals("session", [*done, *opened, skipped], tmp_path)) is due
+    assert ("작업 PR이 5개 쌓였다" in signals("session", [*done, *opened, skipped], tmp_path)) is case.due

@@ -56,6 +56,7 @@ class RuleRef(_Model):
 
 class Identity(_Model):
     attribute: Names
+    counted_by: Names | None = None
     description: Text
 
 
@@ -98,6 +99,11 @@ class Concept(_Model):
     @property
     def identity_columns(self) -> tuple[str, ...]:
         return tuple(self.attribute(id_).source.column for id_ in self.identity.attribute)
+
+    @property
+    def counted_columns(self) -> tuple[str, ...]:
+        """개체를 셀 때 하나로 보는 컬럼. `counted_by`가 없으면 식별자다."""
+        return tuple(self.attribute(id_).source.column for id_ in self.identity.counted_by or self.identity.attribute)
 
     @property
     def identity_table(self) -> str:
@@ -753,6 +759,7 @@ def _missing_in_concepts(ontology: Ontology) -> Iterator[str]:
         if len(_attributes(id_, ontology)) != len(item.attributes):
             yield f"{id_}: 속성 id가 겹친다"
         yield from _missing_attributes(id_, id_, item.identity.attribute, ontology)
+        yield from _missing(f"{id_}.counted_by", item.identity.counted_by or [], item.identity.attribute)
         for attribute in item.attributes:
             yield from _missing(f"{id_}.{attribute.id}", attribute.one_per or [], ontology.concepts)
     for id_, item in ontology.relationships.items():

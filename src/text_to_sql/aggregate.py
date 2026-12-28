@@ -338,7 +338,7 @@ def _narrowed(use: MetricUse, ontology: Ontology) -> tuple[_Scope, list[exp.Expr
 
 def _count_of(nodes: list[Node], scope: _Scope, ontology: Ontology) -> exp.Expr:
     """`nodes` 개체의 수. 여럿이면 서로 다른 조합을 센다."""
-    keys: list[exp.Expr] = [scope.column(node, name) for node in nodes for name in _identity(node, ontology)]
+    keys: list[exp.Expr] = [scope.column(node, name) for node in nodes for name in ontology.concepts[node.concept].counted_columns]
     entity = keys[0] if len(keys) == 1 else exp.Tuple(expressions=keys)
     return _AGGREGATES[Aggregation.COUNT_DISTINCT](entity).as_(VALUE, quoted=True)
 

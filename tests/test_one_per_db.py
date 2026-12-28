@@ -1,6 +1,7 @@
 """개체의 조합마다 하나인 속성(`one_per`)이 데이터와 맞는지, 그 조합마다 한 번만 세는지 본다."""
 
 from collections.abc import Iterator
+from itertools import combinations
 from typing import Any, NamedTuple
 
 import duckdb
@@ -89,3 +90,103 @@ def test_other_item_values_stay_rejected() -> None:
     price = {"aggregate": "avg", "of": "item_price", "per": PAIR, "name": "price"}
     [problem] = validate(IR.model_validate({"metrics": [price]}), ONTOLOGY).rejected
     assert "값이 여럿" in problem
+
+
+REVIEWS = """
+WITH r AS (
+    SELECT review_id, ANY_VALUE(review_score) AS score,
+        ANY_VALUE(DATE_DIFF('second', review_created_date, review_answered_at)) / 3600 AS hours
+    FROM gold.fact_reviews WHERE order_status = 'delivered' GROUP BY 1),
+by_state AS (
+    SELECT DISTINCT o.customer_state AS state, r.review_id, r.review_score AS score
+    FROM gold.fact_reviews r JOIN gold.fact_orders o USING (order_id) WHERE r.order_status = 'delivered'),
+waits AS (
+    SELECT DATE_DIFF('day', CAST(o.purchased_at AS DATE), r.review_created_date) AS days
+    FROM gold.fact_reviews r JOIN gold.fact_orders o USING (order_id) WHERE r.order_status = 'delivered')
+"""
+DISTANCES = """
+WITH d AS (
+    SELECT DISTINCT i.order_id, i.seller_id, i.distance_km AS km, p.product_category_name_english AS category
+    FROM gold.fact_order_items i LEFT JOIN gold.dim_products p USING (product_id)
+    WHERE i.order_status = 'delivered'),
+whole AS (SELECT DISTINCT order_id, seller_id, km FROM d)
+"""
+SCORE = {"aggregate": "avg", "of": "review_record_score", "per": "review", "name": "score"}
+WAIT = {"elapsed": {"start": "purchase_date", "end": "review_created_date", "unit": "day"}}
+ONCE = [
+    Case("review_scores", {"metrics": [SCORE]}, REVIEWS + "SELECT AVG(score) FROM r"),
+    Case("median_review_scores", {"metrics": [SCORE | {"aggregate": "median"}]}, REVIEWS + "SELECT MEDIAN(score) FROM r"),
+    Case("review_scores_by_state", {"metrics": [SCORE], "dimensions": ["customer_state"]},
+         REVIEWS + "SELECT state, AVG(score) FROM by_state GROUP BY 1"),
+    Case("days_from_each_order", {"metrics": [SCORE | {"of": WAIT}]}, REVIEWS + "SELECT AVG(days) FROM waits"),
+    Case("answer_hours", {"metrics": [{"id": "average_answer_hours"}]}, REVIEWS + "SELECT AVG(hours) FROM r"),
+    Case("answer_hours_by_score", {"metrics": [{"id": "average_answer_hours"}], "dimensions": ["review_record_score"]},
+         REVIEWS + "SELECT score, AVG(hours) FROM r GROUP BY 1"),
+    Case("distance", {"metrics": [{"id": "average_distance_km"}]}, DISTANCES + "SELECT AVG(km) FROM whole"),
+    Case("distance_by_category", {"metrics": [{"id": "average_distance_km"}], "dimensions": ["product_category"]},
+         DISTANCES + "SELECT COALESCE(category, '카테고리 없음'), AVG(km) FROM d GROUP BY 1"),
+    Case("distance_per_item", {"metrics": [{"aggregate": "avg", "of": "shipping_distance", "per": "order_item", "name": "km"}]},
+         "SELECT AVG(distance_km) FROM gold.fact_order_items WHERE order_status = 'delivered'"),
+    Case("freight_adds_every_item", {"metrics": [{"id": "freight_amount"}]},
+         "SELECT SUM(freight_value) FROM gold.fact_order_items WHERE order_status = 'delivered'"),
+]
+
+
+@pytest.mark.parametrize("case", ONCE, ids=lambda case: case.name)
+def test_repeated_values_are_counted_once(con: duckdb.DuckDBPyConnection, case: Case) -> None:
+    actual, dimensions = rows_of(con, case.ir)
+    assert same_result(con.execute(case.sql).fetchall(), actual, dimensions)
+
+
+COINCIDENTAL = {
+    ("order_item", "price"),
+    ("order_item", "freight_value"),
+    ("order_item", "seller_id"),
+}
+
+
+def coarser_keys(concept: str) -> Iterator[tuple[str, ...]]:
+    """식별자보다 굵은 단위가 될 수 있는 컬럼의 조합. 식별자와, 다른 개념의 식별자를 가리키는 컬럼으로 만든다."""
+    item = ONTOLOGY.concepts[concept]
+    foreign = {name for other in ONTOLOGY.concepts.values() for name in other.identity_columns}
+    names = sorted({a.source.column for a in item.attributes} & foreign | set(item.identity_columns))
+    for size in (1, 2):
+        for keys in combinations(names, size):
+            if not set(item.identity_columns) <= set(keys):
+                yield keys
+
+
+def test_undeclared_coarser_units_are_known(con: duckdb.DuckDBPyConnection) -> None:
+    found = set()
+    for id_, item in ONTOLOGY.concepts.items():
+        if item.identity.counted_by:
+            continue
+        values = [
+            a for a in item.attributes
+            if a.source.table == item.identity_table and not a.one_per and a.source.column not in item.identity_columns
+        ]
+        for keys in coarser_keys(id_):
+            tested = [a for a in values if a.source.column not in keys]
+            if not tested:
+                continue
+            columns = ", ".join(f"COUNT(DISTINCT {a.source.column})" for a in tested)
+            [most] = con.execute(
+                f"SELECT {', '.join(f'MAX(c{i})' for i in range(len(tested)))} FROM (SELECT {columns}"
+                f" FROM {item.identity_table} GROUP BY {', '.join(keys)}) t({', '.join(f'c{i}' for i in range(len(tested)))})"
+            ).fetchall()
+            found |= {(id_, a.id) for a, several in zip(tested, most, strict=True) if several == 1}
+    assert found == COINCIDENTAL
+
+
+def test_counted_identity_fixes_every_value(con: duckdb.DuckDBPyConnection) -> None:
+    for item in ONTOLOGY.concepts.values():
+        if not item.identity.counted_by:
+            continue
+        for attribute in item.attributes:
+            column = attribute.source.column
+            if column in item.identity_columns:
+                continue
+            assert con.execute(
+                f"SELECT {', '.join(item.counted_columns)} FROM {attribute.source.table} GROUP BY ALL"
+                f" HAVING COUNT(DISTINCT {column}) > 1 LIMIT 5"
+            ).fetchall() == [], attribute.id

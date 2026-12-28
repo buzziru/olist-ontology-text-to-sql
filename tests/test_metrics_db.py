@@ -109,7 +109,7 @@ def test_review_and_product_metrics_match_silver_rows(con: duckdb.DuckDBPyConnec
     products = [product for product, in con.execute("SELECT product_id FROM silver.products").fetchall()]
     expected = {
         "review_count": len({record.review for record in delivered}),
-        "average_answer_hours": statistics.mean(map(answer_hours, delivered)),
+        "average_answer_hours": statistics.mean(map(answer_hours, {record.review: record for record in delivered}.values())),
         "product_count": len(set(products)),
     }
     assert {metric: metric_value(con, metric) for metric in expected} == pytest.approx(expected)

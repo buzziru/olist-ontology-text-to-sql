@@ -95,7 +95,7 @@ def fan_out_mismatches(ontology: Ontology, row_count: RowCount) -> dict[tuple[st
     for metric, dimension, plan in results(ontology, JoinPlan):
         before = row_count(f"{plan.base.table} t0")
         after = row_count(from_clause(plan))
-        matches = after == before if plan.distinct_key is None else after > before
+        matches = after > before if plan.multiplies_rows else after == before
         if not matches:
             mismatches[metric, dimension] = {join.relationship for join in plan.joins}
     return mismatches
@@ -161,7 +161,7 @@ def differing_columns(copies: Copies, routes: set[Route]) -> set[tuple[str, str,
     different = set()
     with duckdb.connect(str(DB_PATH), read_only=True) as con:
         for base, joins in routes:
-            clause, aliases = aliased_from(JoinPlan(base, list(joins), [], [], None))
+            clause, aliases = aliased_from(JoinPlan(base, list(joins), [], [], None, multiplies_rows=False))
             node = joins[-1].right
             columns = [row[0] for row in con.execute(f"DESCRIBE {node.table}").fetchall()]
             nearest = {column: nearest_column(node, column, list(joins), copies) for column in columns}

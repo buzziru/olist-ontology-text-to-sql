@@ -1,0 +1,8 @@
+{"task": "feat/multi-turn-test-review", "round": 3, "commit": "13cf4c97a6ce05e7f5c3b9fc3f3c8dda0ba5a609", "date": "2026-12-28",
+ "evaluator": "code-evaluator", "rubric": ".claude/rubrics/code.md",
+ "inputs": ["eval/dialogs/test_correction.jsonl", "src/text_to_sql/aggregate.py", "src/text_to_sql/conditions.py", "src/text_to_sql/ir.py", "src/text_to_sql/joins.py", "src/text_to_sql/ontology.py", "src/text_to_sql/validate.py", "tests/test_purchase_gap_db.py"],
+ "findings": [
+  {"id": "F1", "item": "R5", "severity": "should", "file": "src/text_to_sql/ir.py", "line": 1784, "summary": "each의 시간 차원이 elapsed의 start나 end이면 거절하는 검사가 neighbor에도 걸려, '2018년 월평균 주문 수를 앞 구매와의 간격 구간별로'(order_count, each purchase_date month avg, 2018년 time_range, dimensions는 neighbor previous에 bins [30])처럼 뜻이 분명한 IR을 거절하고 대신 적을 길이 없다."},
+  {"id": "F2", "item": "new", "severity": "should", "file": "src/text_to_sql/ir.py", "line": 136, "summary": "Elapsed 설명은 next와 previous의 값이 '둘 다 양수다'라고 하지만 unit이 week, month, full_month이면 간격이 짧은 구매(3일 간격, 같은 달의 두 구매)의 값은 0이라, LLM이 읽는 설명이 동작과 다르다."},
+  {"id": "F3", "item": "R2", "severity": "should", "file": "tests/test_purchase_gap_db.py", "line": 55, "summary": "PR의 기준이 시험할 입력으로 적은 '첫 구매에서 두 번째까지가 기존 지표와 같은지'를 견주는 사례가 없어, neighbor의 값과 median_days_to_second_purchase가 어긋나게 바뀌어도 테스트가 잡지 못한다."}
+ ]}

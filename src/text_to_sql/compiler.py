@@ -91,7 +91,7 @@ class WithoutValue:
     """가짓수에 넣지 않은 빈 값. `query`는 값이 빈 `per` 개체의 수를 한 행으로 내고, `label`은 그 빈 값의 이름이다.
 
     결과에 나온 행이 아니라 조건에 맞는 전체에서 센다. `column`은 가짓수를 쓴 결과 열이고, `name`은 그 열의 이름이거나
-    `divide`로 나눌 가짓수의 이름이다. `compile_ir`이 낸 것의 `column`은 사용자에게 보일 제목이다. `change`가 있으면
+    `divide`로 나눌 가짓수의 이름이다. `compile_ir`이 낸 것의 두 이름은 사용자에게 보일 제목이다. `change`가 있으면
     그 계산이 비교하는 기간에서 센 것이다. 두 기간은 겹칠 수 있어 수를 더하지 않는다.
     """
 
@@ -101,6 +101,15 @@ class WithoutValue:
     per: str
     change: Change | None
     query: exp.Select
+
+    def caption(self, count: int) -> str:
+        """결과 표 아래에 보일 문장. 0이면 보이지 않는다."""
+        period = "비교하는 기간에서 " if self.change else ""
+        counted = "" if self.name == self.column else f"{self.name}에서 "
+        return (
+            f"{self.column}: {counted}빈 값({self.label})은 세지 않았다. "
+            f"{period}조건에 맞는 전체 {self.per} 가운데 {count:,}개가 여기에 해당한다."
+        )
 
 
 @dataclass(frozen=True)
@@ -367,7 +376,10 @@ def compile_ir(ir: IR, ontology: Ontology) -> Compiled:
         conditions=conditions_of(asked, ontology),
         notes=notes_of(ir, titles, ontology),
         without_values=[
-            replace(item, column=titles[item.column], query=_with_results(item.query, before))
+            replace(
+                item, column=titles[item.column], name=titles.get(item.name, item.name),
+                query=_with_results(item.query, before),
+            )
             for item in table.without_values
         ],
         left_out=[
@@ -1073,8 +1085,10 @@ def _without_values(
         label, key = ontology.dimensions[metric.of.id].null_label, (metric.ref, change is not None)
         if label is not None and key not in found:
             query = without_value(metric, use, ontology)
+            concept = row_concept(metric.per, ontology)
+            per = next(iter(ontology.concepts[concept].aliases), concept)
             name = metric.ref if isinstance(metric, ValueAggregate) else measured_title(metric, ontology)
-            found[key] = WithoutValue(column, name, label, row_concept(metric.per, ontology), change, query)
+            found[key] = WithoutValue(column, name, label, per, change, query)
     return list(found.values())
 
 

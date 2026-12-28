@@ -1847,7 +1847,8 @@ def test_entities_without_the_counted_value_are_reported(case: EmptyCase, con: d
     expected = [con.execute(query).fetchall() for query in queries]
     assert [con.sql(empty.query.sql(dialect="duckdb")).fetchall() for empty in found] == expected
     assert [empty.change is not None for empty in found] == [False, True][: len(queries)]
-    assert {(empty.name, empty.label, empty.per) for empty in found} == {(case.name, "카테고리 없음", case.per)}
+    per = ONTOLOGY.concepts[case.per].aliases[0]
+    assert {(empty.name, empty.label, empty.per) for empty in found} == {(case.name, "카테고리 없음", per)}
     assert all(rows[0][0] > 0 for rows in expected)
     assert len({rows[0][0] for rows in expected}) == len(expected)
 

@@ -747,14 +747,14 @@ CALC_CASES = [
         "b.k = CAST(a.k - INTERVAL 1 MONTH AS DATE)", "CAST(b.k + INTERVAL 1 MONTH AS DATE) = a.k",
     ),
     Case(
-        "change_between_rows_adds_no_rows",
+        "change_between_rows_keeps_what_only_the_month_before_has",
         {"metrics": [{"id": "order_count", "calc": [CHANGE]}], "dimensions": [STATE, MONTH], "filters": [YEAR]},
         """, m AS (SELECT customer_state AS s, mon, COUNT(*) AS n FROM d GROUP BY 1, 2),
         a AS (SELECT * FROM m WHERE mon >= '2017-01-01' AND mon < '2018-01-01'),
         b AS (SELECT s, mon + INTERVAL 1 MONTH AS mon, n FROM m WHERE mon >= '2016-12-01' AND mon < '2017-12-01')
         SELECT COALESCE(a.s, b.s), COALESCE(a.mon, b.mon)::DATE, COALESCE(a.n, 0) - COALESCE(b.n, 0)
         FROM a {} JOIN b ON b.s = a.s AND b.mon = a.mon""",
-        "LEFT", "FULL",
+        "FULL", "LEFT",
     ),
     Case(
         "change_of_a_ratio_compares_two_ratios",
@@ -1130,6 +1130,31 @@ PAIR_CASES = [
 TOP_MONTHS = {"order_by": [{"by": "n", "direction": "desc"}], "limit": {"n": 3}}
 HIDDEN_COUNT = {"id": "order_count", "name": "n", "hidden": True}
 CHANGE_BY_MONTH = {"type": "change", "time_dimension": "purchase_date", "shift": 1, "unit": "month"}
+PREVIOUS_BY_MONTH = {**CHANGE_BY_MONTH, "output": "previous"}
+PREVIOUS_MONTH_CASES = [
+    Case(
+        "the_month_after_the_last_one_is_not_added",
+        {"metrics": [{"id": "order_count"}, {"id": "order_count", "name": "before", "calc": [PREVIOUS_BY_MONTH]}],
+         "dimensions": [{"id": "customer_state"}, MONTH], "filters": [
+            {"kind": "time_range", "dimension": "purchase_date", "start": "2018-06-01"}]},
+        """, m AS (SELECT customer_state, mon, COUNT(*) AS v FROM d GROUP BY 1, 2),
+        p AS (SELECT customer_state, CAST(mon + INTERVAL 1 MONTH AS DATE) AS mon, v FROM m)
+        SELECT customer_state, mon, COALESCE(m.v, 0), COALESCE(p.v, 0) FROM m FULL JOIN p USING (customer_state, mon)
+        WHERE mon >= '2018-06-01' AND mon < '{}'""",
+        "2018-09-01", "2018-10-01",
+    ),
+    Case(
+        "a_day_that_the_month_before_does_not_have_adds_no_row",
+        {"metrics": [{"id": "order_count"}, {"id": "order_count", "name": "before", "calc": [PREVIOUS_BY_MONTH]}],
+         "dimensions": [{"id": "customer_state"}, {"id": "purchase_date", "grain": "day", "name": "day"}],
+         "filters": [during("2018-02-01", "2018-03-01")]},
+        """, m AS (SELECT customer_state, CAST(purchased_at AS DATE) AS day, COUNT(*) AS v FROM d GROUP BY 1, 2),
+        p AS (SELECT customer_state, CAST(day + INTERVAL 1 MONTH AS DATE) AS day, v FROM m WHERE {})
+        SELECT customer_state, day, COALESCE(m.v, 0), COALESCE(p.v, 0) FROM m FULL JOIN p USING (customer_state, day)
+        WHERE day >= '2018-02-01' AND day < '2018-03-01'""",
+        "DAY(day) <= 28", "DAY(day) <> 28",
+    ),
+]
 HIDDEN_CASES = [
     Case(
         "hidden_metric_orders_rows_without_being_shown",
@@ -1485,7 +1510,7 @@ BY_VALUE_CASES = [
     ),
 ]
 CASES = [*PAIR_CASES, *ENTITY_CASES, *SPLIT_CASES, *EACH_CASES, *CALC_CASES, *HAVING_CASES, *TOTAL_CASES, *TIME_CASES,
-         *HIDDEN_CASES, *CHOSEN_CASES, *BY_VALUE_CASES]
+         *PREVIOUS_MONTH_CASES, *HIDDEN_CASES, *CHOSEN_CASES, *BY_VALUE_CASES]
 
 
 @pytest.mark.parametrize("case", CASES, ids=[case.name for case in CASES])

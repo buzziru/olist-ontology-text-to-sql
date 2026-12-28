@@ -402,7 +402,7 @@ class _Part:
     """결과 행에 결합할 집계 하나. 결과 열은 `names`와 `VALUE`다.
 
     `moved_back`이 있으면 결과 행의 그 시간 차원을 비교 기간으로 옮긴 값과 결합한다. `adds_rows`이면 이 집계에만 있는
-    차원값도 결과 행이 된다.
+    차원값도 결과 행이 된다. 비교 기간으로 옮긴 집계의 행은 원래 기간으로 되돌려, 비교하지 않는 집계에 있는 기간만 낸다.
     """
 
     query: exp.Select
@@ -498,7 +498,8 @@ class _Table:
         pair = next((ref for ref in self.dimensions if isinstance(ref, PairDimension) and ref not in rows), None)
         part = _Part(
             exp.select(), [ref.ref for ref in dimensions],
-            adds_rows=len(dimensions) == len(self.dimensions) and not moved, moved_back=moved,
+            adds_rows=len(dimensions) == len(self.dimensions) and not (moved and len(dimensions) == 1),
+            moved_back=moved,
         )
         if part.adds_rows and before is None:
             self._rows_from.append((dimensions, filters))
@@ -1058,10 +1059,13 @@ def _joined(
     columns = [value.as_(name, quoted=True) for name, value in metrics.items()]
     every: exp.Query | None = None
     if names:
-        for alias, part in zip(aliases, parts, strict=True):
-            if part.adds_rows:
-                rows = exp.select(*(_output(name) for name in names)).from_(alias)
-                every = rows if every is None else exp.union(every, rows, distinct=True)
+        adding = [(alias, part) for alias, part in zip(aliases, parts, strict=True) if part.adds_rows]
+        current = [alias for alias, part in adding if not part.moved_back]
+        for alias, part in adding:
+            rows = _moved_rows(alias, part, names, current) if part.moved_back else (
+                exp.select(*(_output(name) for name in names)).from_(alias)
+            )
+            every = rows if every is None else exp.union(every, rows, distinct=True)
         query = exp.select(*(_output(name, _KEYS) for name in names), *columns).from_(_KEYS)
     else:
         query = exp.select(*columns)
@@ -1088,6 +1092,17 @@ def _joined(
 def _moved_key(name: str, part: _Part) -> exp.Expr:
     key = _output(name, _KEYS)
     return exp.cast(key - part.moved_back[name], "date") if name in part.moved_back else key
+
+
+def _moved_rows(alias: str, part: _Part, names: list[str], current: list[str]) -> exp.Select:
+    """비교 기간의 집계에 있는 차원값을 원래 기간의 행으로 되돌린다. 되돌아오지 않는 날(1월 31일의 한 달 뒤)은 뺀다."""
+    [(time, interval)] = part.moved_back.items()
+    now = exp.cast(_output(time) + interval, "date")
+    periods = [exp.select(_output(time)).from_(name) for name in current]
+    shown = exp.union(*periods, distinct=True) if len(periods) > 1 else periods[0]
+    return exp.select(*(now.as_(name, quoted=True) if name == time else _output(name) for name in names)).from_(
+        alias
+    ).where(now.isin(query=shown), exp.cast(now - interval, "date").eq(_output(time)))
 
 
 def _shown_time(day: exp.Expr, grain: Grain) -> exp.Expr:

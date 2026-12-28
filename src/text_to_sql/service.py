@@ -18,11 +18,13 @@ from text_to_sql.catalog import dimension_values, system_prompt
 from text_to_sql.compiler import Compiled, compile_ir
 from text_to_sql.dialog import Turn, resolve_response, turn_of
 from text_to_sql.execute import fetch_within
+from text_to_sql.ir import IR
 from text_to_sql.llm import LLM, InvalidResponse, StoppedEarly, parse
 from text_to_sql.llm_http import APIFailed
 from text_to_sql.ontology import Ontology
 from text_to_sql.response import RESPONSE, Answer, Clarification, GlossaryTerm, Rejection, Response, response_problems
 from text_to_sql.signed import InvalidDialog, Said, read_signed, sign
+from text_to_sql.values import Grain
 
 MAX_TURNS = 5
 MAX_ROWS = 1000
@@ -34,11 +36,15 @@ _log = logging.getLogger(__name__)
 
 
 class Column(BaseModel):
-    """`empty`는 이 열의 빈 값을 보일 이름이다. 데이터가 없는 기간의 행에 남은 빈 값에는 맞지 않는다."""
+    """`empty`는 이 열의 빈 값을 보일 이름이다. 데이터가 없는 기간의 행에 남은 빈 값에는 맞지 않는다.
+
+    `grain`은 날짜를 묶은 단위이고 시간 차원에만 있다.
+    """
 
     title: str
     kind: Literal["dimension", "metric"]
     empty: str | None = None
+    grain: Grain | None = None
 
 
 class Table(BaseModel):
@@ -143,7 +149,7 @@ class Service:
         match response:
             case Answer():
                 compiled = compile_ir(response.ir, self.ontology)
-                table = _table(compiled, self._run(compiled.sql()))
+                table = _table(compiled, self._run(compiled.sql()), response.ir)
                 cut = f"결과가 {table.row_count:,}행이라 앞의 {MAX_ROWS:,}행만 보인다."
                 return Answered(
                     dialog=dialog,
@@ -183,12 +189,15 @@ class Service:
                 yield TermToClarify(term=item.term, question=item.question, options=item.options)
 
 
-def _table(compiled: Compiled, found: Sequence[tuple[object, ...]]) -> Table:
+def _table(compiled: Compiled, found: Sequence[tuple[object, ...]], ir: IR) -> Table:
     names, _ = compiled.shown(found)
     titles, rows = compiled.displayed(found)
     keys = len(names) - len(compiled.column_displays(len(names)))
+    grains = [getattr(dimension, "grain", None) for dimension in ir.dimensions]
+    if len(grains) != keys:
+        grains = [None] * keys
     columns = [
-        Column(title=title, kind="dimension", empty=compiled.null_labels.get(name))
+        Column(title=title, kind="dimension", empty=compiled.null_labels.get(name), grain=grains[place])
         if place < keys else Column(title=title, kind="metric")
         for place, (name, title) in enumerate(zip(names, titles, strict=True))
     ]

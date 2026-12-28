@@ -1154,6 +1154,34 @@ PREVIOUS_MONTH_CASES = [
         WHERE day >= '2018-02-01' AND day < '2018-03-01'""",
         "DAY(day) <= 28", "DAY(day) <> 28",
     ),
+    Case(
+        "every_day_compared_with_the_last_day_of_the_month_before_keeps_its_row",
+        {"metrics": [{"id": "order_count"}, {"id": "order_count", "name": "before", "calc": [PREVIOUS_BY_MONTH]}],
+         "dimensions": [{"id": "customer_state"}, {"id": "purchase_date", "grain": "day", "name": "day"}],
+         "filters": [during("2018-03-01", "2018-04-01")]},
+        """, m AS (SELECT customer_state, CAST(purchased_at AS DATE) AS day, COUNT(*) AS v FROM d GROUP BY 1, 2),
+        p AS (SELECT customer_state, g.day, v FROM m JOIN (
+            SELECT CAST(UNNEST(GENERATE_SERIES(DATE '2018-03-01', DATE '2018-03-31', INTERVAL 1 DAY)) AS DATE) AS day
+        ) g ON {} = m.day)
+        SELECT customer_state, day, COALESCE(m.v, 0), COALESCE(p.v, 0) FROM m FULL JOIN p USING (customer_state, day)
+        WHERE day >= '2018-03-01' AND day < '2018-04-01'""",
+        "CAST(g.day - INTERVAL 1 MONTH AS DATE)", "g.day - 28",
+    ),
+    Case(
+        "a_quarter_with_a_metric_split_by_its_own_dimension",
+        {"metrics": [
+            {"id": "order_count", "name": "before", "split_by": {"customer_state": "seller_state"},
+             "calc": [PREVIOUS_BY_MONTH | {"unit": "quarter"}]}],
+         "dimensions": [{"id": "customer_state"}, {"id": "purchase_date", "grain": "quarter", "name": "q"}],
+         "filters": [during("2017-01-01", "2018-01-01")]},
+        """, s AS (SELECT seller_state AS k, CAST(q + INTERVAL 3 MONTH AS DATE) AS q, COUNT(DISTINCT order_id) AS v
+            FROM i GROUP BY 1, 2),
+        n AS (SELECT seller_state AS k, q, 0 AS v FROM i GROUP BY 1, 2),
+        keys AS (SELECT k, q FROM n UNION SELECT k, q FROM {})
+        SELECT k, q, COALESCE(s.v, 0) FROM keys LEFT JOIN s USING (k, q)
+        WHERE q >= '2017-01-01' AND q < '2018-01-01'""",
+        "s", "n",
+    ),
 ]
 HIDDEN_CASES = [
     Case(

@@ -163,14 +163,15 @@ class Compiled:
     def displayed(self, rows: Sequence[tuple[object, ...]]) -> tuple[list[str], list[tuple[object, ...]]]:
         """`query`를 실행한 행을 질문이 정한 단위와 자릿수로 바꾼, 사용자에게 보일 열 이름과 행."""
         names, shown = self.shown(rows)
-        if self.spread is None:
-            displays = [*[None] * self.dimensions, *self.displays]
-        else:
-            keys = self.dimensions - 1
-            displays = [*[None] * keys, *self.displays * (len(names) - keys)]
+        metrics = self.column_displays(len(names))
+        displays = [*[None] * (len(names) - len(metrics)), *metrics]
         return [display_name(name, item) for name, item in zip(names, displays, strict=True)], [
             tuple(display_value(value, item) for value, item in zip(row, displays, strict=True)) for row in shown
         ]
+
+    def column_displays(self, width: int) -> list[Display | None]:
+        """`shown`이 낸 `width`개 열 가운데 지표 열마다의 표시. 열로 펼치면 지표 하나가 여러 열이 된다."""
+        return self.displays if self.spread is None else self.displays * (width - self.dimensions + 1)
 
     def shown(self, rows: Sequence[tuple[object, ...]]) -> tuple[list[str], list[tuple[object, ...]]]:
         """`query`를 실행한 행으로 만든, 보일 열 이름과 행."""
@@ -1112,14 +1113,16 @@ def _moved_key(name: str, part: _Part) -> exp.Expr:
 
 
 def _moved_rows(alias: str, part: _Part, names: list[str], current: list[str]) -> exp.Select:
-    """비교 기간의 집계에 있는 차원값을 원래 기간의 행으로 되돌린다. 되돌아오지 않는 날(1월 31일의 한 달 뒤)은 뺀다."""
+    """비교 기간의 집계에 있는 차원값을, 그 기간과 비교하는 원래 기간마다 한 행으로 낸다.
+
+    2월 28일의 값은 3월 28~31일이 모두 비교하므로 네 행이 되고, 1월 31일과 비교하는 날은 없어 행이 없다."""
     [(time, interval)] = part.moved_back.items()
-    now = exp.cast(_output(time) + interval, "date")
-    periods = [exp.select(_output(time)).from_(name) for name in current]
+    periods = [exp.select(_output(time)).distinct().from_(name) for name in current]
     shown = exp.union(*periods, distinct=True) if len(periods) > 1 else periods[0]
-    return exp.select(*(now.as_(name, quoted=True) if name == time else _output(name) for name in names)).from_(
-        alias
-    ).where(now.isin(query=shown), exp.cast(now - interval, "date").eq(_output(time)))
+    now = _output(time, "periods")
+    return exp.select(*(now if name == time else _output(name, alias) for name in names)).from_(alias).join(
+        shown.subquery("periods"), on=exp.cast(now - interval, "date").eq(_output(time, alias))
+    )
 
 
 def _shown_time(day: exp.Expr, grain: Grain) -> exp.Expr:

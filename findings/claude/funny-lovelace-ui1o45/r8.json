@@ -1,0 +1,11 @@
+{"task": "claude/funny-lovelace-ui1o45", "round": 8, "commit": "008d1c14348b2f536233244071a59756ac23ad45", "date": "2026-12-28",
+ "evaluator": "code-evaluator", "rubric": ".claude/rubrics/code.md",
+ "inputs": ["src/text_to_sql/roles.py", "src/text_to_sql/screen.py", "src/text_to_sql/service.py", "tests/test_roles.py", "tests/test_screen.py", "web/src/a2ui-kit/README.md", "web/src/a2ui-kit/charts.tsx", "web/src/a2ui-kit/csv.test.ts", "web/src/a2ui-kit/csv.ts", "web/src/a2ui-kit/donut.tsx", "web/src/a2ui-kit/download.ts", "web/src/a2ui-kit/save-svg.tsx", "web/src/a2ui-kit/table.tsx", "web/src/a2ui-kit/ui/LICENSE", "web/src/app/globals.css", "web/src/catalog/catalog.tsx", "web/src/examples/saved.json"],
+ "findings": [
+  {"id": "F1", "item": "new", "severity": "must", "file": "web/src/a2ui-kit/table.tsx", "line": 114, "summary": "CSV의 합계 행을 total로만 만들고 제목 옆에 보이는 whole은 쓰지 않아, 합계를 함께 물은 두 차원 결과(totals가 all인 월별 결제 수단별 결제 금액)의 가로세로 표는 화면에 합계가 있는데 CSV에는 없어, 행과 합계를 담는다는 기준을 어긴다."},
+  {"id": "F2", "item": "new", "severity": "must", "file": "src/text_to_sql/roles.py", "line": 50, "summary": "has_mean이 ir.having이 있기만 하면 거짓이라 차원 값으로 기간을 고른 결과(2018년만 having으로 남긴 월별 주문 수와 전월 대비 증감)의 주문 수 선에도 평균선이 없어, 지표나 개수로 기간을 고른 결과만 뺀다는 기준과 다르다."},
+  {"id": "F3", "item": "new", "severity": "should", "file": "src/text_to_sql/screen.py", "line": 586, "summary": "_ordered는 _values가 오름차순이라고 보고 뒤집는데 할부 횟수 같은 수 차원과 이름을 붙인 구간은 _values가 처음 나온 순서로 내므로, 할부 횟수 내림차순으로 물은 할부 횟수별 결제 수단별 결과는 SQL이 이미 내림차순으로 준 것이 다시 뒤집혀 오름차순 표가 된다."},
+  {"id": "F4", "item": "new", "severity": "should", "file": "src/text_to_sql/screen.py", "line": 284, "summary": "직전 F5가 기본 이름의 구간에서만 풀려, labels로 이름을 정한 구간(소액, 중간, 고액), 개체의 등급(A, B, C나 ntile), 개체마다 센 수로 나눈 결과는 order_by가 없으면 여전히 SQL이 낸 임의의 순서로 표와 막대에 놓인다."},
+  {"id": "F5", "item": "new", "severity": "should", "file": "src/text_to_sql/roles.py", "line": 44, "summary": "makes_whole이 나누는 차원 자체에 건 filters를 보지 않아, 고객 주를 SP와 RJ로 거른 주별 주문 수도 두 주의 합을 '전체'로 적은 도넛이 되고 비율이 전체 주문에서의 비중처럼 읽힌다."},
+  {"id": "F6", "item": "new", "severity": "should", "file": "web/src/a2ui-kit/charts.tsx", "line": 277, "summary": "평균값을 소수 첫째 자리로 줄여 적어, 백만 단위로 바꿔 달라고 한 작은 월 매출처럼 평균이 0.04인 결과는 표가 둘째 자리까지 보이는데도 범례에 0으로 나온다."}
+ ]}

@@ -69,6 +69,10 @@ CASES = [
     Case("as_filter", {"metrics": [{"id": "order_count"}],
                        "filters": [{"kind": "dimension", "dimension": gap("next"), "op": "<=", "value": 30}]},
          "SELECT COUNT(*) FROM o WHERE next <= 30"),
+    Case("averaged_per_customer_first",
+         {"metrics": [{"aggregate": "avg", "per": "customer", "name": "gap", "of": {
+             "metric": {"aggregate": "avg", "per": "order", "of": gap("next")}}}]},
+         "SELECT AVG(own) FROM (SELECT c, AVG(next) AS own FROM p GROUP BY 1)"),
     Case("inside_a_customer_filter",
          {"metrics": [{"id": "customer_count"}],
           "filters": [{"kind": "metric", "metric": "order_count", "per": "customer", "op": ">=", "value": 1,
@@ -127,7 +131,7 @@ def test_schema_refuses(case: Refused) -> None:
 
 DELIVERED = {"start": "delivered_date", "end": "delivered_date", "unit": "day", "neighbor": "next"}
 REFUSED = [
-    Refused({**mean("next"), "per": "customer"}, "per order"),
+    Refused({**mean("next"), "per": "customer"}, "EntityMetric"),
     Refused({**mean("next"), "of": {"elapsed": DELIVERED}}, "purchase_date"),
 ]
 

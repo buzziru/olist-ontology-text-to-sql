@@ -440,13 +440,14 @@ def ir_value_problems(ir: IR, ontology: Ontology) -> Iterator[str]:
             dimension = ontology.dimensions[metric.of.id]
             if not isinstance(dimension, NumberDimension) or not dimension.aggregatable:
                 yield f"{metric.ref}: {metric.of.id}은 크기를 더하거나 평균할 수 있는 값이 아니라 집계하지 못한다"
+        collects = isinstance(metric, ValueAggregate) and metric.aggregate != "count_distinct"
+        collect = "질문이 이 단위로 세면 per는 두고 of에 EntityMetric을 적어 먼저 하나로 모은다. " if collects else ""
         if metric.of.between_purchases and metric.per != ontology.rules[VALID_ORDER.rule].scope.concept:
-            yield f"{metric.ref}: 이웃한 구매 사이의 기간은 per order로 집계한다. 같은 날의 주문은 한 번만 센다"
+            fix = "구매마다 한 번씩 세려면 per를 order로 둔다. 같은 날의 주문은 한 번만 센다"
+            yield f"{metric.ref}: 이웃한 구매 사이의 기간은 구매마다 하나다. {collect}{fix}"
         elif value_fan_outs(metric.of, metric.per, ontology):
             fix = "값마다 한 번씩 세려면 per를 값이 속한 개체로 둔다"
-            if metric.aggregate != "count_distinct":
-                fix = f"질문이 이 단위로 세면 per는 두고 of에 EntityMetric을 적어 먼저 하나로 모은다. {fix}"
-            yield f"{metric.ref}: {metric.per} 하나에 값이 여럿이라 하나로 정해지지 않는다. {fix}"
+            yield f"{metric.ref}: {metric.per} 하나에 값이 여럿이라 하나로 정해지지 않는다. {collect}{fix}"
 
 
 def ir_per_problems(ir: IR, ontology: Ontology) -> Iterator[str]:

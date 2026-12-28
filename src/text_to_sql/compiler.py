@@ -27,7 +27,7 @@ from text_to_sql.aggregate import (
     with_value,
     without_value,
 )
-from text_to_sql.conditions import conditions_of
+from text_to_sql.conditions import conditions_of, measured_title, titles_of
 from text_to_sql.display import display_name, display_value
 from text_to_sql.grouped import grouped_names, grouped_split, with_grouped
 from text_to_sql.ir import (
@@ -136,7 +136,8 @@ class SpreadColumn:
 
 @dataclass(frozen=True)
 class Compiled:
-    """`columns`는 결과 열의 이름이고 앞의 `dimensions`개가 차원이다.
+    """`columns`는 IR이 결과 열을 가리키는 이름이고 앞의 `dimensions`개가 차원이다. `titles`는 그 이름마다 사용자에게
+    보일 제목이다.
 
     `null_labels`는 빈 값이 NULL로 남는 차원 열과, 그 값을 보일 때 쓸 이름이다. 데이터가 없는 기간의 행에도 NULL이
     남지만 이 이름으로 부르지 않는다. `has_total`이면 마지막 행이 합계다.
@@ -152,6 +153,7 @@ class Compiled:
 
     query: exp.Select
     columns: list[str]
+    titles: dict[str, str]
     dimensions: int
     null_labels: dict[str, str]
     has_total: bool
@@ -167,6 +169,8 @@ class Compiled:
     def displayed(self, rows: Sequence[tuple[object, ...]]) -> tuple[list[str], list[tuple[object, ...]]]:
         """`query`를 실행한 행을 질문이 정한 단위와 자릿수로 바꾼, 사용자에게 보일 열 이름과 행."""
         names, shown = self.shown(rows)
+        named = len(names) if self.spread is None else self.dimensions - 1
+        names = [*(self.titles.get(name, name) for name in names[:named]), *names[named:]]
         metrics = self.column_displays(len(names))
         keys = len(names) - len(metrics)
         displays = [*[None] * keys, *metrics]
@@ -351,17 +355,25 @@ def compile_ir(ir: IR, ontology: Ontology) -> Compiled:
     ir = _without_blank_groups(_without_needless_total(ir, ontology))
     query, table, columns = _query_of(ir, ontology)
     before = _results_before(ir, ontology)
+    titles = titles_of(asked, ontology)
     return Compiled(
         query=_with_results(query, before),
         columns=columns,
+        titles=titles,
         dimensions=len(table.names),
         null_labels=table.null_labels(),
         has_total=ir.totals is not None,
-        basis=basis_of(ir, ontology),
+        basis=basis_of(ir, titles, ontology),
         conditions=conditions_of(asked, ontology),
         notes=notes_of(ir, ontology),
-        without_values=[replace(item, query=_with_results(item.query, before)) for item in table.without_values],
-        left_out=[replace(item, query=_with_results(item.query, before)) for item in _left_out(ir, asked, ontology)],
+        without_values=[
+            replace(item, column=titles[item.column], query=_with_results(item.query, before))
+            for item in table.without_values
+        ],
+        left_out=[
+            replace(item, column=titles[item.column], query=_with_results(item.query, before))
+            for item in _left_out(ir, asked, ontology)
+        ],
         displays=[metric.display for metric in ir.shown_metrics],
         units=[unit_of(metric, ontology) for metric in ir.shown_metrics],
         spread=table.spread_column(),
@@ -1061,7 +1073,8 @@ def _without_values(
         label, key = ontology.dimensions[metric.of.id].null_label, (metric.ref, change is not None)
         if label is not None and key not in found:
             query = without_value(metric, use, ontology)
-            found[key] = WithoutValue(column, metric.ref, label, row_concept(metric.per, ontology), change, query)
+            name = metric.ref if isinstance(metric, ValueAggregate) else measured_title(metric, ontology)
+            found[key] = WithoutValue(column, name, label, row_concept(metric.per, ontology), change, query)
     return list(found.values())
 
 

@@ -58,9 +58,9 @@ def ask(question: str, system: str, llm: LLM, ontology: Ontology, before: Sequen
     def resolved(response: Response) -> Response:
         return resolve_response(response, before, ontology)[0]
 
-    def check(response: Response, *, names: bool = True) -> list[str]:
+    def check(response: Response) -> list[str]:
         found, problems = resolve_response(response, before, ontology)
-        return problems or response_problems(found, ontology, names=names)
+        return problems or response_problems(found, ontology)
 
     def confirm(response: Response) -> list[str]:
         found, problems = resolve_response(response, before, ontology)
@@ -71,7 +71,6 @@ def ask(question: str, system: str, llm: LLM, ontology: Ontology, before: Sequen
         llm,
         _RESPONSE,
         check,
-        lambda response: check(response, names=False),
         confirm,
         lambda first, again, doubts: changes_not_asked(resolved(first), resolved(again), doubts, ontology),
     )
@@ -93,13 +92,11 @@ def ask_checked[T](
     llm: LLM,
     schema: TypeAdapter[T],
     check: Callable[[T], list[str]],
-    recheck: Callable[[T], list[str]] | None = None,
     confirm: Callable[[T], list[str]] = lambda _: [],
     compare: Callable[[T, T, list[str]], list[str]] = lambda *_: [],
 ) -> Reply[T]:
     """`check`의 문제나 `confirm`의 되짚을 점이 있으면 알려 주고 다시 받는다.
 
-    다시 받은 응답은 `recheck`로 검증하고, 주지 않으면 `check`로 검증한다.
     검증에 걸린 응답은 한 번만 다시 받는다. 다시 받아 통과한 응답에 새로 되짚을 점이 있으면 한 번 더
     받는다.
     검증을 통과한 응답을 되짚다가 응답이 끊기거나 API 오류가 나면 통과한 응답을 쓴다. 되짚은 응답이
@@ -119,7 +116,7 @@ def ask_checked[T](
         turns = [Message("assistant", last.raw)] if last.raw else []
         messages = [*messages, *turns, Message("user", _again(last.problems, doubts))]
         try:
-            again = _attempt(messages, llm, schema, recheck or check)
+            again = _attempt(messages, llm, schema, check)
         except (StoppedEarly, *API_ERRORS):
             if last.problems:
                 raise

@@ -582,7 +582,7 @@ def _check_distinct(dimensions: list[Dimension]) -> None:
         raise ValueError(f"내용이 같은 차원이 두 번 있다: {repeated}. 한 개체 안의 짝은 IR로 적지 못한다")
 
 
-_VALUE_AGGREGATES = {
+AGGREGATE_NAMES = {
     "avg": "평균", "median": "중앙값", "min": "최솟값", "max": "최댓값", "count_distinct": "가짓수",
     "percentile": "백분위수",
 }
@@ -601,7 +601,7 @@ class _ValueSummary(_Model):
     @property
     def summary(self) -> str:
         """모으는 방식의 이름."""
-        return _VALUE_AGGREGATES[self.aggregate] if self.at is None else f"하위 {self.at:g}% 위치의 값"
+        return AGGREGATE_NAMES[self.aggregate] if self.at is None else f"하위 {self.at:g}% 위치의 값"
 
 
 def _check_plain(value: DimensionRef) -> None:

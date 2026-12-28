@@ -1802,7 +1802,7 @@ EMPTY_CASES = [
     ),
     EmptyCase(
         "나눌 가짓수", {"metrics": [{"id": "order_count", "calc": [OF_ITEMS]}]}, "order_item", EMPTY_ITEMS,
-        name="product_category의 가짓수",
+        name="상품 카테고리의 가짓수",
     ),
     EmptyCase(
         "통째로 옮긴 비교 기간",
@@ -1822,7 +1822,7 @@ EMPTY_CASES = [
     EmptyCase(
         "나눌 가짓수의 비교 기간",
         {"metrics": [{"id": "order_count", "name": "value_count", "calc": [OF_ITEMS, YEARLY]}], "filters": [HALF]},
-        "order_item", f"{EMPTY_ITEMS} AND {IN_HALF}", name="product_category의 가짓수",
+        "order_item", f"{EMPTY_ITEMS} AND {IN_HALF}", name="상품 카테고리의 가짓수",
         before=f"{EMPTY_ITEMS} AND {IN_HALF_BEFORE}",
     ),
     EmptyCase(
@@ -1835,7 +1835,7 @@ EMPTY_CASES = [
         {"metrics": [{"id": "product_amount", "name": "value_count", "calc": [
             OF_ITEMS, {**FREIGHT, "split_by": {"customer_state": None}},
         ]}], "dimensions": [STATE]},
-        "order_item", EMPTY_ITEMS, name="product_category의 가짓수",
+        "order_item", EMPTY_ITEMS, name="상품 카테고리의 가짓수",
     ),
 ]
 
@@ -1857,7 +1857,7 @@ def test_counts_with_the_same_name_are_told_apart_by_their_column() -> None:
         {"id": "order_count", "calc": [OF_ITEMS]},
         {"id": "order_count", "name": "in_2017", "calc": [{**OF_ITEMS, "filters": [YEAR]}], "filters": [YEAR]},
     ]}).without_values
-    assert [empty.column for empty in found] == ["order_count", "in_2017"]
+    assert [empty.column for empty in found] == ["주문 수 ÷ 상품 카테고리의 가짓수", "in_2017"]
 
 
 def test_values_that_are_never_empty_are_not_reported() -> None:
@@ -2098,22 +2098,22 @@ BASIS_CASES = {
         ["배송 완료 주문"],
     ),
     "every_status": BasisCase([ALL_ORDERS, {"id": "customer_count", "orders": "all"}], ["모든 상태의 주문"]),
-    "both": BasisCase([ALL_ORDERS, DELIVERED_ORDERS], ["order_count: 모든 상태의 주문", "delivered: 배송 완료 주문"]),
+    "both": BasisCase([ALL_ORDERS, DELIVERED_ORDERS], ["주문 수: 모든 상태의 주문", "delivered: 배송 완료 주문"]),
     "minus_another_basis": BasisCase(
         [{**ALL_ORDERS, "calc": [{"type": "minus", "metric": "order_count"}]}],
-        ["order_count: 모든 상태의 주문과 배송 완료 주문"],
+        ["주문 수 (모든 상태의 주문) - 주문 수: 모든 상태의 주문과 배송 완료 주문"],
     ),
     "cities_of_orders": BasisCase([counted("customer_city", "order")], ["배송 완료 주문"]),
     "products_in_the_catalog": BasisCase([{"id": "product_count"}], []),
     "catalog_beside_orders": BasisCase(
-        [{"id": "product_count"}, {"id": "order_count"}], ["order_count: 배송 완료 주문"],
+        [{"id": "product_count"}, {"id": "order_count"}], ["주문 수: 배송 완료 주문"],
     ),
     "chosen_status": BasisCase([{**ALL_ORDERS, "filters": [CANCELED]}], ["조건으로 고른 상태의 주문"]),
     "chosen_rule": BasisCase([{**ALL_ORDERS, "filters": [IN_PROGRESS]}], ["조건으로 고른 상태의 주문"]),
     "chosen_status_is_delivered": BasisCase([{**ALL_ORDERS, "filters": [DELIVERED]}], ["배송 완료 주문"]),
     "share_of_a_status": BasisCase(
         [{**ALL_ORDERS, "filters": [CANCELED], "calc": [{"type": "divide", "metric": "order_count", "orders": "all"}]}],
-        ["order_count: 조건으로 고른 상태의 주문과 모든 상태의 주문"],
+        ["주문 수 (주문 상태: canceled) ÷ 주문 수: 조건으로 고른 상태의 주문과 모든 상태의 주문"],
     ),
     "value_computed_from_orders": BasisCase([
         {"aggregate": "avg", "of": {"id": "purchase_date_count"}, "per": "customer", "name": "purchase_dates"},

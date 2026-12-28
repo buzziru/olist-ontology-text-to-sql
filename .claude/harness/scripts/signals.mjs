@@ -5,8 +5,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { projectRoot, queuePath, findingsDir, readQueue, parseArgs, normPath } from './lib.mjs';
 
-// 작업마다 앞 PR 뒤부터 이 PR까지의 라운드를 묶는다. 브랜치 이름을 다시 쓴 작업도 PR마다 나뉜다.
-// 라운드 없이 다시 연 pr 줄은 앞 줄을 대신한다.
+// 라운드를 PR마다 묶는다. 브랜치 이름을 다시 쓴 작업은 pr 줄의 start(브랜치를 시작한 때)로 나눈다.
+// start 전에 돈 라운드는 앞 PR의 것이다. 앞 PR을 열기 전에 시작한 pr 줄은 같은 PR을 다시 연 것이라 앞 줄에 합친다.
+// 뒤에 pr 줄이 없는 라운드는 앞 PR의 것인지 아직 열지 않은 작업의 것인지 알 수 없어, at이 빈 줄로 따로 낸다.
 function prsOf(es) {
   const open = new Map();
   const last = new Map();
@@ -14,17 +15,26 @@ function prsOf(es) {
   for (const e of es) {
     if (!e.at) continue;
     if (e.kind === 'round') {
-      if (!open.has(e.task)) open.set(e.task, new Map());
-      open.get(e.task).set(e.n, e);
+      if (!open.has(e.task)) open.set(e.task, []);
+      open.get(e.task).push(e);
     } else if (e.kind === 'pr') {
-      const rounds = open.get(e.task);
-      if (!rounds && last.has(e.task)) { Object.assign(last.get(e.task), { at: e.at, harness: e.harness }); continue; }
-      const pr = { task: e.task, at: e.at, harness: e.harness, rounds: [...(rounds?.values() ?? [])].sort((x, y) => x.n - y.n) };
+      const rounds = open.get(e.task) ?? [];
+      open.delete(e.task);
+      const before = last.get(e.task);
+      if (before && (e.start ? e.start <= before.at : !rounds.length)) {
+        before.rounds.push(...rounds);
+        Object.assign(before, { at: e.at, harness: e.harness });
+        continue;
+      }
+      const isEarlier = (r) => Boolean(before && e.start && r.at < e.start);
+      before?.rounds.push(...rounds.filter(isEarlier));
+      const pr = { task: e.task, at: e.at, harness: e.harness, rounds: rounds.filter((r) => !isEarlier(r)) };
       prs.push(pr);
       last.set(e.task, pr);
-      open.delete(e.task);
     }
   }
+  for (const [task, rounds] of open) prs.push({ task, at: '', harness: false, rounds });
+  for (const pr of prs) pr.rounds = [...new Map(pr.rounds.map((r) => [r.n, r])).values()].sort((x, y) => x.n - y.n);
   return prs;
 }
 // 3-6 회고 알림: 마지막 retro 뒤의 작업 PR(harness false)을 센다.
@@ -55,7 +65,7 @@ if (cmd === 'session') {
   // 라운드마다의 must와 should 수. 기록이 없으면 -.
   const counts = (rounds, k) => rounds.map((r) => r.counts?.[k] ?? '?').join(',') || '-';
   console.log('date\ttask\tmust\tshould');
-  for (const p of prsOf(entries())) console.log([p.at.slice(0, 10), p.task, counts(p.rounds, 0), counts(p.rounds, 1)].join('\t'));
+  for (const p of prsOf(entries())) console.log([p.at.slice(0, 10) || 'PR 기록 없음', p.task, counts(p.rounds, 0), counts(p.rounds, 1)].join('\t'));
 } else {
   process.stderr.write('사용법: signals.mjs session | prs\n');
   process.exit(1);

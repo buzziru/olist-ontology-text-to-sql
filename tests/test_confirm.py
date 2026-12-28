@@ -183,6 +183,9 @@ CASES = {
         {**YEAR, "dimension": "first_purchase_date", "end": "2017-02-01"}]}, 0),
     "코호트 하나를 고른 값": Asked({"metrics": CUSTOMERS, "dimensions": [COHORT, *MONTHS], "filters": [
         {"kind": "dimension", "dimension": COHORT, "op": "=", "value": "2017-01-01"}]}, 0),
+    "이름을 붙인 코호트 하나를 고른 값": Asked({
+        "metrics": CUSTOMERS, "dimensions": [{**COHORT, "name": "cohort"}, *MONTHS],
+        "filters": [{"kind": "dimension", "dimension": COHORT, "op": "=", "value": "2017-01-01"}]}, 0),
     "코호트 여럿을 남긴 기간": Asked({"metrics": CUSTOMERS, "dimensions": [COHORT, MONTHS_LATER], "filters": [
         {**YEAR, "dimension": "first_purchase_date"}]}, 1),
     "판매자 코호트": Asked({"metrics": PRODUCTS, "dimensions": [SELLER_COHORT, *MONTHS]}, 1),

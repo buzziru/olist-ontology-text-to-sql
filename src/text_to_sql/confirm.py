@@ -276,7 +276,7 @@ def _is_one_group(start: Dimension, ir: IR, ontology: Ontology) -> bool:
     assert isinstance(start, DimensionRef)
     unit = PeriodUnit(start.grain or "day")
     for condition in ir.filters:
-        if isinstance(condition, DimensionFilter) and condition.op == "=" and condition.dimension == start:
+        if isinstance(condition, DimensionFilter) and condition.op == "=" and condition.dimension.has_same_value(start):
             return True
         if isinstance(condition, TimeRangeFilter) and condition.dimension == start.id:
             first, end = time_bounds(condition, ontology)

@@ -1,0 +1,7 @@
+{"task": "claude/funny-lovelace-ui1o45", "round": 9, "commit": "26395d351f1b3f2bc76bf6ed8aba4be171594e61", "date": "2026-12-28",
+ "evaluator": "code-evaluator", "rubric": ".claude/rubrics/code.md",
+ "inputs": ["src/text_to_sql/roles.py", "src/text_to_sql/screen.py", "tests/test_roles.py", "tests/test_screen.py", "web/src/a2ui-kit/csv.test.ts", "web/src/a2ui-kit/csv.ts", "web/src/a2ui-kit/donut.tsx", "web/src/a2ui-kit/table.tsx", "web/src/catalog/catalog.tsx", "web/src/examples/saved.json"],
+ "findings": [
+  {"id": "F1", "item": "new", "severity": "must", "file": "src/text_to_sql/service.py", "line": 230, "summary": "CSV의 원천인 Table.rows가 앞의 1,000행에서 잘려, 1,000행이 넘는 결과(고객 도시별 주문 수에 totals)는 CSV에 1,000행만 들어가고 합계 행은 전체 값이라, 조회 결과를 모두 담는다는 기준과 다르다."},
+  {"id": "F2", "item": "new", "severity": "must", "file": "src/text_to_sql/roles.py", "line": 37, "summary": "makes_whole이 전체 값을 되풀이하는 null뿐 아니라 다른 차원으로 바꾼 split_by까지 빼, 첫 지표가 split_by로 customer_state를 seller_state로 바꾸고 SP, RJ, MG로 거른 상품 매출이면 더해서 전체가 되는데도 막대로 그려져, 더하면 전체가 되는 범주 2~8개는 도넛이라는 기준과 다르다."}
+ ]}

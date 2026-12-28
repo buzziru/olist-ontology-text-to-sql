@@ -1,0 +1,6 @@
+{"task": "claude/funny-lovelace-ui1o45", "round": 2, "commit": "94aab989a7297a5002cdc97bebd5874026fa246c", "date": "2026-12-28",
+ "evaluator": "code-evaluator", "rubric": ".claude/rubrics/code.md",
+ "inputs": ["src/text_to_sql/llm_http.py", "tests/test_llm_http.py"],
+ "findings": [
+  {"id": "F1", "item": "new", "severity": "should", "file": "src/text_to_sql/llm_http.py", "line": 49, "summary": "1분 상한은 한 번의 대기에만 걸려, retry-after: 60이 되풀이되면 최대 다섯 번 300초를 기다리므로 r4의 F3이 적은 Cloud Run 요청 제한 120초를 여전히 넘어 사용자가 안내를 받지 못한다(SDK도 상한이 사실상 없었으므로 이번 변경으로 생긴 문제는 아니다)."}
+ ]}

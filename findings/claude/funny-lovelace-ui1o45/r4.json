@@ -1,0 +1,9 @@
+{"task": "claude/funny-lovelace-ui1o45", "round": 1, "commit": "73cd016153a64f995ad03ae3971448a561898306", "date": "2026-12-28",
+ "evaluator": "code-evaluator", "rubric": ".claude/rubrics/code.md",
+ "inputs": ["src/text_to_sql/ask.py", "src/text_to_sql/llm.py", "src/text_to_sql/llm_http.py", "src/text_to_sql/service.py", "tests/test_ask.py", "tests/test_llm.py", "tests/test_llm_http.py"],
+ "findings": [
+  {"id": "F1", "item": "new", "severity": "must", "file": "src/text_to_sql/llm_http.py", "line": 38, "summary": "키 끝에 줄바꿈이 든 채로 비밀 값이 등록되면(예: echo로 올린 새 버전) h11이 'Illegal header value' 뒤에 Authorization 값 전체를 붙인 LocalProtocolError를 내고, 그 문구가 APIFailed에 들어가 service.py의 _log.exception으로 서버 로그에 키가 남는다(setup.sh로 올린 키에는 줄바꿈이 없다)."},
+  {"id": "F2", "item": "new", "severity": "must", "file": "src/text_to_sql/llm_http.py", "line": 37, "summary": "본문의 압축이 깨진 답이 오면 httpx2.DecodingError가 나는데 이것은 TransportError가 아니라 RequestError의 하위라 잡히지 않고, 다시 부르지도 안내로 답하지도 않고 500이 되어 '끝내 실패한 것은 지금처럼 안내로 답한다'는 기준과 어긋난다(SDK는 모든 예외를 연결 오류로 감싸 다시 불렀다)."},
+  {"id": "F3", "item": "new", "severity": "should", "file": "src/text_to_sql/llm_http.py", "line": 65, "summary": "retry-after를 상한 없이 따라, 120초를 넘는 값이 오면 Cloud Run의 요청 제한(deploy.yml의 --timeout=120)에 먼저 걸려 사용자가 안내를 받지 못하고 스레드는 계속 잠든다(캐시에 남은 SDK도 상한이 사실상 없어 이번 변경으로 생긴 문제는 아니다)."},
+  {"id": "F4", "item": "new", "severity": "should", "file": "src/text_to_sql/llm_http.py", "line": 17, "summary": "APIFailed의 docstring은 오류 응답과 연결 실패만 적었지만, 성공 응답의 모양이 `reply`와 다를 때도 이 예외가 난다."}
+ ]}

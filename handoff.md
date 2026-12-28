@@ -4,7 +4,7 @@
 
 ## 지금 상태
 
-- PR 81(백엔드)까지 병합됐다(`main`은 `3b2352d`). PR 2(Cloud Run 배포)를 `claude/funny-lovelace-ui1o45`에서 하고 있다. 첫 배포와 방문자 구분 확인, 평가와 검토를 마쳤다. 콜드 스타트를 재면 `_workspace/tmp/claude/funny-lovelace-ui1o45/body.md`로 PR을 연다. 공개 주소는 `https://demo-api-845319709726.us-central1.run.app`이다. 병합 뒤 사용자가 `deploy/setup.sh`를 한 번 더 돌려야 배포가 `main`으로 제한된다.
+- PR 81(백엔드)까지 병합됐다(`main`은 `3b2352d`). PR 2(Cloud Run 배포)를 `claude/funny-lovelace-ui1o45`에서 하고 있다. GitHub PR 82로 열었고 사용자의 확인과 병합을 기다린다. 공개 주소는 `https://demo-api-845319709726.us-central1.run.app`이다. 병합 뒤 사용자가 `deploy/setup.sh`를 한 번 더 돌려야 배포가 `main`으로 제한된다.
 - Google Cloud 프로젝트 id는 `olist-ontology`, 데모의 Claude 키는 개발에 쓰는 키와 같은 것(둘 다 사용자 결정).
 - 저장소 이름은 `buzziru/olist-ontology-text-to-sql`이지만 이 클라우드 세션의 `gh api`는 `buzziru/text-to-sql`을 쓴다.
 
@@ -20,6 +20,10 @@
    - 조회는 참조한 테이블마다 최소 10MB로 세고 월 1TiB까지 무료다.
 
 조사 기록: `_workspace/reads/main/deploy_vercel_gcp.md`, `deploy_others.md`, `deploy_hosts.md`.
+
+## 다음 작업 PR에서 먼저 볼 것
+
+- 콜드 스타트가 9.3초, 38.7초였다(2026-12-28, 두 번). 로컬 1GiB 컨테이너는 2.2초다. 원인을 모른다. 시작 단계마다의 시간을 로그로 남겨 어디가 긴지 보고(모듈 import, DB 파일 읽기, `dimension_values`, Firestore 연결), 그 뒤에 고친다. 이 세션에는 Cloud Run 로그를 읽을 권한이 없다.
 
 ## PR 2의 기준
 

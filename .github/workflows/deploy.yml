@@ -2,7 +2,7 @@ name: 데모 백엔드 배포
 
 on:
   push:
-    branches: [main]
+    branches: [main, claude/funny-lovelace-ui1o45]
     paths: [src/**, ontology/**, sql/**, .claude/cloud/prepare.sh, pyproject.toml, uv.lock, Dockerfile, .dockerignore, .github/workflows/deploy.yml]
   workflow_dispatch:
 

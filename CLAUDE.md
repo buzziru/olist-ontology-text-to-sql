@@ -18,7 +18,8 @@ uv run python scripts/column_usage.py    # gold 컬럼마다 쓰이는 곳
 uv run python scripts/session_usage.py <세션 기록 jsonl>   # 메인의 도구 결과와 이어진 조회의 크기
 uv run python scripts/ask.py <질문> --model <모델>   # LLM의 응답, SQL, 결과, 비용. 키가 있어야 한다(아래 키 절)
 uv run python scripts/evaluate.py --model <모델>   # 개발용 평가셋을 IR 방식으로 세 번 돌려 채점하고 eval/runs/에 기록
-uv run python scripts/show_compiled.py <문항 id>   # 정답 SQL과 컴파일한 SQL, 두 결과
+uv run python scripts/show_compiled.py <문항 id>   # 정답 SQL과 컴파일한 SQL, 두 결과. 평가셋에 없는 IR은 --ir <파일>
+uv run python scripts/show_answers.py <측정 파일>   # 틀린 답과 정답이 다른 칸. --against로 다른 측정과 비교, --regrade로 지금 코드로 다시 채점
 uv run python scripts/show_prompt.py <파일>   # LLM이 받는 글 전체를 파일로. LLM은 부르지 않는다
 uv run python scripts/compiled_snapshot.py save|compare <파일>   # 원천이나 컴파일러를 바꾸기 전후의 결과와 조인 수 비교
 uv run ruff check                # lint와 빠진 타입 선언(노트북 제외)

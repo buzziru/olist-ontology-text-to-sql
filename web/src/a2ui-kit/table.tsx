@@ -16,7 +16,9 @@ import {
   useTable,
 } from "@tanstack/react-table";
 import type { ColumnDef } from "@tanstack/react-table";
-import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, ChevronsUpDown, Search } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, ChevronsUpDown, Download, Search } from "lucide-react";
+import { toCsv } from "./csv";
+import { download } from "./download";
 import { formatNumber, hasFraction } from "./format";
 import { Button } from "./ui/button";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "./ui/table";
@@ -107,15 +109,19 @@ export function DataTable({ columns, rows, total, title, whole }: Props) {
   const from = filtered === 0 ? 0 : pageIndex * size + 1;
   const to = Math.min(filtered, (pageIndex + 1) * size);
   const showPager = rows.length > size;
+  const save = () => {
+    const shown = table.getSortedRowModel().rows.map((row) => columns.map((c) => row.original[c.key]));
+    const last = total && !searched ? [columns.map((c, i) => total[c.key] ?? (i === 0 ? "합계" : null))] : [];
+    download(title, "csv", toCsv([columns.map((c) => c.label), ...shown, ...last]));
+  };
 
   return (
     <div className="a2-card flex w-full min-w-0 flex-col overflow-hidden">
-      {title || showPager ? (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5">
           {title ? <h3 className="text-[13px] font-semibold">{title}</h3> : null}
           {whole !== null ? <span className="text-[13px] text-muted-foreground">합계 {formatNumber(whole)}</span> : null}
           {showPager ? (
-        <label className="relative -mr-1 ml-auto w-56 max-w-full">
+        <label className="relative ml-auto w-56 max-w-full">
           <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
           <input
             type="search"
@@ -127,8 +133,11 @@ export function DataTable({ columns, rows, total, title, whole }: Props) {
           />
         </label>
           ) : null}
+          <Button variant="ghost" size="sm" className={cn("-mr-2", !showPager && "ml-auto")} onClick={save}>
+            <Download />
+            CSV
+          </Button>
         </div>
-      ) : null}
       <div className="min-w-0">
         <Table className="text-[14px]">
           <TableHeader>

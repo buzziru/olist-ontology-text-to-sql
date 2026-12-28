@@ -5,7 +5,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "check": "tsc --noEmit"
+    "check": "tsc --noEmit && node --test \"src/**/*.test.ts\""
   },
   "dependencies": {
     "@a2ui/react": "0.17.3",

@@ -68,6 +68,11 @@ METRICS = {
     "다른 차원으로 나눈 값": Titled(
         {"id": "seller_count", "split_by": {"customer_state": "seller_state"}}, "판매자 수 (판매자 주(State) 기준)"),
     "상위 개체": Titled(amount(top={"per": "seller", "n": 3}), "상품 매출 (행마다 값이 큰 판매자 3개만)"),
+    "이름 칸에 id를 적은 값의 평균": Titled(
+        {"aggregate": "avg", "of": {"id": "item_price"}, "per": "order_item", "name": "item_price"}, "상품 가격의 평균"),
+    "이름 칸에 id를 적은 개체마다의 평균": Titled(
+        {"aggregate": "avg", "of": {"metric": "order_count"}, "per": "customer", "name": "order_count"},
+        "고객마다 구한 주문 수의 평균"),
     "기간마다의 평균": Titled(
         {"id": "order_count", "each": {"dimension": "purchase_date", "grain": "month", "stat": "avg"}},
         "주문 수의 월별 평균", filters=[IN_2017]),
@@ -78,6 +83,32 @@ METRICS = {
 def test_metric_without_a_name_gets_a_title(case: Titled) -> None:
     ir = IR.model_validate({"metrics": [case.metric], "dimensions": case.dimensions, "filters": case.filters})
     assert titles_of(ir, ONTOLOGY)[ir.metrics[0].ref] == case.title
+
+
+class Together(NamedTuple):
+    metrics: list[Item]
+    titles: list[str]
+
+
+SAME_TITLE = {
+    "LLM이 적은 이름과 같음": Together(
+        [{"id": "order_count", "orders": "all", "name": "주문 수"}, {"id": "order_count"}],
+        ["주문 수", "주문 수 (배송 완료 주문)"]),
+    "지은 쪽이 모든 상태의 주문": Together(
+        [{"id": "order_count", "name": "주문 수"}, {"id": "order_count", "orders": "all"}],
+        ["주문 수", "주문 수 (모든 상태의 주문)"]),
+    "세는 주문을 붙여도 같음": Together(
+        [{"id": "order_count", "filters": [IN_2017], "name": "주문 수"},
+         {"id": "order_count", "filters": [CANCELED], "orders": "all", "name": "주문 수 (배송 완료 주문)"},
+         {"id": "order_count"}],
+        ["주문 수", "주문 수 (배송 완료 주문)", "주문 수 2"]),
+}
+
+
+@pytest.mark.parametrize("case", SAME_TITLE.values(), ids=SAME_TITLE.keys())
+def test_titles_of_one_result_differ(case: Together) -> None:
+    ir = IR.model_validate({"metrics": case.metrics, "dimensions": [{**STATE, "name": "주"}]})
+    assert list(titles_of(ir, ONTOLOGY).values()) == ["주", *case.titles]
 
 
 def test_value_that_is_not_split_says_so() -> None:
@@ -97,11 +128,18 @@ DIMENSIONS = {
     "별칭이 있는 단위": Grouped({"id": "purchase_date", "grain": "day"}, ["주문일"]),
     "별칭이 없는 단위": Grouped({"id": "purchase_date", "grain": "year"}, ["구매 시점(연도)"]),
     "구간": Grouped({"id": "payment_installments", "bins": [2, 6]}, ["할부 횟수 구간"]),
+    "함께 나누는 차원": Grouped({"id": "customer_city"}, ["고객 도시", "고객 주(State)"]),
+    "이름을 적고 함께 나누는 차원": Grouped({"id": "seller_city", "name": "도시"}, ["도시", "판매자 주(State)"]),
+    "이름 칸에 id를 적은 개체 묶음": Grouped(
+        {"metric": "order_count", "per": "customer", "name": "order_count"}, ["고객별 주문 수"]),
+    "이름 칸에 id를 적은 개체 구간": Grouped(
+        {"metric": "product_amount", "per": "customer", "bins": [100], "name": "product_amount"}, ["고객별 상품 매출 구간"]),
+    "이름을 적은 짝": Grouped({"pair": "product", "name": "상품"}, ["상품", "상품_2"]),
     "이름 칸에 id를 적은 짝": Grouped({"pair": "product", "name": "product"}, ["상품 1", "상품 2"]),
 }
 
 
 @pytest.mark.parametrize("case", DIMENSIONS.values(), ids=DIMENSIONS.keys())
 def test_dimension_without_a_name_gets_a_title(case: Grouped) -> None:
-    ir = IR.model_validate({"metrics": [{"id": "order_count"}], "dimensions": [case.dimension]})
-    assert [title for title in titles_of(ir, ONTOLOGY).values() if title != "주문 수"] == case.titles
+    ir = IR.model_validate({"metrics": [{"id": "customer_count"}], "dimensions": [case.dimension]})
+    assert list(titles_of(ir, ONTOLOGY).values()) == [*case.titles, "고객 수"]

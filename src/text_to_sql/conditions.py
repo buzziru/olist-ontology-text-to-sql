@@ -2,7 +2,9 @@
 
 from collections.abc import Iterator
 from datetime import timedelta
+from itertools import chain, count
 
+from text_to_sql.grouped import with_grouped
 from text_to_sql.ir import (
     AGGREGATE_NAMES,
     IR,
@@ -66,23 +68,55 @@ _ELAPSED = {
 
 
 def titles_of(ir: IR, ontology: Ontology) -> dict[str, str]:
-    """지표와 차원의 참조 이름마다 사용자에게 보일 열 제목.
+    """결과 열의 참조 이름마다 사용자에게 보일 제목. `group_with`로 함께 나누는 차원과 짝의 둘째 열도 든다.
 
     LLM이 적은 `name`이 있으면 그것을 쓴다. 없거나 온톨로지의 id를 적었으면 온톨로지의 별칭에 계산과 그 열에만 걸린
-    조건을 붙여 짓는다.
+    조건을 붙여 짓는다. 지은 제목이 다른 제목과 같으면 세는 주문을, 그래도 같으면 번호를 붙인다.
     """
+    dimensions = with_grouped(ir.dimensions, ontology)
     ids = {*ontology.metrics, *ontology.dimensions}
-    titles = {ref.ref: ref.ref for ref in (*ir.dimensions, *ir.metrics)}
-    for ref in ir.dimensions:
-        if isinstance(ref, DimensionRef) and ref.ref in ids:
-            titles[ref.ref] = _dimension(ref, ontology) + (" 구간" if ref.bins else "")
-        if isinstance(ref, PairDimension) and ref.ref in ids:
-            label = label_of(ontology.dimensions[ref.pair])
-            titles |= {ref.ref: f"{label} 1", SecondOfPair(pair=ref.pair, name=ref.name).ref: f"{label} 2"}
+    unnamed = {ref.ref for ref in (*dimensions, *ir.metrics) if ref.ref in ids}
+    unnamed |= {ref.ref for ref in dimensions if isinstance(ref, SecondOfPair) and ref.name in ids}
+    refs = [ref.ref for ref in (*dimensions, *ir.metrics)]
+    titles = {ref: ref for ref in refs if ref not in unnamed}
+    for ref in dimensions:
+        if ref.ref in unnamed:
+            titles[ref.ref] = _told_apart(_dimension_title(ref, ontology), [], titles)
     for metric in ir.metrics:
-        if isinstance(metric, MetricRef) and metric.ref in ids:
-            titles[metric.ref] = _metric_title(metric, ir, titles, ontology)
-    return titles
+        if metric.ref in unnamed:
+            title = (
+                _metric_title(metric, ir, titles, ontology) if isinstance(metric, MetricRef)
+                else _value_title(metric, ontology)
+            )
+            orders = "모든 상태의 주문" if metric.orders == "all" else "배송 완료 주문"
+            titles[metric.ref] = _told_apart(title, [orders], titles)
+    return {ref: titles[ref] for ref in refs}
+
+
+def _told_apart(title: str, more: list[str], titles: dict[str, str]) -> str:
+    taken = set(titles.values())
+    choices = chain([title], (f"{title} ({part})" for part in more), (f"{title} {n}" for n in count(2)))
+    return next(choice for choice in choices if choice not in taken)
+
+
+def _dimension_title(ref: Dimension, ontology: Ontology) -> str:
+    match ref:
+        case DimensionRef():
+            return _dimension(ref, ontology) + (" 구간" if ref.bins else "")
+        case EntityDimension():
+            made = " 구간" if ref.bins or ref.top_percent else " 등급" if ref.ntile or ref.cumulative_share else ""
+            return f"{_entity(ref.per, ontology)}별 {_per_entity(ref, ontology)[0]}{made}"
+        case SecondOfPair():
+            return f"{label_of(ontology.dimensions[ref.pair])} 2"
+        case PairDimension():
+            return f"{label_of(ontology.dimensions[ref.pair])} 1"
+
+
+def _value_title(metric: ValueAggregate, ontology: Ontology) -> str:
+    if not isinstance(metric.of, EntityMetric):
+        return measured_title(metric, ontology)
+    value, _ = _per_entity(metric.of, ontology)
+    return f"{_entity(metric.per, ontology)}마다 구한 {value}의 {metric.summary}"
 
 
 def _metric_title(metric: MetricRef, ir: IR, titles: dict[str, str], ontology: Ontology) -> str:

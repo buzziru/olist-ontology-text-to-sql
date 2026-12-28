@@ -91,8 +91,8 @@ class WithoutValue:
     """가짓수에 넣지 않은 빈 값. `query`는 값이 빈 `per` 개체의 수를 한 행으로 내고, `label`은 그 빈 값의 이름이다.
 
     결과에 나온 행이 아니라 조건에 맞는 전체에서 센다. `column`은 가짓수를 쓴 결과 열이고, `name`은 그 열의 이름이거나
-    `divide`로 나눌 가짓수의 `ValueDivisor.ref`다. `change`가 있으면 그 계산이 비교하는 기간에서 센 것이다. 두 기간은
-    겹칠 수 있어 수를 더하지 않는다.
+    `divide`로 나눌 가짓수의 이름이다. `compile_ir`이 낸 것의 `column`은 사용자에게 보일 제목이다. `change`가 있으면
+    그 계산이 비교하는 기간에서 센 것이다. 두 기간은 겹칠 수 있어 수를 더하지 않는다.
     """
 
     column: str
@@ -108,7 +108,7 @@ class LeftOut:
     """값이 비어 결과에서 뺀 대상. 구간으로 나눈 차원과, IR의 `filters`나 `having`에 `is_not_null`을 적은 차원에서
     뺀다. `query`는 그 수를 한 행으로 낸다.
 
-    `column`은 그 수를 센 지표 열이다. 지표마다 조건이 달라 수가 다르면 지표마다 하나씩 있다.
+    `column`은 그 수를 센 지표 열이고, `compile_ir`이 낸 것은 사용자에게 보일 제목이다. 지표마다 조건이 달라 수가 다르면 지표마다 하나씩 있다.
     """
 
     column: str
@@ -170,7 +170,7 @@ class Compiled:
         """`query`를 실행한 행을 질문이 정한 단위와 자릿수로 바꾼, 사용자에게 보일 열 이름과 행."""
         names, shown = self.shown(rows)
         named = len(names) if self.spread is None else self.dimensions - 1
-        names = [*(self.titles.get(name, name) for name in names[:named]), *names[named:]]
+        names = [*(self.titles[name] for name in names[:named]), *names[named:]]
         metrics = self.column_displays(len(names))
         keys = len(names) - len(metrics)
         displays = [*[None] * keys, *metrics]
@@ -185,7 +185,7 @@ class Compiled:
         return self.displays if self.spread is None else self.displays * (width - self.dimensions + 1)
 
     def shown(self, rows: Sequence[tuple[object, ...]]) -> tuple[list[str], list[tuple[object, ...]]]:
-        """`query`를 실행한 행으로 만든, 보일 열 이름과 행."""
+        """`query`를 실행한 행으로 만든 행과, IR이 가리키는 열 이름."""
         if self.spread is None:
             return self.columns, list(rows)
         place = self.spread.place

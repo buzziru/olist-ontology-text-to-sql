@@ -494,7 +494,7 @@ def days_between(start: str, end: str) -> DimensionRef:
     return DimensionRef(elapsed=Elapsed(start=start, end=end, unit=PeriodUnit.DAY))
 
 
-def average(per: str, of: DimensionRef, orders: OrderScope = "delivered") -> IR:
+def average(per: Per, of: DimensionRef, orders: OrderScope = "delivered") -> IR:
     value = ValueAggregate(aggregate="avg", per=per, of=of, name="value", orders=orders)
     return IR(metrics=[value])
 
@@ -510,6 +510,7 @@ SCORE = DimensionRef(id="review_score")
 RECENCY = DimensionRef(id="recency_days")
 STREAK = DimensionRef(id="seller_longest_streak")
 APPROVAL_TO_CARRIER = days_between("approved_date", "carrier_date")
+LIMIT_TO_CARRIER = days_between("shipping_limit_date", "carrier_date")
 FIRST_TO_EACH_PURCHASE = days_between("first_purchase_date", "purchase_date")
 FIRST_TO_LAST_PURCHASE = days_between("first_purchase_date", "last_purchase_date")
 SEVERAL_PER_CUSTOMER = "customer 하나에 값이 여럿"
@@ -532,6 +533,9 @@ VALUES = [
     Value("고객마다 주문의 기간", "customer", APPROVAL_TO_CARRIER, SEVERAL_PER_CUSTOMER),
     Value("고객마다 첫 구매부터 구매까지", "customer", FIRST_TO_EACH_PURCHASE, SEVERAL_PER_CUSTOMER),
     Value("주문마다 판매자의 수치", "order", STREAK, "order 하나에 값이 여럿"),
+    Value("상품 항목마다 발송 기한부터 인계까지", "order_item", LIMIT_TO_CARRIER, None),
+    Value("주문마다 발송 기한부터 인계까지", "order", LIMIT_TO_CARRIER, "order 하나에 값이 여럿"),
+    Value("판매자마다 발송 기한부터 인계까지", "seller", LIMIT_TO_CARRIER, "seller 하나에 값이 여럿"),
 ]
 
 
@@ -565,6 +569,19 @@ def test_counted_value_is_a_category_and_single_per_entity(case: Value) -> None:
         problems = list(ir_value_problems(ir, ONTOLOGY))
         assert len(problems) == (case.rejected is not None), problems
         assert all(case.rejected in problem for problem in problems if case.rejected)
+
+
+def test_value_single_per_pair_of_entities() -> None:
+    """발송 기한은 주문과 판매자마다 하나다. 여러 개체를 적을 수 있는 자리에서만 그 조합을 알린다."""
+    assert list(ir_value_problems(average(["order", "seller"], LIMIT_TO_CARRIER), ONTOLOGY)) == []
+    assert list(ir_value_problems(average(["seller", "order"], LIMIT_TO_CARRIER), ONTOLOGY)) == []
+    [other_pair] = ir_value_problems(average(["order", "product"], LIMIT_TO_CARRIER), ONTOLOGY)
+    [order] = ir_value_problems(average("order", LIMIT_TO_CARRIER), ONTOLOGY)
+    [score] = ir_value_problems(average("customer", SCORE), ONTOLOGY)
+    divide = Divide(type="divide", metric=ValueDivisor(aggregate="avg", per="order", of=LIMIT_TO_CARRIER))
+    [divided] = ir_value_problems(IR(metrics=[MetricRef(id="order_count", name="value", calc=[divide])]), ONTOLOGY)
+    pair = "[order, seller]마다 값이 하나"
+    assert [pair in problem for problem in (other_pair, order, score, divided)] == [True, True, False, False]
 
 
 def test_many_values_keep_the_counted_unit() -> None:

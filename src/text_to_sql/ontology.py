@@ -74,6 +74,7 @@ class Attribute(_Model):
     aliases: list[Text] = []
     value_domain: list[DomainValue] = []
     merges_same_day: bool = False
+    one_per: Annotated[list[Id], Field(min_length=2)] | None = None
 
     @model_validator(mode="after")
     def _only_numbers_have_a_unit(self) -> Self:
@@ -549,6 +550,13 @@ class Ontology:
         source = self.dimensions[dimension].source
         return None if isinstance(source, RuleRef) else self.concepts[source.concept].attribute(source.attribute).unit
 
+    def one_per(self, dimension: str) -> list[str] | None:
+        """차원의 값이 하나로 정해지는 개체의 조합. 속성에 적었을 때만 있다."""
+        source = self.dimensions[dimension].source
+        if isinstance(source, RuleRef):
+            return None
+        return self.concepts[source.concept].attribute(source.attribute).one_per
+
     def dimension_concept(self, dimension: str) -> str:
         """차원이 속한 개념. 규칙을 원천으로 쓰면 규칙의 개념이다."""
         source = self.dimensions[dimension].source
@@ -745,6 +753,8 @@ def _missing_in_concepts(ontology: Ontology) -> Iterator[str]:
         if len(_attributes(id_, ontology)) != len(item.attributes):
             yield f"{id_}: 속성 id가 겹친다"
         yield from _missing_attributes(id_, id_, item.identity.attribute, ontology)
+        for attribute in item.attributes:
+            yield from _missing(f"{id_}.{attribute.id}", attribute.one_per or [], ontology.concepts)
     for id_, item in ontology.relationships.items():
         yield from _missing(id_, [item.source, item.target], ontology.concepts)
         if isinstance(item.mapping, ViaMapping):

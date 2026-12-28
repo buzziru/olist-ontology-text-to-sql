@@ -55,6 +55,7 @@ from text_to_sql.joins import (
     releases_orders,
     releases_values,
     row_concept,
+    single_value_per,
     value_fan_outs,
 )
 from text_to_sql.ontology import (
@@ -446,7 +447,10 @@ def ir_value_problems(ir: IR, ontology: Ontology) -> Iterator[str]:
             fix = "구매마다 한 번씩 세려면 per를 order로 둔다. 같은 날의 주문은 한 번만 센다"
             yield f"{metric.ref}: 이웃한 구매 사이의 기간은 구매마다 하나다. {collect}{fix}"
         elif value_fan_outs(metric.of, metric.per, ontology):
+            single = single_value_per(metric.of, ontology) if isinstance(metric, ValueAggregate) else None
             fix = "값마다 한 번씩 세려면 per를 값이 속한 개체로 둔다"
+            if single is not None:
+                fix += f". [{', '.join(single)}]마다 값이 하나이므로, 그 조합마다 한 번씩 세려면 per에 둘 다 적는다"
             yield f"{metric.ref}: {metric.per} 하나에 값이 여럿이라 하나로 정해지지 않는다. {collect}{fix}"
 
 

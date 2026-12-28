@@ -4,14 +4,14 @@
 
 ## 지금 상태
 
-- PR 80까지 병합됐다(`main`은 `01c21aa`). 6단계(배포)의 PR 1(백엔드)을 `claude/funny-lovelace-ui1o45`에서 하고 있다.
+- PR 80까지 병합됐다(`main`은 `01c21aa`). 6단계(배포)의 PR 1(백엔드)은 GitHub PR 81로 열었고(`claude/funny-lovelace-ui1o45`) 사용자의 확인과 병합을 기다린다. 다음은 PR 2(Cloud Run 배포)다.
 - 저장소 이름은 `buzziru/olist-ontology-text-to-sql`이지만 이 클라우드 세션의 `gh api`는 `buzziru/text-to-sql`을 쓴다.
 
 ## 배포 계획(사용자 승인 2026-12-28)
 
 구성은 Vercel(Next.js) → Cloud Run(FastAPI, 최소 인스턴스 0) → LLM API다. DB는 처음에 gold만 담은 DuckDB 파일을 함께 싣고 PR 4에서 BigQuery로 바꾼다. 주기적으로 깨우지 않고 콜드 스타트를 화면에 안내한다. Databricks는 뺀다.
 
-1. PR 1 백엔드(진행 중)
+1. PR 1 백엔드(GitHub PR 81, 병합 대기)
 2. PR 2 Cloud Run 배포: 프로젝트, 결제 계정, 지출 상한, 키 등록은 사용자가 한다. 자동 배포, 옛 이미지 삭제, 콜드 스타트 측정은 Claude가 한다. 키와 데이터를 올리기 전에 묻는다. Cloud Run이 `X-Forwarded-For`의 끝에 실제 IP를 붙이는지 확인한다.
 3. PR 3 프런트엔드: 화면 앞부분을 먼저 보이고 피드백을 받는다. 기준과 조건을 둘 곳, 데이터가 없는 기간의 행을 보일 방법, 요약을 어떻게 만들지 정한다.
 4. PR 4 BigQuery: bronze, silver, gold를 모두 올리고 서버 계정에는 gold 읽기 권한만 준다. 하루 조회량 상한을 건다. 평가셋 SQL의 결과가 DuckDB와 같아야 한다.
@@ -32,6 +32,11 @@
 - 조건 줄과 안내에 LLM이 이름 칸에 적은 id가 보이지 않는다(PR 80 F1, F2).
 - 다른 worktree에서 동시에 시작한 측정도 첫 답을 차례로 받는다.
 - 이어지는 질문의 안내문이 `split_by`를 쓸 때의 예외를 적는다(PR 80 r1 F5).
+
+## 다음 작업 PR에 함께 넣을 것
+
+- PR 1 평가 r2 F1: 약 2018년보다 긴 기간의 월평균이 잘린 시작부터 달을 세고, 잘렸다는 안내가 없다(`periods.py`의 `moved_back`).
+- PR 1 평가 r2 F2: 먼 과거와 비교할 때 말일과 비교했다는 틀린 안내가 나온다(`notes.py:331`).
 
 ## 다음에 측정하면 볼 것
 

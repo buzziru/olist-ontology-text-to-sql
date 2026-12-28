@@ -5,6 +5,7 @@
 !ontology
 !sql
 !data/served.duckdb
+src/load_data.py
 **/__pycache__
 **/*.egg-info
 **/CLAUDE.md

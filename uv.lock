@@ -2087,9 +2087,7 @@ dependencies = [
     { name = "duckdb" },
     { name = "fastapi" },
     { name = "google-cloud-firestore" },
-    { name = "numpy" },
     { name = "openai" },
-    { name = "pandas" },
     { name = "pydantic" },
     { name = "python-dotenv" },
     { name = "pyyaml" },
@@ -2100,6 +2098,7 @@ dependencies = [
 [package.dev-dependencies]
 dev = [
     { name = "ipykernel" },
+    { name = "pandas" },
     { name = "pyright" },
     { name = "pytest" },
     { name = "pytest-xdist" },
@@ -2113,9 +2112,7 @@ requires-dist = [
     { name = "duckdb", specifier = ">=2.0.1" },
     { name = "fastapi", specifier = ">=0.169.1" },
     { name = "google-cloud-firestore", specifier = ">=2.34.3" },
-    { name = "numpy", specifier = ">=2.5.5" },
     { name = "openai", specifier = ">=3.76.1" },
-    { name = "pandas", specifier = ">=3.1.2" },
     { name = "pydantic", specifier = ">=2.13" },
     { name = "python-dotenv", specifier = ">=1.2.4" },
     { name = "pyyaml", specifier = ">=6.0.4" },
@@ -2126,6 +2123,7 @@ requires-dist = [
 [package.metadata.requires-dev]
 dev = [
     { name = "ipykernel", specifier = ">=7.4.0" },
+    { name = "pandas", specifier = ">=3.1.2" },
     { name = "pyright", specifier = ">=1.1.414" },
     { name = "pytest", specifier = ">=9.2.0" },
     { name = "pytest-xdist", specifier = ">=3.9.0" },

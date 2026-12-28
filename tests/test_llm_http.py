@@ -1,5 +1,7 @@
 """LLM API의 답과 실패를 다루는 방법."""
 
+import socket
+import traceback
 from collections.abc import Callable, Iterator
 
 import httpx2
@@ -14,6 +16,11 @@ class Reply(BaseModel):
 
 
 OK = httpx2.Response(200, json={"a": 1})
+
+
+class Broken(httpx2.SyncByteStream):
+    def __iter__(self) -> Iterator[bytes]:
+        yield b"not gzip"
 
 
 def endpoint(answers: list[httpx2.Response | Exception], slept: list[float]) -> tuple[Endpoint, Callable[[], int]]:
@@ -39,6 +46,7 @@ TEMPORARY = {
     "529": httpx2.Response(529),
     "서버가 다시 보내라고 함": httpx2.Response(400, headers={"x-should-retry": "true"}),
     "끊김": httpx2.ConnectError("끊김"),
+    "압축이 깨진 답": httpx2.Response(200, headers={"content-encoding": "gzip"}, stream=Broken()),
     "시간 초과": httpx2.ReadTimeout("시간 초과"),
 }
 
@@ -86,6 +94,25 @@ def test_waits_as_long_as_the_server_says() -> None:
     assert slept == [7]
 
 
+def test_does_not_wait_longer_than_a_minute() -> None:
+    slept: list[float] = []
+    server, sent = endpoint([httpx2.Response(429, headers={"retry-after": "61"}), OK], slept)
+    with pytest.raises(APIFailed, match="429"):
+        server.post({}, Reply)
+    assert (sent(), slept) == (1, [])
+
+
 def test_key_is_not_shown() -> None:
     server, _ = endpoint([], [])
     assert server.key not in repr(server)
+
+
+def test_key_that_cannot_be_sent_is_not_shown_in_the_failure() -> None:
+    slept: list[float] = []
+    with socket.create_server(("127.0.0.1", 0)) as listening:
+        url = f"http://127.0.0.1:{listening.getsockname()[1]}"
+        server = Endpoint(url, "key-in-test\n", client=httpx2.Client(trust_env=False), sleep=slept.append)
+        with pytest.raises(APIFailed) as failed:
+            server.post({}, Reply)
+    assert "key-in-test" not in "".join(traceback.format_exception(failed.value))
+    assert slept == []

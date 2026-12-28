@@ -1,4 +1,4 @@
-"""LLM API에 JSON을 보내고 받는다. 제공사의 SDK는 불러오는 데 몇 초가 걸려 서버가 켜지는 시간을 늘린다."""
+"""LLM API에 JSON을 보내고 받는다."""
 
 import random
 import time
@@ -10,16 +10,20 @@ from pydantic import BaseModel, ValidationError
 
 _RETRIES = 5
 _FIRST_DELAY, _MAX_DELAY = 0.5, 8.0
+_MAX_TOLD_DELAY = 60
 _TIMEOUT = httpx2.Timeout(600, connect=5)
 
 
 class APIFailed(Exception):
-    """API가 오류로 답했거나 연결되지 않았다."""
+    """API가 오류나 모양이 다른 답을 보냈거나, 보내고 받지 못했다. 문구에 키가 들지 않는다."""
 
 
 @dataclass
 class Endpoint:
-    """한 제공사의 API. 잠시 뒤에 될 수 있는 실패는 다섯 번까지 다시 보낸다."""
+    """한 제공사의 API. 잠시 뒤에 될 수 있는 실패는 다섯 번까지 다시 보낸다.
+
+    서버가 1분 넘게 기다리라고 하면 다시 보내지 않는다.
+    """
 
     url: str
     key: str = field(repr=False)
@@ -34,15 +38,18 @@ class Endpoint:
         while True:
             try:
                 response = self.client.post(self.url, json=body, headers=headers)
-            except httpx2.TransportError as error:
-                response, failure = None, APIFailed(f"{type(error).__name__}: {error}")
+            except httpx2.RequestError as error:
+                failure, delay = APIFailed(type(error).__name__), _backoff(attempt)
+                again = not isinstance(error, httpx2.LocalProtocolError)
             else:
                 if response.is_success:
                     return _read(response, reply)
                 failure = APIFailed(f"{response.status_code}: {response.text[:500]}")
-            if attempt == _RETRIES or (response is not None and not _temporary(response)):
+                delay = _told_delay(response) or _backoff(attempt)
+                again = _temporary(response) and delay <= _MAX_TOLD_DELAY
+            if attempt == _RETRIES or not again:
                 raise failure
-            self.sleep(_delay(attempt, response))
+            self.sleep(delay)
             attempt += 1
 
 
@@ -60,8 +67,10 @@ def _temporary(response: httpx2.Response) -> bool:
     return response.status_code in (408, 409, 429) or response.status_code >= 500
 
 
-def _delay(attempt: int, response: httpx2.Response | None) -> float:
-    told = response.headers.get("retry-after", "") if response is not None else ""
-    if told.isdecimal() and int(told) > 0:
-        return int(told)
-    return min(_FIRST_DELAY * 2 ** attempt, _MAX_DELAY) * random.uniform(0.75, 1)
+def _told_delay(response: httpx2.Response) -> int:
+    told = response.headers.get("retry-after", "")
+    return int(told) if told.isdecimal() else 0
+
+
+def _backoff(attempt: int) -> float:
+    return min(_FIRST_DELAY * 2**attempt, _MAX_DELAY) * random.uniform(0.75, 1)

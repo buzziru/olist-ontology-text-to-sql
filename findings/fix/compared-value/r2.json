@@ -1,0 +1,7 @@
+{"task": "fix/compared-value", "round": 2, "commit": "c44689591c616905724d3c0d9bb1978d506afaaa", "date": "2026-12-28",
+ "evaluator": "code-evaluator", "rubric": ".claude/rubrics/code.md",
+ "inputs": ["eval/dialogs/dev.jsonl", "scripts/evaluate.py", "src/text_to_sql/compiler.py", "src/text_to_sql/conditions.py", "src/text_to_sql/confirm.py", "tests/test_confirm.py", "tests/test_measurements.py", "tests/test_titles.py"],
+ "findings": [
+  {"id": "F1", "item": "new", "severity": "should", "file": "src/text_to_sql/conditions.py", "line": 272, "summary": "_entity_group이 지은 제목 대신 ref.name을 써서, 고객별 주문 수로 나누는 차원의 name에 order_count를 적으면 열 제목은 '고객별 주문 수'인데 조건 줄은 'order_count: 고객별 주문 수'로 id가 보인다(1라운드 F6이 조건에는 남음)."},
+  {"id": "F2", "item": "new", "severity": "should", "file": "src/text_to_sql/notes.py", "line": 130, "summary": "_overlap_notes가 ValueAggregate의 metric.name을 그대로 써서, 주별 카테고리 가짓수(count_distinct, of product_category)의 name에 product_category를 적으면 열 제목은 지은 것인데 안내 줄에는 id가 보인다(1라운드 F6과 같은 원인)."}
+ ]}

@@ -1,7 +1,7 @@
 """IR에 적힌 조건을 사용자가 읽을 말로 옮긴다. 질문을 잘못 옮긴 IR을 답에서 알아보게 하려는 것이다."""
 
 from collections.abc import Iterator
-from datetime import timedelta
+from datetime import date, timedelta
 from itertools import chain, count
 
 from text_to_sql.grouped import with_grouped
@@ -383,8 +383,10 @@ def _range(item: TimeRangeFilter, ontology: Ontology) -> str:
     parts = [f"{start}부터"] if start is not None else []
     if end is not None:
         parts.append(f"{end - timedelta(days=1)}까지")
-    last = f" (최근 {item.last.n}{_UNITS[item.last.unit]})" if item.last is not None else ""
-    return " ".join(parts) + last
+    if item.last is None:
+        return " ".join(parts)
+    cut = " 가운데 날짜로 적을 수 있는 기간" if start == date.min else ""
+    return f"{' '.join(parts)} (최근 {item.last.n}{_UNITS[item.last.unit]}{cut})"
 
 
 def _compared(op: Op, value: object, ref: Dimension | None, ontology: Ontology) -> str:

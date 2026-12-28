@@ -2229,6 +2229,14 @@ def test_comparison_with_the_last_day_is_noted(case: MonthEndCase) -> None:
     assert result.notes == expected
 
 
+def test_comparison_cut_at_the_first_date_is_not_noted() -> None:
+    change = {**CHANGE, "shift": 3000, "unit": "year"}
+    result = compiled({
+        "metrics": [{"id": "order_count", "calc": [change]}], "filters": [during("2018-03-15", "2018-03-20")],
+    })
+    assert result.notes == []
+
+
 class WeekCase(NamedTuple):
     query: dict[str, Any]
     filters: list[dict[str, Any]]

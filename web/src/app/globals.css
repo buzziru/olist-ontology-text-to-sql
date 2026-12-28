@@ -360,20 +360,44 @@ button svg {
 }
 
 .waiting {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   color: var(--ink-2);
-  animation: breathe 1.6s ease-in-out infinite alternate;
 }
 
-@keyframes breathe {
+.spinner {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--rule);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: turn 0.8s linear infinite;
+}
+
+@keyframes turn {
   to {
-    opacity: 0.45;
+    transform: rotate(360deg);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .waiting {
+  .spinner {
     animation: none;
   }
+}
+
+.again {
+  margin-top: 12px;
+  padding: 6px 14px;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  color: var(--accent);
+}
+
+.again:hover {
+  background: var(--hover);
 }
 
 .a2-card {

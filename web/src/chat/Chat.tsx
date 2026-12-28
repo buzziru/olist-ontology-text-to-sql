@@ -3,7 +3,7 @@
 import dynamic from 'next/dynamic';
 import {useEffect, useRef, useState} from 'react';
 import {EXAMPLES, type Example} from '@/examples/examples';
-import {ask, wake} from './api';
+import {ask, Refused, wake} from './api';
 import {Composer} from './Composer';
 import {load, save, type Session, type Turn} from './sessions';
 import {Sidebar} from './Sidebar';
@@ -11,6 +11,8 @@ import {Sidebar} from './Sidebar';
 const Answer = dynamic(() => import('./Answer').then(module => module.Answer), {ssr: false});
 
 type Server = 'waking' | 'ready' | 'down';
+
+const SLOW_AFTER = 10_000;
 
 export function Chat() {
   const [sessions, setSessions] = useState<Session[]>([]);
@@ -64,11 +66,12 @@ export function Chat() {
     setMenuOpen(false);
   }
 
-  async function send(question: string) {
+  /** `again`이면 답을 받지 못한 마지막 질문을 그 자리에서 다시 보낸다. */
+  async function send(question: string, again = false) {
     if (asking || session?.closed) return;
     const dialog = session?.dialog ?? null;
     const id = session?.id ?? open({question});
-    if (session) change(id, one => ({...one, turns: [...one.turns, {question}]}));
+    if (session) change(id, one => ({...one, turns: [...(again ? one.turns.slice(0, -1) : one.turns), {question}]}));
     setAsking(id);
     const finish = (part: Partial<Turn>, rest: Partial<Session> = {}) =>
       change(id, one => ({
@@ -81,7 +84,7 @@ export function Chat() {
       setServer('ready');
       finish({reply}, reply.kind === 'failed' ? {} : {dialog: reply.dialog ?? null, closed: !reply.dialog});
     } catch (error) {
-      finish({error: error instanceof Error ? error.message : String(error)});
+      finish({error: error instanceof Error ? error.message : String(error), refused: error instanceof Refused});
     } finally {
       setAsking(null);
     }
@@ -146,9 +149,12 @@ export function Chat() {
                     )}
                     {turn.error && <p className="error">{turn.error}</p>}
                     {last && asking === session.id && (
-                      <p className="waiting" role="status">
-                        {server === 'waking' ? '서버를 켜고 있습니다. 처음에는 더 걸릴 수 있습니다' : '질문을 조회로 옮기고 있습니다'}
-                      </p>
+                      <Waiting server={server} />
+                    )}
+                    {last && asking === null && !session.closed && canAskAgain(turn) && (
+                      <button className="again" onClick={() => send(turn.question, true)}>
+                        다시 묻기
+                      </button>
                     )}
                   </article>
                 );
@@ -168,6 +174,32 @@ export function Chat() {
         )}
       </main>
     </div>
+  );
+}
+
+/** 답이 오기 전에 창을 닫은 질문은 답도 오류도 없다. */
+function canAskAgain(turn: Turn): boolean {
+  if (turn.reply) return turn.reply.kind === 'failed';
+  return !turn.refused;
+}
+
+function Waiting({server}: {server: Server}) {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setSlow(true), SLOW_AFTER);
+    return () => clearTimeout(timer);
+  }, []);
+  const doing =
+    server === 'waking'
+      ? '서버를 켜고 있습니다. 처음에는 더 걸릴 수 있습니다'
+      : slow
+        ? '평소보다 오래 걸리고 있습니다. 조금 더 기다려 주세요'
+        : '질문을 조회로 옮기고 있습니다';
+  return (
+    <p className="waiting" role="status">
+      <span className="spinner" aria-hidden="true" />
+      {doing}
+    </p>
   );
 }
 

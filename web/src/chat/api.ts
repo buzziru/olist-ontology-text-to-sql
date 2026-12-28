@@ -14,6 +14,9 @@ export async function wake(): Promise<void> {
   if (!reply.ok) throw new Error(`health ${reply.status}`);
 }
 
+/** 다시 보내도 같은 답이 오는 거절. */
+export class Refused extends Error {}
+
 /** 답을 받는다. 서버가 거절하면 그 안내를, 연결되지 않으면 다시 물어보라는 안내를 낸다. */
 export async function ask(question: string, dialog: string | null): Promise<Reply> {
   let reply: Response;
@@ -24,9 +27,10 @@ export async function ask(question: string, dialog: string | null): Promise<Repl
       body: JSON.stringify({question, dialog}),
     });
   } catch {
-    throw new Error('서버에 연결하지 못했습니다. 잠시 뒤에 다시 물어봐 주세요.');
+    throw new Error('서버에서 답을 받지 못했습니다. 잠시 뒤에 다시 물어봐 주세요.');
   }
   if (reply.ok) return reply.json();
   const told = await reply.json().catch(() => null);
-  throw new Error(typeof told?.detail === 'string' ? told.detail : '답을 받지 못했습니다. 잠시 뒤에 다시 물어봐 주세요.');
+  if (typeof told?.detail === 'string') throw new Refused(told.detail);
+  throw new Error('답을 받지 못했습니다. 잠시 뒤에 다시 물어봐 주세요.');
 }

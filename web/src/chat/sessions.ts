@@ -1,6 +1,6 @@
 import type {Reply} from './api';
 
-export type Turn = {question: string; reply?: Reply; error?: string};
+export type Turn = {question: string; reply?: Reply; error?: string; refused?: boolean};
 export type Session = {id: string; title: string; turns: Turn[]; dialog: string | null; closed: boolean};
 
 const KEY = 'olist-sessions';

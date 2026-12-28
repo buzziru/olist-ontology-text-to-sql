@@ -1,0 +1,6 @@
+{"task": "feat/hidden-errors", "round": 2, "commit": "d0c497f3290a16f84a429ce57cfd3b897917a481", "date": "2026-12-28",
+ "evaluator": "code-evaluator", "rubric": ".claude/rubrics/code.md",
+ "inputs": ["src/text_to_sql/compiler.py", "src/text_to_sql/confirm.py", "tests/test_compiler_results_db.py", "tests/test_confirm.py"],
+ "findings": [
+  {"id": "F1", "item": "new", "severity": "should", "file": "src/text_to_sql/confirm.py", "line": 279, "summary": "_is_one_group이 조건의 차원과 시작 시점 차원을 name까지 통째로 비교해, 코호트에 이름을 붙이면 묶음이 하나여도 되짚는다. '2017년 1월에 처음 산 고객 수를 구매 월별로 보여줘'를 dimensions의 {id: first_purchase_date, grain: month, name: cohort}와 filters의 {id: first_purchase_date, grain: month} = 2017-01-01로 적으면 하나뿐인 코호트의 표를 열로 펴라고 권한다"}
+ ]}

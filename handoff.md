@@ -27,6 +27,10 @@
 - `dialog.py`의 이어지는 질문 안내: "전월 대비나 이동평균"을 앞선 기간과 비교하는 것 전체(전년 대비)로 넓힌다.
 - `MovingAverage`의 설명: 기간은 `TimeRangeFilter`로, 보일 행은 `DimensionHaving`으로 적는다는 문장을 더한다.
 
+- `confirm.py` `_is_one_group`: 이름을 붙인 코호트를 `=` 조건으로 고르면 하나로 보지 않는다(`r2.json` F1). `compiler.py`의 `_same_value`처럼 이름을 빼고 비교한다. LLM이 받는 글은 아니다.
+
+2라운드(`d0c497f`): must 0. PR 78을 열었다(https://github.com/buzziru/olist-ontology-text-to-sql/pull/78). 병합되면 다중 턴 테스트용 측정의 비용을 묻는다.
+
 시험할 입력은 업무 담당자가 물을 만한 질문에서만 뽑는다. 코드 자리마다 입력을 만드는 규칙을 `workflow.md`에 더하는 안은 사용자가 반대했다(실제 나올 질문을 고려하지 않고 모든 예외를 검사하게 됨).
 
 그 뒤 테스트용을 한 번 잰다. 넣지 않는 것: `ir.py` 나누기, 비율끼리 뺄 때의 거절 풀기.

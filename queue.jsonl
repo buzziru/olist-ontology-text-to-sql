@@ -1012,3 +1012,6 @@
 {"kind":"round","date":"2026-12-28","at":"2026-12-28T02:20:08.383Z","task":"feat/metric-units","n":2,"counts":[0,0]}
 {"kind":"pr","date":"2026-12-28","at":"2026-12-28T02:20:34.657Z","task":"feat/metric-units","start":"2026-12-28T02:00:24.000Z","harness":false}
 {"kind":"retro","date":"2026-12-28","at":"2026-12-28T02:35:05.459Z","ref":"docs/retrospectives/multi_turn_harness.md"}
+{"kind":"eval-start","date":"2026-12-28","at":"2026-12-28T02:48:12.552Z","task":"feat/multi-turn-test-review","agent":"sql-writer","commit":"05ce491b9cf776fd5dfad35ff2ea10a5c64a3bdf"}
+{"kind":"eval-start","date":"2026-12-28","at":"2026-12-28T02:54:18.089Z","task":"feat/multi-turn-test-review","agent":"code-evaluator","commit":"7ff58b06b388ecc8c16632d446d3ddcf906118a5"}
+{"kind":"eval-start","date":"2026-12-28","at":"2026-12-28T02:54:25.457Z","task":"feat/multi-turn-test-review","agent":"pr-reviewer","commit":"7ff58b06b388ecc8c16632d446d3ddcf906118a5"}

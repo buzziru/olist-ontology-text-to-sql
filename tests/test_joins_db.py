@@ -188,35 +188,38 @@ def test_wrong_copy_is_found() -> None:
     )
 
 
-def absence_mismatches(ontology: Ontology, row_count: RowCount) -> set[str]:
-    """`null_label`이 있는지와, 이어진 행이 없는 행이 DB에 있는지가 어긋나는 직접 관계."""
+def minimum_mismatches(ontology: Ontology, row_count: RowCount) -> set[tuple[str, str]]:
+    """적힌 최소와, 이어진 행이 없는 행이 DB에 있는지가 어긋나는 직접 관계와 그 쪽."""
     mismatches = set()
     for id_, item in ontology.relationships.items():
         if isinstance(item.mapping, DirectMapping):
-            source, target = item.mapping.source, item.mapping.target
-            alone = f"{source.table} s ANTI JOIN {target.table} t ON s.{source.column} = t.{target.column}"
-            if (row_count(alone) > 0) != (item.null_label is not None):
-                mismatches.add(id_)
+            ends = item.mapping.source, item.mapping.target
+            for side, (one, other) in {"min_targets": ends, "min_sources": ends[::-1]}.items():
+                alone = f"{one.table} s ANTI JOIN {other.table} t ON s.{one.column} = t.{other.column}"
+                if (row_count(alone) == 0) != (getattr(item, side) == 1):
+                    mismatches.add((id_, side))
     return mismatches
 
 
-def test_relationship_null_label_matches_missing_rows(row_count: RowCount) -> None:
-    assert absence_mismatches(ONTOLOGY, row_count) == set()
+def test_relationship_minimums_match_missing_rows(row_count: RowCount) -> None:
+    assert minimum_mismatches(ONTOLOGY, row_count) == set()
 
 
-class WrongLabel(NamedTuple):
+class WrongMinimum(NamedTuple):
     relationship: str
-    null_label: str | None
+    side: str
+    minimum: int
 
 
 @pytest.mark.parametrize("case", [
-    WrongLabel("order_has_payments", None),
-    WrongLabel("order_item_sold_by_seller", "판매자 없음"),
+    WrongMinimum("order_has_payments", "min_targets", 1),
+    WrongMinimum("order_item_sold_by_seller", "min_targets", 0),
+    WrongMinimum("order_item_sold_by_seller", "min_sources", 0),
 ])
-def test_null_label_mismatch_is_found(row_count: RowCount, case: WrongLabel) -> None:
-    wrong = ONTOLOGY.relationships[case.relationship].model_copy(update={"null_label": case.null_label})
+def test_wrong_minimum_is_found(row_count: RowCount, case: WrongMinimum) -> None:
+    wrong = ONTOLOGY.relationships[case.relationship].model_copy(update={case.side: case.minimum})
     ontology = replace(ONTOLOGY, relationships={**ONTOLOGY.relationships, case.relationship: wrong})
-    assert absence_mismatches(ontology, row_count) == {case.relationship}
+    assert minimum_mismatches(ontology, row_count) == {(case.relationship, case.side)}
 
 
 def value_source(dimension: str, ontology: Ontology) -> tuple[Node, str | None]:

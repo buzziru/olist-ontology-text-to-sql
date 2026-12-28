@@ -7,6 +7,8 @@ source: customer
 target: order_customer
 
 type: one_to_many
+min_targets: 1
+min_sources: 1
 
 description: >
   하나의 Customer는 여러 OrderCustomer 레코드와 연결될 수 있다.

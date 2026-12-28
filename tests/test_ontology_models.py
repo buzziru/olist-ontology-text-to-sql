@@ -138,7 +138,7 @@ CHECKED_ELSEWHERE = {
 OPTIONAL: dict[str, set[str]] = {
     "concepts": {"attributes.aliases", "attributes.merges_same_day", "attributes.one_per", "attributes.value_domain",
         "identity.counted_by"},
-    "relationships": {"null_label"},
+    "relationships": {"min_sources", "min_targets", "null_label"},
     "metrics": {"default_time_dimension"},
     "dimensions": {"aggregatable", "description", "group_with", "labels", "null_label", "result_notes"},
     "rules": {"applies_when", "unknown_when"},
@@ -198,6 +198,10 @@ PRODUCT_TO_SELLER = {
 @pytest.mark.parametrize("case", [
     Violation("relationships", "customer_writes_reviews", {"type": "one_to_one"}, "type이 via의"),
     Violation("relationships", "customer_writes_reviews", {"target": "payment"}, "이어지지 않는다"),
+    Violation("relationships", "customer_writes_reviews", {"min_targets": 0}, "직접 관계에만"),
+    Violation("relationships", "customer_writes_reviews", {"mapping": PRODUCT_TO_SELLER["mapping"]}, "모두 적는다"),
+    Violation("relationships", "order_has_reviews", {"min_targets": 1}, "null_label은"),
+    Violation("relationships", "order_item_sold_by_seller", {"null_label": "가"}, "null_label은"),
     Violation("dimensions", "customer_state", {"labels": {True: "a", False: "b"}}, "labels는"),
     Violation("dimensions", "customer_state", {"aliases": ["매출", "매출"]}, "별칭 매출"),
     Violation("metrics", "product_amount", {"aliases": ["가", "가"]}, "별칭 가"),

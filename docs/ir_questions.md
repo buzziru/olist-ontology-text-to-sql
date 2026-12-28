@@ -37,8 +37,8 @@ IR 스키마 초안(`src/text_to_sql/ir.py`)을 만들며 정리한 질문 목�
 | Q24 | 구매 횟수 1회, 2회, 3~4회, 5회 이상 구간별 고객 수와 고객당 평균 매출은? | N04 | 지표·그레인 | X | 구간, 지표 나누기 |
 | Q25 | 주문을 두 번 이상 한 고객의 고객당 평균 주문 수는? | N01 | 지표·그레인 | X | 개체별 지표 조건, 지표 나누기 |
 | Q26 | 2017년 이후 첫 구매월별 고객 수는? | N05, 유형 1 | 시간 조건 | O | |
-| Q27 | 첫 구매월 코호트별, 경과 개월별 활동 고객 수는? | N05, 유형 1 | 시간 조건 | X | 차원별 grain, 경과 기간 |
-| Q28 | 첫 구매월 코호트별 경과 개월 리텐션은? | N05, 유형 1 | 시간 조건 | X | 차원별 grain, 경과 기간, 비중 |
+| Q27 | 첫 구매월 코호트별, 경과 개월별 활동 고객 수는? | N05, 유형 1 | 시간 조건 | X | 차원별 grain, 경과 기간, 행을 열로 펼치기 |
+| Q28 | 첫 구매월 코호트별 경과 개월 리텐션은? | N05, 유형 1 | 시간 조건 | X | 차원별 grain, 경과 기간, 비중, 행을 열로 펼치기 |
 | Q29 | 첫 구매 후 90일 안에 다시 구매한 고객은 몇 명인가? | 유형 2 | 시간 조건 | X | 경과 기간 |
 | Q30 | 고객들이 첫 구매 후 30일 동안 낸 매출은? | 유형 2 | 시간 조건 | X | 경과 기간 |
 | Q31 | 첫 구매월 코호트별로 첫 6개월 동안의 고객당 평균 매출은? | N05, 유형 1·2 | 시간 조건 | X | 경과 기간, 지표 나누기 |
@@ -141,7 +141,7 @@ IR 스키마 초안(`src/text_to_sql/ir.py`)을 만들며 정리한 질문 목�
 | 누적 비중 등급 | Q85 | 누적값으로 개체를 다시 묶지 못한다 | `EntityDimension.cumulative_share` |
 | 상위 개체의 몫 | Q86 | `limit`이 고른 행을 다시 묶어 더하지 못한다 | `Measure.top` |
 | 크기가 다른 비율 구간 | Q87 | 개체 수가 같은 등급과 상위 하나로만 나뉘어, 5%, 15%, 80%처럼 크기가 다른 구간을 한 열로 내지 못한다 | `EntityDimension.top_percent`의 목록 |
-| 행을 열로 펼치기 | Q88 | 차원의 값마다 열을 하나씩 만드는 자리가 없다 | `Spread` |
+| 행을 열로 펼치기 | Q27, Q28, Q88 | 차원의 값마다 열을 하나씩 만드는 자리가 없다 | `Spread` |
 | 고른 개체 안의 등급 | Q89 | 지표로 고른 개체끼리 등급을 매기지 못하고 전체에서 매긴다 | `EntityDimension.filters`의 `MetricFilter` |
 | 차원값별 집계 | Q91 | 등급을 나누거나 고르는 대상이 개체뿐이라 주나 카테고리를 집계한 값으로 묶지 못한다 | `per`에 적은 범주 차원 |
 | 평균값으로 묶는 개체 | Q92 | 온톨로지의 지표로만 개체를 묶어, 개체에 든 값의 평균으로 묶지 못한다 | `EntityDimension.metric`의 `ValueDivisor` |
@@ -437,7 +437,8 @@ N05의 `after_month`가 경과 기간 차원이다.
     {"elapsed": {"start": "first_purchase_date", "end": "purchase_date", "unit": "month"}, "name": "months_since_first"}
   ],
   "filters": [{"kind": "time_range", "dimension": "first_purchase_date", "start": "2017-01-01"}],
-  "order_by": [{"by": "cohort_month"}, {"by": "months_since_first"}]
+  "order_by": [{"by": "cohort_month"}],
+  "spread": {"dimension": "months_since_first"}
 }}
 ```
 
@@ -453,7 +454,8 @@ N05의 `after_month`가 경과 기간 차원이다.
     {"elapsed": {"start": "first_purchase_date", "end": "purchase_date", "unit": "month"}, "name": "months_since_first"}
   ],
   "filters": [{"kind": "time_range", "dimension": "first_purchase_date", "start": "2017-01-01"}],
-  "order_by": [{"by": "cohort_month"}, {"by": "months_since_first"}]
+  "order_by": [{"by": "cohort_month"}],
+  "spread": {"dimension": "months_since_first"}
 }}
 ```
 

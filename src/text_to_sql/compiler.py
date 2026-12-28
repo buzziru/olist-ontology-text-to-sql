@@ -219,10 +219,6 @@ def _without_needless_total(ir: IR, ontology: Ontology) -> IR:
     return ir.model_copy(update={"totals": None}) if ir.totals == "shown" and names and names <= fixed else ir
 
 
-def _same_value(one: DimensionRef, other: DimensionRef) -> bool:
-    return (one.id, one.grain, one.elapsed) == (other.id, other.grain, other.elapsed)
-
-
 def _picks_empty(item: DimensionFilter) -> bool:
     """수치 차원에서 빈 값을 고르는 조건인지. 수가 아닌 문자열은 빈 값의 이름이다."""
     named = any(isinstance(value, str) for value in listed(item.value))
@@ -232,7 +228,7 @@ def _picks_empty(item: DimensionFilter) -> bool:
 def _drops_empty(item: Filter, ref: DimensionRef | EntityDimension) -> bool:
     return (
         isinstance(item, DimensionFilter) and isinstance(ref, DimensionRef)
-        and item.op is Op.IS_NOT_NULL and _same_value(item.dimension, ref)
+        and item.op is Op.IS_NOT_NULL and item.dimension.has_same_value(ref)
     )
 
 
@@ -240,7 +236,7 @@ def _names_empty(item: Filter, ref: DimensionRef | EntityDimension) -> bool:
     """질문이 조건으로 `ref`의 빈 값을 골랐는지."""
     return (
         isinstance(item, DimensionFilter) and isinstance(ref, DimensionRef)
-        and _same_value(item.dimension, ref) and _picks_empty(item)
+        and item.dimension.has_same_value(ref) and _picks_empty(item)
     )
 
 

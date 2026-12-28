@@ -219,6 +219,10 @@ class DimensionRef(_Model):
         """구간으로 묶지 않은 값. 조건에 쓴다."""
         return self.model_copy(update={"bins": None, "labels": [], "with_empty": False})
 
+    def has_same_value(self, other: "DimensionRef") -> bool:
+        """이름과 구간을 빼고 같은 값을 가리키는지 본다."""
+        return (self.id, self.grain, self.elapsed) == (other.id, other.grain, other.elapsed)
+
     @property
     def between_purchases(self) -> bool:
         """같은 고객의 이웃한 두 구매 사이의 기간인지."""
@@ -906,7 +910,8 @@ class MovingAverage(_Model):
 
     결과를 시간 차원 하나로만 나눈 개수와 합 지표는 집계할 행이 없는 기간의 값을 0으로 본다. 범위의 처음 `n` - 1개
     행은 범위보다 앞선 기간의 값으로 채우므로 시간 범위를 넓혀 적지 않는다. 나머지 차원마다 따로
-    계산한다.
+    계산한다. `along`의 기간은 `DimensionFilter`로 고르지 않고 `TimeRangeFilter`로 적는다. 그 가운데 일부 행만
+    보이려면 `DimensionHaving`으로 고른다.
     """
 
     type: Literal["moving_average"]

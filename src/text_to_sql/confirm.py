@@ -202,14 +202,16 @@ def _current_values_left_out(ir: IR) -> Iterator[str]:
 
 
 def _measured(metric: ResultMetric) -> object:
-    return metric.id if isinstance(metric, MetricRef) else (metric.aggregate, metric.of)
+    """무엇을 재는지. `change`와 열마다의 조건은 보지 않는다."""
+    steps = [calc for calc in metric.calc if not isinstance(calc, Change)]
+    return (metric.id if isinstance(metric, MetricRef) else (metric.aggregate, metric.of)), steps
 
 
 def _periods_off_the_divisor(ir: IR) -> Iterator[str]:
-    """나누어질 지표에만 기간을 건 비율. 결과를 그 날짜로 나눴으면 행마다 같은 기간을 센다."""
+    """나누어질 지표에만 기간을 건 비율. 결과를 그 날짜의 연도나 월로 나눴으면 행마다 같은 기간을 센다."""
     for metric in ir.metrics:
         for divide in (calc for calc in metric.calc if isinstance(calc, Divide)):
-            rows = {ref.id for ref in divide.split(ir.dimensions) if isinstance(ref, DimensionRef)}
+            rows = {ref.id for ref in divide.split(ir.dimensions) if isinstance(ref, DimensionRef) and not _is_extracted(ref)}
             both = rows | {item.dimension for item in _time_ranges([*ir.filters, *divide.filters])}
             if alone := {item.dimension for item in _time_ranges(metric.filters)} - both:
                 yield (
@@ -217,6 +219,11 @@ def _periods_off_the_divisor(ir: IR) -> Iterator[str]:
                     "같은 기간의 비율이나 평균을 물었으면 divide의 filters에도 같은 기간을 적는다. 전체 기간의 값에 "
                     "견주는 질문이면 그대로 답한다"
                 )
+
+
+def _is_extracted(ref: DimensionRef) -> bool:
+    """요일이나 시간대처럼 여러 해의 행이 한 묶음에 드는 단위인지 본다."""
+    return ref.grain is not None and ref.grain.is_extracted
 
 
 def _time_ranges(filters: list[Filter]) -> list[TimeRangeFilter]:

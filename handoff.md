@@ -4,7 +4,7 @@
 
 ## 지금 상태
 
-- PR 82(6단계 PR 2, Cloud Run 배포)까지 병합됐다(`main`은 `2e0b007`). 공개 주소는 `https://demo-api-845319709726.us-central1.run.app`이다. 배포를 `main`으로 제한하려면 사용자가 Cloud Shell에서 `deploy/setup.sh`를 한 번 더 돌려야 한다(안내함, 아직 확인하지 못함).
+- PR 82(6단계 PR 2, Cloud Run 배포)까지 병합됐다(`main`은 `2e0b007`). 공개 주소는 `https://demo-api-845319709726.us-central1.run.app`이다. 사용자가 `deploy/setup.sh`를 다시 돌려 배포가 `main`으로 제한됐다.
 - Google Cloud 프로젝트 id는 `olist-ontology`, 데모의 Claude 키는 개발에 쓰는 키와 같은 것(둘 다 사용자 결정).
 - 저장소 이름은 `buzziru/olist-ontology-text-to-sql`이지만 이 클라우드 세션의 `gh api`는 `buzziru/text-to-sql`을 쓴다.
 
@@ -21,9 +21,17 @@
 
 조사 기록: `_workspace/reads/main/deploy_vercel_gcp.md`, `deploy_others.md`, `deploy_hosts.md`.
 
-## 다음 작업 PR에서 먼저 볼 것
+## 콜드 스타트 작업(브랜치 `claude/funny-lovelace-ui1o45`)
 
-- 콜드 스타트가 9.3초, 38.7초였다(2026-12-28, 두 번). 로컬 1GiB 컨테이너는 2.2초다. 원인을 모른다. 시작 단계마다의 시간을 로그로 남겨 어디가 긴지 보고(모듈 import, DB 파일 읽기, `dimension_values`, Firestore 연결), 그 뒤에 고친다. 이 세션에는 Cloud Run 로그를 읽을 권한이 없다.
+사용자 결정(2026-12-28): 서버를 늘 켜 두지 않고 페이지를 열 때 `/health`로 깨운다. 콜드 스타트는 한 번만 조사하고 프런트엔드로 넘어간다. `deploy/setup.sh`는 병합 뒤 돌렸다(배포는 `main`에서만 된다).
+
+원인: gVisor에서 캐시를 비우고 재면 시작에 약 10초이고, 그 가운데 `anthropic` 5.2초, `openai` 1초가 모듈 파일을 읽는 시간이다.
+
+기준
+- 서버가 `anthropic`과 `openai` 패키지를 불러오지 않는다. gVisor에서 잰 시작 시간이 줄어든다.
+- 두 제공자에 보내는 요청 본문과 센 토큰이 SDK를 쓸 때와 같다.
+- 408, 409, 429, 5xx와 연결 실패는 다시 부르고, 그 밖의 오류와 끝내 실패한 것은 지금처럼 안내로 답한다.
+- 배포한 뒤 꺼진 상태의 첫 응답을 다시 재서 9.3초, 38.7초와 비교한다. 목표는 10초 안쪽이다.
 
 ## 다음에 측정하면 볼 것
 

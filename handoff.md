@@ -33,6 +33,7 @@
 
 ## 다음 작업 PR에 함께 넣을 것
 
+- 저장소 이름을 `olist-ontology-text-to-sql`로 바꾼다(사용자가 GitHub 설정에서 직접. 클라우드 세션의 프록시는 설정 변경을 막는다). 바뀐 것을 확인하면 `.claude/cloud/setup.sh`의 clone 주소를 새 이름으로 고친다. 받는 폴더 `/opt/text-to-sql`은 `start.sh`가 쓰므로 그대로 둔다. Doppler의 `project=text-to-sql`과 `pyproject.toml`의 패키지 이름도 그대로 둔다.
 - (마무리 PR에 넣기로 함) `review_diffs.py`가 브랜치 이름으로 옛 findings의 커밋을 비교 기준으로 고른다. 그 커밋이 `origin/main`에 이미 들었으면 갈라진 지점을 쓰게 고친다(#73 검토의 should).
 - #69에 남긴 지적 둘: 기간을 연도 조건으로만 걸면 이동평균의 첫 달들이 빈다. 경과 기간을 구간으로 묶고 같은 경과 기간의 조건을 걸면 0건인 구간도 빈다. 둘 다 저장된 응답에 없다.
 - `run-evaluation` 스킬의 측정 절을 `eval/CLAUDE.md`로 옮길지(사용자에게 제안만 했다).

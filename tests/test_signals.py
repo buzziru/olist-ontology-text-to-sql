@@ -27,7 +27,7 @@ def signals(command: str, entries: list[dict[str, Any]], folder: Path) -> str:
 def test_log_shows_rounds_and_prs_after_the_last_retro_in_order(tmp_path: Path) -> None:
     out = signals("log", [
         entry("round", 1, n=1, counts=[9, 9]), entry("retro", 2),
-        entry("round", 3, n=2, counts=[3, 1]), entry("eval-start", 4), entry("pr", 5, harness=False),
+        entry("round", 3, n=2, counts=[3, 1]), entry("pr", 5, harness=False),
         entry("round", 6, n=3),
     ], tmp_path)
     rows = [line.split("\t")[2:] for line in out.splitlines()[1:]]

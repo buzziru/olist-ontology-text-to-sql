@@ -267,8 +267,12 @@ def _periods_compared(ir: IR, titles: dict[str, str], ontology: Ontology) -> lis
                 ]
                 start = max((start for start, _ in bounds if start is not None), default=None)
                 end = min((end for _, end in bounds if end is not None), default=None)
-                period = _range(TimeRangeFilter(
-                    kind="time_range", dimension=change.time_dimension, start=start, end=end), ontology)
+                shared = [(start, end)] if start is None or end is None or start < end else bounds
+                period = ", ".join(
+                    _range(TimeRangeFilter(
+                        kind="time_range", dimension=change.time_dimension, start=start, end=end), ontology)
+                    for start, end in shared
+                )
             found.setdefault(period, []).append(titles[metric.ref])
     if len(found) == 1:
         return [f"비교 기간: {period}" for period in found]

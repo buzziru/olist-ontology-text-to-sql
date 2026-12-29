@@ -220,6 +220,13 @@ def test_period_compared_with_meets_every_range() -> None:
     [*_, period] = shown({"metrics": [change("previous") | {"filters": [half]}], "filters": [year]})
     assert period == "비교 기간: 2017-01-01부터 2017-06-30까지"
 
+
+def test_ranges_that_never_meet_are_both_told() -> None:
+    early = {"kind": "time_range", "dimension": "purchase_date", "start": "2017-01-01", "end": "2017-07-01"}
+    recent = {"kind": "time_range", "dimension": "purchase_date", "last": {"n": 3, "unit": "month"}}
+    [*_, period] = shown({"metrics": [change("previous") | {"filters": [early]}], "filters": [recent]})
+    assert period.startswith("비교 기간: ") and "2016-01-01부터 2016-06-30까지" in period and "2017-" in period
+
 def test_rows_split_by_time_tell_how_far_back_they_look() -> None:
     month = {"id": "purchase_date", "grain": "month"}
     metrics = [change("difference"), change("previous", unit="month")]

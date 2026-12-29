@@ -1,0 +1,4 @@
+{"task": "feat/data-guide", "round": 2, "commit": "19e58310eacb7c5f9c4082ed45d6a194c20bd93f", "date": "2026-12-29",
+ "evaluator": "code-evaluator", "rubric": ".claude/rubrics/code.md",
+ "inputs": ["scripts/save_guide.py", "web/src/a2ui-kit/README.md", "web/src/chat/Chat.tsx", "web/src/guide/Guide.tsx", "web/src/guide/Tables.tsx", "web/src/guide/guide.json"],
+ "findings": []}

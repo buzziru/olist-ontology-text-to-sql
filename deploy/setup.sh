@@ -8,6 +8,7 @@ REGION=us-central1
 REPOSITORY_ID=1495730135 # buzziru/olist-ontology-text-to-sql. 이름과 달리 바뀌지 않는다.
 SERVER=demo-server@$PROJECT.iam.gserviceaccount.com
 DEPLOYER=github-deployer@$PROJECT.iam.gserviceaccount.com
+LOADER=olist-bigquery-worker@$PROJECT.iam.gserviceaccount.com
 
 step() { printf '\n== %s\n' "$1"; }
 exists() { "$@" >/dev/null 2>&1; }
@@ -18,7 +19,7 @@ POOL=projects/$NUMBER/locations/global/workloadIdentityPools/github
 
 step "API 켜기"
 gcloud services enable run.googleapis.com artifactregistry.googleapis.com firestore.googleapis.com \
-  secretmanager.googleapis.com iamcredentials.googleapis.com sts.googleapis.com
+  secretmanager.googleapis.com iamcredentials.googleapis.com sts.googleapis.com bigquery.googleapis.com
 
 step "질문 수를 세고 질문을 저장할 Firestore"
 exists gcloud firestore databases describe --database='(default)' ||
@@ -44,8 +45,8 @@ JSON
 gcloud artifacts repositories set-cleanup-policies demo --location="$REGION" --policy="$policy" --no-dry-run
 rm "$policy"
 
-step "서버 계정과 배포 계정"
-for name in demo-server github-deployer; do
+step "서버 계정, 배포 계정, 데이터를 올리는 계정"
+for name in demo-server github-deployer olist-bigquery-worker; do
   exists gcloud iam service-accounts describe "$name@$PROJECT.iam.gserviceaccount.com" ||
     gcloud iam service-accounts create "$name"
 done
@@ -61,6 +62,9 @@ grant gcloud projects add-iam-policy-binding "$PROJECT" --condition=None \
   --member="serviceAccount:$SERVER" --role=roles/datastore.user
 grant gcloud projects add-iam-policy-binding "$PROJECT" --condition=None \
   --member="serviceAccount:$DEPLOYER" --role=roles/run.admin
+# 조회를 돌리고 자기가 만든 dataset만 다룬다. 키는 콘솔에서 만들어 Doppler에 BIGQUERY_KEY로 둔다.
+grant gcloud projects add-iam-policy-binding "$PROJECT" --condition=None \
+  --member="serviceAccount:$LOADER" --role=roles/bigquery.user
 grant gcloud artifacts repositories add-iam-policy-binding demo --location="$REGION" \
   --member="serviceAccount:$DEPLOYER" --role=roles/artifactregistry.writer
 grant gcloud iam service-accounts add-iam-policy-binding "$SERVER" \

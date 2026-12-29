@@ -1,0 +1,9 @@
+{"task": "feat/data-guide", "round": 1, "commit": "1ee83f1c74e6ce826579eca0184beb46efbbe8ad", "date": "2026-12-29",
+ "evaluator": "code-evaluator", "rubric": ".claude/rubrics/code.md",
+ "inputs": ["scripts/save_examples.py", "scripts/save_guide.py", "tests/test_guide.py", "web/src/a2ui-kit/donut.tsx", "web/src/a2ui-kit/format.test.ts", "web/src/a2ui-kit/format.ts", "web/src/app/globals.css", "web/src/chat/Chat.tsx", "web/src/chat/Composer.tsx", "web/src/chat/Sidebar.tsx", "web/src/examples/saved.json", "web/src/guide/Guide.tsx", "web/src/guide/Tables.tsx", "web/src/guide/guide.json"],
+ "findings": [
+  {"id": "F1", "item": "new", "severity": "should", "file": "web/src/chat/Chat.tsx", "line": 182, "summary": "안내 화면에서 채운 질문을 보내도 draft가 지워지지 않아, 그 대화가 질문 5개로 닫힌 뒤 입력창 자리의 '새 대화'(setCurrent(null))를 누르면 이미 보낸 첫 질문이 새 입력창에 다시 채워진다. 다른 전환처럼 go(null)을 쓰지 않은 유일한 곳이다."},
+  {"id": "F2", "item": "new", "severity": "should", "file": "web/src/chat/Chat.tsx", "line": 101, "summary": "스크롤되는 .main 요소가 화면이 바뀌어도 그대로라, 긴 대화를 아래로 내린 상태에서 '물어볼 수 있는 것'을 누르면 안내 화면이 제목과 첫 카드가 아니라 중간이나 끝에서 열린다. openGuide가 스크롤 위치를 되돌리지 않는다."},
+  {"id": "F3", "item": "new", "severity": "should", "file": "scripts/save_guide.py", "line": 277, "summary": "가지 수에 빈 값의 이름도 센다. 결제 수단은 '결제 기록 없음'이 들어 '5가지'로 나오는데 같은 배송 완료 기준의 도넛 예시는 4가지이고, 상품 카테고리의 '74가지'에도 '카테고리 없음'이 든다. 숫자 차원은 이런 이름을 빼는데(271줄) 글자 차원은 빼지 않는다."},
+  {"id": "F4", "item": "R4", "severity": "should", "file": "web/src/a2ui-kit/README.md", "line": 8, "summary": "web/CLAUDE.md는 src/a2ui-kit/을 고치면 그 폴더의 README.md에 적으라고 하는데, 도넛 가운데 값을 만, 억으로 줄여 적는 변경(donut.tsx, format.ts의 formatWithin)이 README에 없다."}
+ ]}

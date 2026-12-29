@@ -1070,3 +1070,4 @@
 {"kind":"pr","date":"2026-12-28","at":"2026-12-28T14:25:19.411Z","task":"claude/funny-lovelace-ui1o45","harness":false}
 {"kind":"round","date":"2026-12-29","at":"2026-12-29T01:36:18.581Z","task":"claude/funny-lovelace-ui1o45","n":11,"counts":[0,0]}
 {"kind":"pr","date":"2026-12-29","at":"2026-12-29T01:37:36.591Z","task":"claude/funny-lovelace-ui1o45","harness":false}
+{"kind":"round","date":"2026-12-29","at":"2026-12-29T06:06:18.095Z","task":"feat/data-guide","n":1,"counts":[0,4]}

@@ -1,0 +1,6 @@
+{"task": "feat/empty-months", "round": 4, "commit": "00dc26898feef9da6c2983ca577379c92d108fd4", "date": "2026-12-29",
+ "evaluator": "code-evaluator", "rubric": ".claude/rubrics/code.md",
+ "inputs": ["src/text_to_sql/aggregate.py", "src/text_to_sql/compiler.py", "tests/test_empty_months_db.py"],
+ "findings": [
+  {"id": "F1", "item": "new", "severity": "should", "file": "src/text_to_sql/aggregate.py", "line": 862, "summary": "is_same_span이 start와 end의 순서까지 같아야 같은 기간으로 보아, 표와 같은 두 시점을 거꾸로 적은 조건(purchase_date부터 first_purchase_date까지 -30일 이상, 또는 hour로 -72 이상)은 다른 기간으로 처리되고, 조건이 허용하지 않는 경과 개월까지 0으로 채운다."}
+ ]}

@@ -94,20 +94,23 @@ def in_state(*states: str) -> Json:
 
 
 class TwoColumns(NamedTuple):
-    dimension: Json
+    dimensions: list[Json]
     filters: list[Json]
 
 
 @pytest.mark.parametrize("case", [
-    TwoColumns({"id": "customer_city"}, [in_state("RR")]),
-    TwoColumns({"id": "customer_city"}, [in_state("RR", "AP")]),
-    TwoColumns({"id": "seller_city"}, []),
-    TwoColumns({"pair": "product_category", "name": "짝"}, []),
-], ids=["한 주의 도시", "두 주의 도시", "판매자 도시", "카테고리 짝"])
-def test_one_dimension_with_two_columns_is_shown_as_it_is(con: duckdb.DuckDBPyConnection, case: TwoColumns) -> None:
-    said = ask(client(con, Scripted(*[ir(dimensions=[case.dimension], filters=case.filters)] * 2)))
+    TwoColumns([{"id": "customer_city"}], [in_state("RR")]),
+    TwoColumns([{"id": "customer_city"}], [in_state("RR", "AP")]),
+    TwoColumns([{"id": "customer_state"}, {"id": "customer_city"}], [in_state("RR", "AP")]),
+    TwoColumns([{"id": "seller_city"}], []),
+    TwoColumns([{"pair": "product_category", "name": "짝"}], []),
+], ids=["한 주의 도시", "두 주의 도시", "주와 도시를 따로 적음", "판매자 도시", "카테고리 짝"])
+def test_columns_that_are_not_crossed_are_shown_as_they_are(con: duckdb.DuckDBPyConnection, case: TwoColumns) -> None:
+    said = ask(client(con, Scripted(*[ir(dimensions=case.dimensions, filters=case.filters)] * 2)))
     assert said["kind"] == "answer"
-    [table] = [part for part in said["screen"][0]["createSurface"]["components"] if part["component"] == "DataTable"]
+    parts = said["screen"][0]["createSurface"]["components"]
+    assert "Heatmap" not in [part["component"] for part in parts]
+    [table] = [part for part in parts if part["component"] == "DataTable"]
     assert len(table["columns"]) == len(said["table"]["columns"]) == 3
     assert len(table["rows"]) == said["table"]["row_count"]
 

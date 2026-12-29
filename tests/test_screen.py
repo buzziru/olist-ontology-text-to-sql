@@ -582,3 +582,13 @@ def test_file_of_a_spread_result_is_named_after_the_metric() -> None:
     [table] = tables(reply)
     assert (table["saveAs"], table["file"]) == (table["title"], None)
     assert "주문 수" in table["saveAs"]
+
+
+def test_pair_of_one_dimension_is_not_a_heatmap() -> None:
+    columns = [Column(title="카테고리 1", kind="dimension"), Column(title="카테고리 2", kind="dimension"), ORDERS]
+    rows: list[list[Cell]] = [["a", "b", 3], ["a", "c", 2], ["b", "b", 1], ["b", "c", 4]]
+    crossed = drawn(answered(columns, rows, ir={"dimensions": [{"id": "one"}, {"id": "two"}]}))
+    pair = drawn(answered(columns, rows, ir={"dimensions": [{"pair": "product_category", "name": "category"}]}))
+    assert "Heatmap" in crossed
+    assert "Heatmap" not in pair
+    assert cells(pair) == rows

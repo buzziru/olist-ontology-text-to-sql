@@ -108,7 +108,7 @@ def _answer(reply: Answered) -> Iterator[Component]:
         table = _sorted(table)
     yield {"component": "Scope", "basis": reply.basis, "conditions": reply.conditions}
     if table.rows:
-        yield from _picture(table)
+        yield from _picture(table, is_crossed=len(reply.ir.get("dimensions") or [{}, {}]) > 1)
         if len(table.rows) > 1 or _keys(table):
             yield from _wide_tables(table, reply.ir) or [_shown_table(table)]
     else:
@@ -143,11 +143,12 @@ def _with_empty_periods_named(table: Table) -> Table:
     return table.model_copy(update={"rows": [named(row) for row in table.rows]})
 
 
-def _picture(table: Table) -> Iterator[Component]:
+def _picture(table: Table, *, is_crossed: bool) -> Iterator[Component]:
     """결과의 모양에 맞는 그림. 맞는 것이 없으면 표로만 보인다.
 
     숫자 하나는 큰 숫자, 기간별은 선, 범주별은 막대다. 더하면 전체가 되는 범주가 적으면 도넛이다. 지표가 여럿인 기간별은
     지표마다 작은 추이를 더한다. 증감, 누적, 범주가 많은 몫은 폭포로, 두 차원으로 나눈 값은 히트맵으로 그린다.
+    `is_crossed`는 IR의 차원이 둘 이상인지다. 차원 하나가 열 둘로 나온 결과(도시와 그 주, 카테고리 짝)와 다르다.
     """
     keys = _keys(table)
     if not keys and len(table.rows) == 1:
@@ -191,7 +192,7 @@ def _picture(table: Table) -> Iterator[Component]:
         case [_] if len(table.rows) <= MAX_BARS and _is_number(table.rows, metric):
             data = [{"x": _label(row[0], keys[0]), "y": row[metric]} for row in table.rows]
             yield _chart("BarChart", table.columns[metric], data)
-        case [one, other]:
+        case [one, other] if is_crossed:
             yield from _crossed(one, other, table.columns[metric], [row[:3] for row in table.rows])
         case _:
             return
@@ -259,7 +260,8 @@ def _crossed(one: Column, other: Column, metric: Column, rows: list[Row]) -> Ite
 def _heatmap(
     one: Column, other: Column, metric: Column, rows: list[list[Any]], *, is_turnable: bool = True,
 ) -> Component | None:
-    """경과 기간, 날짜, 값이 많은 차원 순으로 가로에 둔다. 절반 넘게 빈 표는 그리지 않는다."""
+    """경과 기간, 날짜, 값이 많은 차원 순으로 가로에 둔다. 절반 넘게 비었거나 줄마다 값이 하나뿐인 표는
+    그리지 않는다."""
     if not _is_number(rows, 2):
         return None
     rows = [row for row in rows if NO_DATA not in (row[0], row[1])]
@@ -273,7 +275,7 @@ def _heatmap(
         return None
     found = {(row[0], row[1]): row[2] for row in rows}
     filled = [value for value in found.values() if value is not None]
-    if 2 * len(filled) < len(xs) * len(ys):
+    if 2 * len(filled) < len(xs) * len(ys) or len(found) <= max(len(xs), len(ys)):
         return None
     scaled = [value for (_, x), value in found.items() if value is not None and not (other.elapsed and _is_zero(x))]
     if not scaled:
@@ -571,6 +573,8 @@ def _wide_tables(table: Table, ir: dict[str, Any]) -> list[Component]:
     if len(found) < len(table.rows) or not 2 <= len(across) <= MAX_HEATMAP[1] or len(down) < 2:
         return []
     if len(across) > MAX_COLUMNS and not keys[side].elapsed or 2 * len(found) < len(down) * len(across):
+        return []
+    if len(found) <= max(len(down), len(across)):
         return []
 
     def cell(y: Cell, x: Cell, place: int) -> Cell:

@@ -136,7 +136,8 @@ MANY = {"having": [{"metric": "order_count", "op": ">", "value": 100}]}
     Totalled({"totals": "all", **MANY}, "전체"),
     Totalled({"totals": "shown", **TOP}, "합계"),
     Totalled({"totals": "all", "metrics": [{"id": "average_order_value"}]}, "전체"),
-    Totalled({"totals": "shown", "metrics": [COUNT, {"id": "average_order_value"}], **TOP}, "표시된 행 전체"),
+    Totalled({"totals": "shown", "dimensions": [{"id": "product_category"}]}, "합계"),
+    Totalled({"totals": "shown", "dimensions": [{"id": "product_category"}], **TOP}, "합계"),
     Totalled({"totals": "all", "dimensions": [{"id": "product_category"}]}, "전체"),
 ])
 def test_only_the_sum_of_the_shown_rows_is_called_a_sum(case: Totalled) -> None:
@@ -175,9 +176,12 @@ class ZeroWithin(NamedTuple):
     ZeroWithin({"metrics": [SHARE]}, ()),
     ZeroWithin({"metrics": [{**SHARE, "calc": [{"type": "share", "within": ["month"]}]}]}, (0,)),
     ZeroWithin({"metrics": [{"id": "average_order_value"}]}, None),
+    ZeroWithin({"metrics": [{**COUNT, "name": "all", "split_by": {"customer_state": None}}, COUNT]}, None),
+    ZeroWithin({"metrics": [{**COUNT, "name": "all", "split_by": {"month": None}}, COUNT]}, None),
+    ZeroWithin({"metrics": [{**COUNT, "name": "sold", "split_by": {"customer_state": "seller_state"}}]}, ()),
     ZeroWithin({"metrics": [COUNT], **TOP}, None),
     ZeroWithin({"metrics": [COUNT], **MANY}, None),
 ])
 def test_a_pair_without_rows_is_zero_only_for_counts_and_sums(case: ZeroWithin) -> None:
     ir = IR.model_validate({"dimensions": [MONTH, STATE], **case.ir})
-    assert compile_ir(ir, ONTOLOGY).zero_within == [case.places]
+    assert compile_ir(ir, ONTOLOGY).zero_within[0] == case.places

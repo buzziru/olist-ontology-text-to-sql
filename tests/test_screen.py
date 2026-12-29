@@ -355,6 +355,16 @@ def test_a_missing_pair_is_zero_only_when_the_metric_counts_or_sums(case: Absent
     assert list(table["rows"][0].values()) == ["2017-01", 8, 3, case.shown]
 
 
+def test_a_share_is_blank_in_a_month_without_any_orders() -> None:
+    share = ORDERS.model_copy(update={"is_ratio": True, "zero_within": (1,)})
+    rows: list[list[Cell]] = [["credit_card", "2017-01-01", 0.6], ["boleto", "2017-01-01", 0.4],
+                              [NO_DATA, "2017-02-01", None], ["credit_card", "2017-03-01", 1]]
+    parts = drawn(answered([PAYMENT, MONTH, share], rows))
+    assert [list(row.values())[:3] for row in parts["DataTable"]["rows"]] == [
+        ["2017-01", 60, 40], ["2017-02", None, None], ["2017-03", 100, 0]]
+    assert [value for _, month, value in points(parts["LineChart"]) if month == "2017-02"] == [None, None]
+
+
 def test_a_missing_pair_is_the_same_in_the_picture_and_the_table() -> None:
     states = [STATE.model_copy(update={"title": title}) for title in ("고객 주", "판매자 주")]
     rows: list[list[Cell]] = [["SP", "SP", 5], ["SP", "RJ", 2], ["RJ", "SP", 3]]

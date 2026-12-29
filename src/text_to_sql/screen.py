@@ -543,10 +543,12 @@ def _chart(component: str, metric: Column, data: list[Component]) -> Component:
     return {"component": component, "title": _headed(metric), "unit": _named(metric)[1], "data": data}
 
 
-def _missing(metric: Column, rows: list[Row], pair: tuple[Cell, Cell]) -> int | None:
-    """차원 둘로 나눈 결과에 없는 조합의 값. 개수나 합이면 0이다."""
+def _missing(metric: Column, rows: list[Row], pair: tuple[Cell, Cell], at: int = 2) -> int | None:
+    """차원 둘로 나눈 결과에 없는 조합의 값. 개수나 합이면 0이다. `at`은 행에서 `metric`의 위치다."""
     within = metric.zero_within
-    if within is None or not any(all(row[place] == pair[place] for place in within) for row in rows):
+    if within is None or not any(
+        row[at] is not None and all(row[place] == pair[place] for place in within) for row in rows
+    ):
         return None
     return 0
 
@@ -591,7 +593,7 @@ def _wide_tables(table: Table, ir: dict[str, Any]) -> list[Component]:
     def cell(y: Cell, x: Cell, place: int) -> Cell:
         pair = (x, y) if side == 0 else (y, x)
         row = found.get(pair)
-        return row[place] if row else _missing(table.columns[place], table.rows, pair)
+        return row[place] if row else _missing(table.columns[place], table.rows, pair, place)
 
     headings = [Column(title=_label(x, keys[side]), kind="metric") for x in across]
     return [

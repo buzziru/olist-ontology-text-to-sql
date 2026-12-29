@@ -62,7 +62,9 @@ def is_signed(ir: IR, place: int) -> bool:
 
 
 def _shown_unit(metric: ResultMetric) -> str | None:
-    return metric.display.unit if metric.display else None
+    """값을 나눈 배수. 비율은 적지 않아도 %로 보이므로 percent는 적지 않은 것과 같다."""
+    unit = metric.display.unit if metric.display else None
+    return None if unit == "percent" else unit
 
 
 def _uncalculated(metric: ResultMetric) -> ResultMetric:

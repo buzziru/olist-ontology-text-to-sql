@@ -43,6 +43,13 @@ def test_columns_shown_in_other_units_have_no_role() -> None:
     assert role_of(by("product_category", {**SALES, "display": {"unit": "thousand"}}, change), 1) == ("difference", 0)
 
 
+def test_a_ratio_is_a_percentage_with_or_without_the_unit() -> None:
+    late = {"id": "late_delivery_rate"}
+    change = {**late, "name": "change", "calc": [{**CHANGE, "output": "difference"}], "display": {"unit": "percent"}}
+    assert role_of(by("customer_state", late, change), 1) == ("difference", 0)
+    assert role_of(by("customer_state", {**late, "display": {"decimals": 1}}, change), 1) == ("difference", 0)
+
+
 def test_growth_rate_has_no_role() -> None:
     ir = by("product_category", SALES, {**SALES, "name": "rate", "calc": [{**CHANGE, "output": "pct_change"}]})
     assert (role_of(ir, 1), is_change(ir, 1), makes_whole(ir, 1, LOADED)) == (None, False, False)

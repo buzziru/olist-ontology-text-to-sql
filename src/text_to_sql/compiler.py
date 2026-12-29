@@ -427,13 +427,9 @@ def compile_ir(ir: IR, ontology: Ontology) -> Compiled:
 
 def _total_name(ir: IR, ontology: Ontology) -> str:
     """합계 행의 이름. 보이는 행을 더한 값일 때만 합계라고 부른다."""
-    every = ir.model_copy(update={"having": [], "limit": None})
-    is_cut = bool(ir.having or ir.limit)
-    if all(makes_whole(every, place, ontology) for place in range(len(ir.shown_metrics))) and not (
-        is_cut and ir.totals == "all"
-    ):
-        return "합계"
-    return "표시된 행 전체" if is_cut and ir.totals == "shown" else "전체"
+    places = range(len(ir.shown_metrics))
+    is_sum = ir.totals == "shown" or all(makes_whole(ir, place, ontology) for place in places)
+    return TOTAL if is_sum else "전체"
 
 
 def _display_of(metric: ResultMetric, unit: Unit) -> Display | None:
@@ -684,6 +680,8 @@ class _Table:
         shares = [calc for calc in metric.calc if isinstance(calc, Share)]
         is_cut = any(not isinstance(having, DimensionHaving) for having in self._ir.having)
         if is_cut or metric.each is not None or metric.top is not None or metric.calc not in ([], shares[:1]):
+            return None
+        if None in metric.split_by.values():
             return None
         if not uses or not self._is_filled(uses[0]) or any(_since_start(ref, self._ontology) for ref in self.dimensions):
             return None

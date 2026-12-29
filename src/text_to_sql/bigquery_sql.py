@@ -76,7 +76,7 @@ def _as_text(value: exp.Expr) -> exp.Expr:
 def _percentile(node: exp.Expr) -> exp.Expr:
     """BigQuery의 `PERCENTILE_CONT`는 창 함수뿐이고 집계로 쓸 수 없어, 값을 배열로 모아 임시 함수로 센다."""
     at = node.expression if isinstance(node, exp.PercentileCont) else exp.Literal.number(0.5)
-    items = exp.IgnoreNulls(this=exp.ArrayAgg(this=_float(node.this)))
+    items = exp.IgnoreNulls(this=exp.ArrayAgg(this=node.this.copy()))
     return exp.func("PERCENTILE_OF", items, at.copy())
 
 

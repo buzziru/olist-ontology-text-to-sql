@@ -592,10 +592,15 @@ _AGGREGATES = {
     Aggregation.COUNT: lambda this: exp.Count(this=this),
     Aggregation.COUNT_DISTINCT: lambda this: exp.Count(this=exp.Distinct(expressions=[this])),
     Aggregation.AVG: lambda this: exp.Avg(this=this),
-    Aggregation.MEDIAN: lambda this: exp.Median(this=this),
+    Aggregation.MEDIAN: lambda this: median(this),
     Aggregation.MIN: lambda this: exp.Min(this=this),
     Aggregation.MAX: lambda this: exp.Max(this=this),
 }
+
+
+def median(value: exp.Expr) -> exp.Expr:
+    """DuckDB는 금액(DECIMAL)의 중앙값에서 셋째 자리를 버리므로 실수로 바꿔 구한다."""
+    return exp.Median(this=exp.cast(value, "double"))
 
 
 def _percentile(value: exp.Expr, at: float) -> exp.Expr:

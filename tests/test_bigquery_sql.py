@@ -144,7 +144,7 @@ def test_expressions_that_mean_something_else(case: Written) -> None:
 def test_percentiles_are_collected_into_a_function(collect: str, share: str) -> None:
     function, query = bigquery_sql(sqlglot.parse_one(f"SELECT {collect} FROM t", dialect="duckdb")).split(";\n")
     assert function.startswith("CREATE TEMP FUNCTION PERCENTILE_OF(")
-    assert " ".join(query.split()) == f"SELECT PERCENTILE_OF(ARRAY_AGG(CAST(a AS FLOAT64) IGNORE NULLS), {share}) FROM t"
+    assert " ".join(query.split()) == f"SELECT PERCENTILE_OF(ARRAY_AGG(a IGNORE NULLS), {share}) FROM t"
 
 
 def test_an_expression_bigquery_lacks_is_refused() -> None:

@@ -959,7 +959,7 @@ CALC_CASES = [
                 {"type": "divide", "metric": {**FREIGHT_PER_ITEM, "aggregate": aggregate}}
             ]} for aggregate in ("median", "max")
         ], "dimensions": [STATE]},
-        """SELECT customer_state, SUM(freight_value) / {}(freight_value), SUM(freight_value) / MAX(freight_value)
+        """SELECT customer_state, SUM(freight_value) / {}(freight_value::DOUBLE), SUM(freight_value) / MAX(freight_value)
         FROM i GROUP BY 1""",
         "MEDIAN", "AVG",
     ),

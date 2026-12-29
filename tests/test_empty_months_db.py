@@ -299,6 +299,8 @@ def since_first(unit: str, op: str, value: int | list[int], *, is_backwards: boo
              "op": "=", "value": "2018-01-01"}, [*range(12, 20)]),
     Reached(since_first("day", ">=", -90, is_backwards=True), [*range(5)]),
     Reached(since_first("hour", ">=", -72, is_backwards=True), [0]),
+    Reached(since_first("month", ">=", -3, is_backwards=True), [*range(4)]),
+    Reached(since_first("week", ">=", -3, is_backwards=True), [0, 1]),
 ])
 def test_only_months_the_condition_can_reach_are_filled(case: Reached, con: duckdb.DuckDBPyConnection) -> None:
     january = between("2017-01-01", "2017-02-01")

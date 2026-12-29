@@ -1,0 +1,10 @@
+{"task": "feat/empty-months", "round": 2, "commit": "4a9458696b90458d89e1264c51b9e280e36855f3", "date": "2026-12-29",
+ "evaluator": "code-evaluator", "rubric": ".claude/rubrics/code.md",
+ "inputs": ["src/text_to_sql/aggregate.py", "src/text_to_sql/compiler.py", "src/text_to_sql/conditions.py", "src/text_to_sql/units.py", "tests/test_api.py", "tests/test_conditions.py", "tests/test_empty_months_db.py"],
+ "findings": [
+  {"id": "F1", "item": "new", "severity": "must", "file": "src/text_to_sql/compiler.py", "line": 820, "summary": "다른 차원이 경과 기간의 끝 시점(purchase_date를 month로 묶은 구매 월)이면 채울 달을 시작한 날로만 잇고 그 행의 구매 월과 견주지 않아, 2017-01 구매 행에 그 달에는 있을 수 없는 경과 개월까지 0이나 이어진 누적으로 나온다."},
+  {"id": "F2", "item": "new", "severity": "must", "file": "src/text_to_sql/aggregate.py", "line": 901, "summary": "시간(hour)으로 센 경과 기간의 조건이 BETWEEN이면 늘 참으로 보아, 첫 구매 후 0~72시간으로 좁힌 결과에 조건이 뺀 2개월 차 이후가 모두 0으로 나온다."},
+  {"id": "F3", "item": "new", "severity": "must", "file": "src/text_to_sql/aggregate.py", "line": 894, "summary": "from_result가 앞 결과의 구간(bins)으로 묶은 경과 기간 열을 가리키면 라벨 문자열 열을 구간으로 바꾸지 않은 정수와 견주어, DuckDB의 형 변환 오류로 질의가 멈춘다."},
+  {"id": "F4", "item": "new", "severity": "must", "file": "src/text_to_sql/compiler.py", "line": 805, "summary": "시작한 날을 구하는 집계가 지표의 orders를 받지 않고 늘 delivered로 세므로, orders가 all인 주문 수를 주문 상태와 경과 개월로 나누면 canceled처럼 배송 완료가 아닌 상태는 빈 달이 0으로 채워지지 않는다."},
+  {"id": "F5", "item": "new", "severity": "must", "file": "src/text_to_sql/compiler.py", "line": 783, "summary": "차원 수를 group_with를 붙인 뒤에 세므로 customer_city나 seller_city 하나와 경과 개월로 나누면 차원이 셋이 되어, 빈 달을 채우지 않고 열로 펼치면 아직 오지 않은 달도 0으로 채운다."}
+ ]}

@@ -323,6 +323,20 @@ def test_months_outside_the_condition_are_not_filled(con: duckdb.DuckDBPyConnect
     assert [row[1:] for row in run(raw, con)] == [(0, 717)]
 
 
+@pytest.mark.parametrize("elapsed", [
+    {"start": "purchase_date", "end": "delivered_date", "unit": "day"},
+    {"start": "purchase_date", "end": "delivered_date", "unit": "hour"},
+    {"start": "purchase_date", "end": "purchase_date", "unit": "day", "neighbor": "previous"},
+])
+def test_condition_on_another_span_keeps_every_month(elapsed: Item, con: duckdb.DuckDBPyConnection) -> None:
+    other = {"kind": "dimension", "dimension": {"elapsed": elapsed}, "op": ">", "value": 30}
+    january = between("2017-01-01", "2017-02-01")
+    raw = {"metrics": [BUYERS], "dimensions": [COHORT, months()], "filters": [january, other]}
+    rows = run(raw, con)
+    assert sorted(row[1] for row in rows) == [*range(20)]
+    assert 0 in {row[2] for row in rows}
+
+
 @pytest.mark.parametrize("bins", [[], [3, 6]])
 def test_months_of_an_earlier_answer_are_not_filled(bins: list[int], con: duckdb.DuckDBPyConnection) -> None:
     before = {

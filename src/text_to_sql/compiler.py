@@ -19,6 +19,7 @@ from text_to_sql.aggregate import (
     elapsed_reached,
     empty_names,
     grouped_time,
+    is_same_span,
     is_text,
     left_out,
     listed,
@@ -1261,12 +1262,9 @@ def _can_test_days(item: Filter, elapsed: Elapsed) -> bool:
     """조건에 맞는 달을 날짜만으로 가릴 수 있는지. 시각까지 재는 기간과 앞 결과에서 고른 달은 가리지 못한다."""
     if not isinstance(item, DimensionFilter):
         return True
-    tested = item.dimension.elapsed
     if isinstance(item, ResultFilter):
-        return tested is None and item.dimension.id != elapsed.end
-    return tested is None or (
-        tested.unit != "hour" and tested.neighbor is None and (tested.start, tested.end) == (elapsed.start, elapsed.end)
-    )
+        return item.dimension.elapsed is None and item.dimension.id != elapsed.end
+    return not is_same_span(item.dimension.elapsed, elapsed) or item.dimension.elapsed.unit != "hour"
 
 
 def _moved_rows(alias: str, part: _Part, names: list[str], current: list[str]) -> exp.Select:

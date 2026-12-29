@@ -5,7 +5,7 @@ from collections.abc import Sequence
 from dataclasses import replace
 from datetime import date, timedelta
 from functools import partial
-from typing import Literal
+from typing import Literal, TypeGuard
 
 import sqlglot
 from sqlglot import exp
@@ -857,6 +857,12 @@ def days_between(
     return query, day
 
 
+def is_same_span(tested: Elapsed | None, elapsed: Elapsed) -> TypeGuard[Elapsed]:
+    """단위와 관계없이 같은 두 시점 사이를 잰 기간인지."""
+    return tested is not None and (tested.start, tested.end, tested.neighbor) == (
+        elapsed.start, elapsed.end, elapsed.neighbor)
+
+
 def elapsed_reached(
     elapsed: Elapsed, starts: exp.Select, ends: exp.Select, filters: list[Filter], ontology: Ontology
 ) -> exp.Select:
@@ -871,7 +877,7 @@ def elapsed_reached(
     start, end = exp.column("start_day"), exp.column("end_day")
     tests = [
         _elapsed_met(item, start, end) for item in filters
-        if isinstance(item, DimensionFilter) and item.dimension.elapsed is not None
+        if isinstance(item, DimensionFilter) and is_same_span(item.dimension.elapsed, elapsed)
     ]
     value = _elapsed_value(elapsed, start, end)
     return exp.select(start, value.as_("reached")).distinct().from_(sides[0]).join(

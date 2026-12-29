@@ -139,7 +139,7 @@ def test_other_replies() -> None:
     terms = [TermToClarify(term="매출", question="무엇으로 볼까요?", options=["상품 매출"])]
     assert drawn(Clarified(dialog=None, terms=terms))["Clarify"]["terms"] == [term.model_dump() for term in terms]
     assert drawn(Rejected(dialog=None, missing=["광고비"], reason="없다"))["Alert"]["message"] == "없다"
-    assert drawn(Failed(message="잠시 뒤에"))["Alert"]["message"] == "잠시 뒤에"
+    assert drawn(Failed(cause="llm", message="잠시 뒤에"))["Alert"]["message"] == "잠시 뒤에"
 
 
 STATUS = Column(title="주문 상태", kind="dimension", dimension="order_status")

@@ -4,13 +4,15 @@
 
 환경 변수: `ANTHROPIC_API_KEY`, `SIGNING_KEY`(앞 대화의 서명과 방문자를 가리는 값에 쓴다),
 `ALLOWED_ORIGINS`(부를 수 있는 웹 주소, 쉼표로 구분), `ALLOWED_ORIGIN_PATTERN`(더 허용할
-웹 주소의 정규식. 없어도 된다), `QUESTION_COUNTER`(`memory`면 질문 수를 저장하지 않는다. 적지 않으면
-Firestore에 저장한다).
+웹 주소의 정규식. 없어도 된다), `COMMIT`(배포한 커밋. 질문 기록에 남긴다. 없어도 된다),
+`QUESTION_COUNTER`(`memory`면 질문 수와 질문을 저장하지 않는다. 적지 않으면 Firestore에 저장한다).
 """
 
 import hashlib
 import hmac
+import logging
 import os
+import time
 from contextlib import suppress
 from datetime import UTC, date, datetime, timedelta, timezone
 from ipaddress import IPv6Address, IPv6Network, ip_address
@@ -27,15 +29,18 @@ from text_to_sql.config import SERVED_DB_PATH
 from text_to_sql.limits import DAILY_LIMIT, VISITOR_LIMIT, Counter, FirestoreCounter, MemoryCounter
 from text_to_sql.llm import HAIKU, connect
 from text_to_sql.ontology import load_ontology
+from text_to_sql.question_log import FirestoreLog, MemoryLog, QuestionLog, entry_of
 from text_to_sql.screen import messages
-from text_to_sql.service import Service
+from text_to_sql.service import Failed, Handled, Service
 from text_to_sql.signed import InvalidDialog
 
+_log = logging.getLogger(__name__)
 _KOREA = timezone(timedelta(hours=9))
 _REFUSED = {
     "visitor": f"한 사람이 하루에 물을 수 있는 {VISITOR_LIMIT}번을 모두 썼습니다. 예시 질문은 계속 볼 수 있습니다.",
     "daily": f"오늘 받을 수 있는 질문 {DAILY_LIMIT}개를 모두 받았습니다. 예시 질문은 계속 볼 수 있습니다.",
 }
+_BROKEN_DIALOG = "앞 대화를 이어갈 수 없습니다. 새로 물어봐 주세요."
 
 
 class Asked(BaseModel):
@@ -45,7 +50,10 @@ class Asked(BaseModel):
     dialog: Annotated[str, StringConstraints(max_length=200_000)] | None = None
 
 
-def create_app(service: Service, counter: Counter, origins: list[str], origin_pattern: str | None = None) -> FastAPI:
+def create_app(
+    service: Service, counter: Counter, log: QuestionLog, origins: list[str], origin_pattern: str | None = None,
+    commit: str = "",
+) -> FastAPI:
     """`origin_pattern`은 `origins` 말고도 부를 수 있는 웹 주소의 정규식이다. 주소 전체와 맞아야 한다."""
     app = FastAPI(title="Olist text-to-SQL")
     app.add_middleware(
@@ -61,10 +69,21 @@ def create_app(service: Service, counter: Counter, origins: list[str], origin_pa
     def answer(asked: Asked, request: Request) -> dict[str, Any]:
         if refusal := counter.admit(_visitor(request, service.key), _today()):
             raise HTTPException(429, _REFUSED[refusal])
+        at, started = datetime.now(UTC), time.monotonic()
+
+        def keep(handled: Handled) -> None:
+            try:
+                log.keep(entry_of(asked.question, handled, at, time.monotonic() - started, commit))
+            except Exception:
+                _log.exception("질문을 저장하지 못함")
+
         try:
-            reaction = service.react(asked.question, asked.dialog)
+            handled = service.react(asked.question, asked.dialog)
         except InvalidDialog as error:
-            raise HTTPException(400, "앞 대화를 이어갈 수 없습니다. 새로 물어봐 주세요.") from error
+            keep(Handled(Failed(cause="dialog", message=_BROKEN_DIALOG), []))
+            raise HTTPException(400, _BROKEN_DIALOG) from error
+        keep(handled)
+        reaction = handled.reaction
         return {**reaction.model_dump(mode="json"), "screen": messages(reaction, f"answer_{uuid4().hex}")}
 
     return app
@@ -74,9 +93,14 @@ def from_environment() -> FastAPI:
     con = duckdb.connect(str(SERVED_DB_PATH), read_only=True, config={"enable_external_access": "false"})
     service = Service(con, load_ontology(), connect(HAIKU), os.environ["SIGNING_KEY"].encode())
     in_memory = os.environ.get("QUESTION_COUNTER") == "memory"
-    counter = MemoryCounter() if in_memory else FirestoreCounter(firestore.Client())
+    if in_memory:
+        counter, log = MemoryCounter(), MemoryLog()
+    else:
+        client = firestore.Client()
+        counter, log = FirestoreCounter(client), FirestoreLog(client)
     origins = os.environ["ALLOWED_ORIGINS"].split(",")
-    return create_app(service, counter, origins, os.environ.get("ALLOWED_ORIGIN_PATTERN"))
+    return create_app(
+        service, counter, log, origins, os.environ.get("ALLOWED_ORIGIN_PATTERN"), os.environ.get("COMMIT", ""))
 
 
 def _today() -> date:

@@ -16,6 +16,7 @@ from text_to_sql.api import create_app
 from text_to_sql.config import DB_PATH
 from text_to_sql.limits import VISITOR_LIMIT, MemoryCounter
 from text_to_sql.llm import LLM, Message, Received, StoppedEarly
+from text_to_sql.question_log import MemoryLog, QuestionLog
 from text_to_sql.service import MAX_TURNS, Service
 
 type Json = dict[str, Any]
@@ -40,8 +41,9 @@ def con() -> Iterator[duckdb.DuckDBPyConnection]:
         yield connection
 
 
-def client(con: duckdb.DuckDBPyConnection, llm: LLM) -> TestClient:
-    return TestClient(create_app(Service(con, ONTOLOGY, llm, b"key"), MemoryCounter(), [SITE]))
+def client(con: duckdb.DuckDBPyConnection, llm: LLM, log: QuestionLog | None = None) -> TestClient:
+    service = Service(con, ONTOLOGY, llm, b"key")
+    return TestClient(create_app(service, MemoryCounter(), log or MemoryLog(), [SITE], commit="c0ffee"))
 
 
 def ask(api: TestClient, question: str = "주문 수는?", dialog: str | None = None) -> Json:
@@ -193,7 +195,7 @@ def test_only_previews_of_this_project_may_call(con: duckdb.DuckDBPyConnection) 
     workflow = (Path(__file__).parents[1] / ".github/workflows/deploy.yml").read_text(encoding="utf-8")
     [pattern] = re.findall(r"ALLOWED_ORIGIN_PATTERN=([^,'\s]+)", workflow)
     service = Service(con, ONTOLOGY, Scripted(), b"key")
-    api = TestClient(create_app(service, MemoryCounter(), [SITE], pattern))
+    api = TestClient(create_app(service, MemoryCounter(), MemoryLog(), [SITE], pattern))
     preview = "https://olist-ontology-git-feat-empty-months-ig-pr.vercel.app"
     build = "https://olist-ontology-a1b2c3d4e-ig-pr.vercel.app"
     others = [

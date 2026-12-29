@@ -292,6 +292,13 @@ button svg {
   color: var(--ink-3);
 }
 
+.kept {
+  margin: 8px 0 0;
+  font-size: 13px;
+  color: var(--ink-2);
+  text-align: center;
+}
+
 .server {
   margin-top: 12px;
   font-size: 14px;

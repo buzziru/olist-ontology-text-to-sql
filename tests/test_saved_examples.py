@@ -32,5 +32,5 @@ def test_saved_answer_has_the_shape_the_server_sends_now(example: dict[str, Any]
     answer = json.dumps({"kind": "answer", "ir": json.loads(irs[0])})
     with duckdb.connect(DB_PATH, read_only=True) as connection:
         service = Service(connection, LOADED, Scripted(answer, answer), b"key")
-        redrawn = messages(service.react(example["question"], None), "s")
+        redrawn = messages(service.react(example["question"], None).reaction, "s")
     assert list(shapes(screen)) == list(shapes(redrawn))

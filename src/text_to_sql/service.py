@@ -10,7 +10,7 @@ from decimal import Decimal
 from typing import Any, Literal
 
 import duckdb
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from text_to_sql.aggregate import DIALECT, ordered_names
 from text_to_sql.ask import Reply, ask
@@ -31,6 +31,7 @@ from text_to_sql.values import Grain
 MAX_TURNS = 5
 MAX_ROWS = 1000
 MAX_SECONDS = 10
+_NOT_RUN = "이 질문은 조회하지 못했습니다. 다르게 물어봐 주세요."
 
 type Cell = str | int | float | bool | None
 
@@ -114,14 +115,27 @@ class Rejected(_Reply):
     reason: str
 
 
+type Cause = Literal["no_ir", "llm", "slow", "sql", "bug", "dialog"]
+
+
 class Failed(BaseModel):
-    """답을 만들지 못했다. `message`는 방문자에게 보일 안내다."""
+    """답을 만들지 못했다. `message`는 방문자에게 보일 안내이고, `cause`는 화면에 보내지 않는다."""
 
     kind: Literal["failed"] = "failed"
     message: str
+    cause: Cause = Field(exclude=True)
 
 
 type Reaction = Answered | Clarified | Rejected | Failed
+
+
+@dataclass(frozen=True)
+class Handled:
+    """질문 하나의 답과 그 답이 나온 앞 대화, LLM의 응답. 응답을 받지 못했으면 `reply`가 없다."""
+
+    reaction: Reaction
+    before: list[Said]
+    reply: Reply[Response] | None = None
 
 
 @dataclass
@@ -136,23 +150,35 @@ class Service:
     def __post_init__(self) -> None:
         self._system = system_prompt(self.ontology, dimension_values(self.con, self.ontology))
 
-    def react(self, question: str, dialog: str | None) -> Reaction:
+    def react(self, question: str, dialog: str | None) -> Handled:
         """`dialog`는 앞 답에 든 것이다. 서버가 준 것이 아니면 `InvalidDialog`를 낸다."""
-        said = read_signed(dialog, self.key) if dialog else []
+        before = read_signed(dialog, self.key) if dialog else []
+        reply: Reply[Response] | None = None
+
+        def failed(cause: Cause, message: str) -> Handled:
+            return Handled(Failed(cause=cause, message=message), before, reply)
+
         try:
-            reply = ask(question, self._system, self.llm, self.ontology, self._turns(said))
+            reply = ask(question, self._system, self.llm, self.ontology, self._turns(before))
             if reply.response is None:
-                return Failed(message="질문을 조회로 옮기지 못했습니다. 다르게 물어봐 주세요.")
-            said = [*said, Said(question=question, text=reply.raw)]
-            return self._shown(reply, reply.response, sign(said, self.key) if len(said) < MAX_TURNS else None)
+                return failed("no_ir", "질문을 조회로 옮기지 못했습니다. 다르게 물어봐 주세요.")
+            said = [*before, Said(question=question, text=reply.raw)]
+            token = sign(said, self.key) if len(said) < MAX_TURNS else None
+            return Handled(self._shown(reply, reply.response, token), before, reply)
+        except InvalidDialog:
+            raise
         except (StoppedEarly, APIFailed):
             _log.exception("LLM의 답을 받지 못함")
-            return Failed(message="지금은 답을 받지 못했습니다. 잠시 뒤에 다시 물어봐 주세요.")
+            return failed("llm", "지금은 답을 받지 못했습니다. 잠시 뒤에 다시 물어봐 주세요.")
         except duckdb.InterruptException:
-            return Failed(message=f"조회가 {MAX_SECONDS}초 안에 끝나지 않아 멈췄습니다. 기간이나 조건을 좁혀 물어봐 주세요.")
+            return failed(
+                "slow", f"조회가 {MAX_SECONDS}초 안에 끝나지 않아 멈췄습니다. 기간이나 조건을 좁혀 물어봐 주세요.")
         except duckdb.Error:
             _log.exception("SQL을 실행하지 못함")
-            return Failed(message="이 질문은 조회하지 못했습니다. 다르게 물어봐 주세요.")
+            return failed("sql", _NOT_RUN)
+        except Exception:
+            _log.exception("답을 만들다가 코드가 멈춤")
+            return failed("bug", _NOT_RUN)
 
     def _turns(self, said: Sequence[Said]) -> list[Turn]:
         turns: list[Turn] = []

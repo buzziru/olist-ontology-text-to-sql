@@ -1088,3 +1088,5 @@
 {"kind":"round","date":"2026-12-29","at":"2026-12-29T09:36:55.630Z","task":"fix/one-dimension-two-columns","n":2,"counts":[2,0]}
 {"kind":"round","date":"2026-12-29","at":"2026-12-29T09:39:55.852Z","task":"fix/one-dimension-two-columns","n":3,"counts":[0,0]}
 {"kind":"pr","date":"2026-12-29","at":"2026-12-29T09:40:30.864Z","task":"fix/one-dimension-two-columns","harness":false}
+{"kind":"pr","date":"2026-12-29","at":"2026-12-29T10:15:06.638Z","task":"feat/neighbor-check","harness":true}
+{"kind":"retro","date":"2026-12-29","at":"2026-12-29T10:15:15.272Z","ref":"docs/retrospectives/combined_shapes.md"}

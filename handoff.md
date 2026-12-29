@@ -130,7 +130,7 @@ PR 1은 데이터를 올리고 BigQuery용 SQL의 결과를 DuckDB와 비교, PR
 사용자 결정(2026-12-29): GitHub Actions 대신 서비스 계정 키를 Doppler(`text-to-sql`/`dev`, 이름 `BIGQUERY_KEY`)에 두고 이 세션에서 돌린다. 계정은 `bigquery-worker`, 역할은 `roles/bigquery.user`(자기가 만든 dataset만 다룸). 소유자에게 만드는 명령을 줬고 저장했다는 답을 기다린다.
 키 저장과 연결 확인함(계정 이름은 `olist-bigquery-worker`, 위치 us-central1). 세션 환경에 두 주소를 허용함.
 
-지금 작업: PR 1 "데이터와 SQL", 브랜치 `feat/bigquery`. LLM은 부르지 않는다. 기준과 시험할 입력:
+PR 1 "데이터와 SQL"(PR 94)은 병합됨. 다음은 PR 2 "서버 전환"이고 범위를 사용자에게 보이고 정한다. 아래는 PR 1의 기준과 기록. LLM은 부르지 않는다. 기준과 시험할 입력:
 1. 명령 하나로 bronze, silver, gold를 BigQuery에 올린다. 다시 돌리면 바꿔 싣는다. 입력: 모든 테이블의 행 수, gold 테이블의 값이 DuckDB와 같음(시각은 시간대 없는 DATETIME, 금액은 소수 오차 없는 NUMERIC).
 2. 컴파일러가 BigQuery SQL을 만들고, sqlglot의 변환 경고는 오류로 다룬다. 입력: 평가 문항의 정답 IR 모두, 이웃 질문.
 3. 같은 IR의 결과가 두 DB에서 같다. 행의 순서까지 본다. 실수는 끝자리 오차만 허용한다. 입력: 평가 문항의 정답 IR 모두, 이웃 질문. 특히 백분위, 주 단위 시작, 0으로 나누기, 빈 값의 정렬, `RANGE INTERVAL` 창, 경과 개월, 비중의 합계 행.

@@ -1,8 +1,10 @@
 """LLM API에 JSON을 보내고 받는다."""
 
+import math
 import random
 import time
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 
 import httpx2
@@ -40,9 +42,10 @@ class Endpoint:
         while True:
             if (left := seconds_left()) <= 0:
                 raise APIFailed("정한 시간이 지났다")
-            timeout = httpx2.Timeout(min(_READ_SECONDS, left), connect=min(_CONNECT_SECONDS, left))
             try:
-                response = self.client.post(self.url, json=body, headers=headers, timeout=timeout)
+                response = self._sent(body, headers, left)
+            except TimeoutError as error:
+                raise APIFailed("정한 시간 안에 답이 끝나지 않았다") from error
             except httpx2.RequestError as error:
                 failure, delay = APIFailed(type(error).__name__), _backoff(attempt)
                 again = not isinstance(error, httpx2.LocalProtocolError)
@@ -56,6 +59,18 @@ class Endpoint:
                 raise failure
             self.sleep(delay)
             attempt += 1
+
+    def _sent(self, body: dict[str, object], headers: dict[str, str], left: float) -> httpx2.Response:
+        """`left`초 안에 받은 답. httpx2의 시간 상한은 읽기 한 번마다 새로 재므로 전체 시간은 따로 잰다."""
+        timeout = httpx2.Timeout(min(_READ_SECONDS, left), connect=min(_CONNECT_SECONDS, left))
+        if left == math.inf:
+            return self.client.post(self.url, json=body, headers=headers, timeout=timeout)
+        sender = ThreadPoolExecutor(1)
+        try:
+            return sender.submit(
+                self.client.post, self.url, json=body, headers=headers, timeout=timeout).result(left)
+        finally:
+            sender.shutdown(wait=False)
 
 
 def _read[T: BaseModel](response: httpx2.Response, reply: type[T]) -> T:

@@ -1,8 +1,11 @@
 """LLM API의 답과 실패를 다루는 방법."""
 
 import socket
+import threading
+import time
 import traceback
 from collections.abc import Callable, Iterator
+from contextlib import suppress
 
 import httpx2
 import pytest
@@ -148,3 +151,31 @@ def test_the_reply_is_waited_for_until_the_deadline() -> None:
     server.post({}, Reply)
     assert [(39 < limit["read"] <= 40, limit["connect"]) for limit in waited[:1]] == [(True, 5)]
     assert (waited[1]["read"], waited[1]["connect"]) == (600, 5)
+
+
+def trickle(server: socket.socket) -> None:
+    """본문 여덟 글자를 0.2초에 하나씩 보낸다."""
+    connection, _ = server.accept()
+    with connection, suppress(OSError):
+        connection.recv(65536)
+        connection.sendall(b"HTTP/1.1 200 OK\r\ncontent-length: 8\r\n\r\n")
+        for letter in b'{"a": 1}':
+            time.sleep(0.2)
+            connection.sendall(bytes([letter]))
+
+
+@pytest.mark.parametrize("seconds", [0.5, 30])
+def test_a_reply_sent_little_by_little_is_cut_at_the_deadline(seconds: float) -> None:
+    with socket.create_server(("127.0.0.1", 0)) as listening, httpx2.Client(trust_env=False) as client:
+        sender = threading.Thread(target=trickle, args=[listening])
+        sender.start()
+        server = Endpoint(f"http://127.0.0.1:{listening.getsockname()[1]}", "key", client=client)
+        started = time.monotonic()
+        with ends_within(seconds):
+            if seconds > 5:
+                assert server.post({}, Reply) == Reply(a=1)
+            else:
+                with pytest.raises(APIFailed):
+                    server.post({}, Reply)
+                assert time.monotonic() - started < 1
+        sender.join()

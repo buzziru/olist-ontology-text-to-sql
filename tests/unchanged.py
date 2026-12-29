@@ -9,6 +9,7 @@ CONFTEST = "tests/conftest.py"
 COMMON = (CONFTEST, "tests/startup/*.py", "pyproject.toml", "uv.lock")
 SQL = "sql/**/*.sql"
 READ_BY = {
+    "tests/test_api.py": (".github/workflows/deploy.yml",),
     "tests/test_saved_examples.py": ("web/src/examples/saved.json",),
     "src/text_to_sql/ontology.py": ("ontology/**/*.yaml",),
     "scripts/eval_rows.py": ("eval/*.jsonl", "eval/dialogs/*.jsonl"),

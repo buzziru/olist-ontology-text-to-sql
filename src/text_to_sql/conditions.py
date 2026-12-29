@@ -48,7 +48,7 @@ from text_to_sql.ir import (
 )
 from text_to_sql.joins import narrows_pair
 from text_to_sql.ontology import CategoryDimension, Ontology, TimeDimension, label_of
-from text_to_sql.periods import time_bounds
+from text_to_sql.periods import range_before, time_bounds
 from text_to_sql.values import Grain, Op
 
 _COMPARED = {Op.GT: "초과", Op.GTE: "이상", Op.LT: "미만", Op.LTE: "이하"}
@@ -214,6 +214,7 @@ def conditions_of(ir: IR, ontology: Ontology) -> list[str]:
     return [
         *_common_conditions(ir, ontology),
         *_column_conditions(ir, titles, ontology),
+        *_periods_compared(ir, titles, ontology),
         *(_entity_group(ref, titles, ontology) for ref in ir.dimensions if isinstance(ref, EntityDimension)),
         *(_named_ranges(ref, titles, ontology) for ref in ir.dimensions if isinstance(ref, DimensionRef) and ref.labels),
         *_row_conditions(ir, titles, ontology),
@@ -249,6 +250,33 @@ def _column_conditions(ir: IR, titles: dict[str, str], ontology: Ontology) -> It
             inside.append("집계할 행이 없으면 뺌")
             found.append(f"{title}: {entity}마다 구한 {value}의 {metric.summary}{_in_brackets(inside)}")
         yield from dict.fromkeys(found)
+
+
+def _periods_compared(ir: IR, titles: dict[str, str], ontology: Ontology) -> list[str]:
+    """증감을 구한 비교 기간. 기간마다 나눈 결과는 행마다 비교하므로 얼마나 앞선 기간인지를 낸다."""
+    found: dict[str, list[str]] = {}
+    for metric in ir.metrics:
+        for change in (calc for calc in metric.calc if isinstance(calc, Change)):
+            if change.compared_in(metric.split(ir.dimensions)):
+                period = f"행마다 {change.shift}{_UNITS[change.unit]} 전"
+            else:
+                bounds = [
+                    time_bounds(range_before(item, change, ontology), ontology)
+                    for item in [*ir.filters, *metric.filters]
+                    if isinstance(item, TimeRangeFilter) and item.dimension == change.time_dimension
+                ]
+                start = max((start for start, _ in bounds if start is not None), default=None)
+                end = min((end for _, end in bounds if end is not None), default=None)
+                shared = [(start, end)] if start is None or end is None or start < end else bounds
+                period = ", ".join(
+                    _range(TimeRangeFilter(
+                        kind="time_range", dimension=change.time_dimension, start=start, end=end), ontology)
+                    for start, end in shared
+                )
+            found.setdefault(period, []).append(titles[metric.ref])
+    if len(found) == 1:
+        return [f"비교 기간: {period}" for period in found]
+    return [f"{', '.join(columns)}의 비교 기간: {period}" for period, columns in found.items()]
 
 
 def _entity_group(ref: EntityDimension, titles: dict[str, str], ontology: Ontology) -> str:

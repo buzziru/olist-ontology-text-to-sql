@@ -3,7 +3,7 @@
 from calendar import monthrange
 from datetime import date, datetime, time, timedelta
 
-from text_to_sql.ir import DimensionRef, PeriodUnit, TimeRangeFilter
+from text_to_sql.ir import Change, DimensionRef, PeriodUnit, TimeRangeFilter
 from text_to_sql.ontology import AS_OF_DATE, Ontology
 from text_to_sql.values import Grain, Op, Scalar
 
@@ -18,6 +18,17 @@ def time_bounds(condition: TimeRangeFilter, ontology: Ontology) -> tuple[date | 
     if condition.last.unit is PeriodUnit.WEEK:
         return moved_back(week_start(as_of), condition.last.n - 1, PeriodUnit.WEEK), as_of
     return moved_back(as_of, condition.last.n, condition.last.unit), as_of
+
+
+def range_before(condition: TimeRangeFilter, change: Change, ontology: Ontology) -> TimeRangeFilter:
+    """범위를 `change`의 비교 기간으로 옮긴 것. 끝날이 비교할 달에 없으면 그 달의 말일까지 넣는다."""
+    start, end = time_bounds(condition, ontology)
+    if start is not None:
+        start = moved_back(start, change.shift, change.unit)
+    if end is not None:
+        last = moved_back(end - timedelta(days=1), change.shift, change.unit)
+        end = max(moved_back(end, change.shift, change.unit), last + timedelta(days=1))
+    return condition.model_copy(update={"start": start, "end": end, "last": None})
 
 
 def week_start(day: date) -> date:

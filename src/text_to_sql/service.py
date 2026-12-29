@@ -12,7 +12,7 @@ from typing import Any, Literal
 import duckdb
 from pydantic import BaseModel
 
-from text_to_sql.aggregate import DIALECT
+from text_to_sql.aggregate import DIALECT, ordered_names
 from text_to_sql.ask import Reply, ask
 from text_to_sql.catalog import dimension_values, system_prompt
 from text_to_sql.compiler import Compiled, compile_ir
@@ -41,7 +41,8 @@ class Column(BaseModel):
     """`empty`는 이 열의 빈 값을 보일 이름이다. 데이터가 없는 기간의 행에 남은 빈 값에는 맞지 않는다.
 
     `grain`은 날짜를 묶은 단위이고 시간 차원에만 있다. `elapsed`는 경과 기간을 센 단위이고 경과 기간 차원에만 있다.
-    `dimension`은 온톨로지의 차원 id다. `is_ratio`면 값이 1을 전체로 본 비율이다. `role`은 이 열이 지표 열 `of`의
+    `dimension`은 온톨로지의 차원 id다. `names`는 구간이나 등급처럼 순서가 정해진 값의 이름을 그 순서로 적은 것이다.
+    `is_ratio`면 값이 1을 전체로 본 비율이다. `role`은 이 열이 지표 열 `of`의
     비교 기간 값, 증감, 누적이라는 뜻이다. `of`는 `columns`에서의 위치다. `makes_whole`이면 모든 행을 더한 값이 전체의
     값이고, `is_change`면 그 값이 비교 기간보다 늘거나 준 양이다. `is_signed`는
     증감률까지 넣어, 부호가 늘고 준 것을 나타낸다는 뜻이다. `has_mean`이면 행끼리 평균한 값도 뜻이 있다.
@@ -53,6 +54,7 @@ class Column(BaseModel):
     grain: Grain | None = None
     elapsed: str | None = None
     dimension: str | None = None
+    names: Sequence[str] = ()
     is_ratio: bool = False
     role: Role | None = None
     of: int | None = None
@@ -234,6 +236,8 @@ def _table(compiled: Compiled, found: Sequence[tuple[object, ...]], ir: IR, onto
 def _dimension(name: str, compiled: Compiled, ir: IR) -> Column:
     column = Column(title=compiled.titles[name], kind="dimension", empty=compiled.null_labels.get(name))
     ref = next((ref for ref in ir.dimensions if ref.ref == name), None)
+    if ref is not None:
+        column.names = ordered_names(ref)
     if isinstance(ref, DimensionRef) and ref.bins is None:
         column.grain = ref.grain
         column.elapsed = ref.elapsed.unit if ref.elapsed else None

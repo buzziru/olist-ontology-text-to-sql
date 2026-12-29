@@ -43,7 +43,7 @@ jobs:
             --service-account="demo-server@$PROJECT.iam.gserviceaccount.com" --allow-unauthenticated \
             --cpu=1 --memory=1Gi --cpu-boost --min-instances=0 --max-instances=2 --concurrency=10 --timeout=120 \
             --set-secrets=ANTHROPIC_API_KEY=anthropic-api-key:latest,SIGNING_KEY=signing-key:latest \
-            --set-env-vars=ALLOWED_ORIGINS=https://olist-ontology.vercel.app
+            '--set-env-vars=ALLOWED_ORIGINS=https://olist-ontology.vercel.app,ALLOWED_ORIGIN_PATTERN=https://olist-ontology-(git-[a-z0-9-]+|[a-z0-9]{9})-ig-pr\.vercel\.app'
       - name: 배포한 서버가 답하는지 보기
         run: |
           url=$(gcloud run services describe demo-api --project="$PROJECT" --region="$REGION" --format='value(status.url)')

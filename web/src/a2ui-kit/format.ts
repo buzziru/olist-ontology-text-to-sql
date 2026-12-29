@@ -18,5 +18,11 @@ export function formatWithin(room: number, value: number, unit: string): string 
   return full.length <= room ? full : `${formatTick(value)}${unit}`;
 }
 
+/** 소수 첫째 자리까지 적고, 1보다 작은 값은 유효숫자 두 자리로 적는다. */
+export function formatMean(value: number, unit: string): string {
+  if (Math.abs(value) >= 1) return formatNumber(Number(value.toFixed(1)), {unit});
+  return `${value.toLocaleString(LOCALE, {maximumSignificantDigits: 2})}${unit}`;
+}
+
 export const hasFraction = (values: readonly unknown[]): boolean =>
   values.some(value => typeof value === 'number' && !Number.isInteger(value));

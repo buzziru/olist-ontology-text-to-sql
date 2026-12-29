@@ -2,7 +2,7 @@
 
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass, field, replace
-from datetime import date, timedelta
+from datetime import date
 from itertools import takewhile
 
 from sqlglot import exp
@@ -16,8 +16,10 @@ from text_to_sql.aggregate import (
     compare_value,
     days_between,
     days_meeting,
+    elapsed_reached,
     empty_names,
     grouped_time,
+    is_same_span,
     is_text,
     left_out,
     listed,
@@ -45,6 +47,7 @@ from text_to_sql.ir import (
     Display,
     Divide,
     Each,
+    Elapsed,
     EntityDimension,
     Filter,
     HasGroup,
@@ -72,12 +75,21 @@ from text_to_sql.ir import (
 )
 from text_to_sql.joins import aggregation_of, row_concept
 from text_to_sql.notes import basis_of, notes_of
-from text_to_sql.ontology import ANALYSIS_START_DATE, CategoryDimension, Ontology, RatioMetric
-from text_to_sql.periods import moved_back, period_start, time_bounds
-from text_to_sql.units import Unit, unit_of
+from text_to_sql.ontology import (
+    ANALYSIS_START_DATE,
+    AttributeRef,
+    CategoryDimension,
+    Ontology,
+    RatioMetric,
+    TimeDimension,
+)
+from text_to_sql.periods import moved_back, period_start, range_before, time_bounds
+from text_to_sql.units import Unit, counting, unit_of
 from text_to_sql.values import Grain, Op, Scalar
 
 _KEYS = "keys"
+_STATE_OF = {"first_purchase_date": "customer_state", "seller_first_sale_date": "seller_state"}
+_OBSERVED = "observed_keys"
 _PERIOD = "__period"
 _PLACE = "__place"
 _SHOWN = "shown"
@@ -134,6 +146,8 @@ class LeftOut:
 @dataclass(frozen=True)
 class SpreadColumn:
     """열로 놓을 차원의 결과 열 위치, 빈 값의 이름, 집계할 행이 없는 칸의 값.
+
+    아직 오지 않은 달이 섞인 코호트 표는 집계할 행이 없는 달을 `query`가 이미 0으로 내므로 `missing`이 None이다.
 
     `shares_within`은 비중의 분모를 함께 쓰는 칸끼리 값이 같은 차원의 위치이고, 비중이 아니면 None이다.
     """
@@ -487,7 +501,7 @@ class _Table:
         self._widened_from = widened_from
         self.without_values: list[WithoutValue] = []
         self._parts: list[_Part] = []
-        self._rows_from: list[tuple[list[Dimension], list[Filter]]] = []
+        self._rows_from: list[MetricUse] = []
         self._counts: list[tuple[MetricUse, Change | None]] = []
         self._empty_names = self._names_of_empty_values()
         asked = {having.dimension for having in ir.having if isinstance(having, DimensionHaving)}
@@ -579,9 +593,9 @@ class _Table:
             adds_rows=len(dimensions) == len(self.dimensions) and not (moved and len(dimensions) == 1),
             moved_back=moved,
         )
-        if part.adds_rows and before is None:
-            self._rows_from.append((dimensions, filters))
         use = MetricUse(VALUE, metric, measure.params, measure.orders, dimensions, filters, having_pair=pair)
+        if part.adds_rows and before is None:
+            self._rows_from.append(use)
         is_moved = before is not None and filters != [*self._ir.filters, *measure.filters]
         self._counts.append((use, before.change if before is not None and is_moved else None))
         if measure.each is not None:
@@ -627,6 +641,8 @@ class _Table:
         shares = [calc for calc in metric.calc if isinstance(calc, Share)]
         is_cut = any(not isinstance(having, DimensionHaving) for having in self._ir.having)
         fills = self._is_filled(use) and metric.each is None and metric.calc in ([], shares[:1]) and not is_cut
+        if any(_since_start(ref, self._ontology) for ref in self.dimensions):
+            fills = False
         within = tuple(
             self.names.index(name) for name in grouped_names(shares[0].within, self._ir.dimensions, self._ontology)
         ) if shares else None
@@ -731,13 +747,15 @@ class _Table:
     def query(self, metrics: dict[str, exp.Expr], tests: list[exp.Expr]) -> exp.Select:
         """지표 식에 쓴 집계를 결합하고 `tests`를 만족하는 행만 남긴 결과."""
         first, *others = self._ir.metrics
-        time = self.time_to_fill()
-        is_plain = not (others or tests or first.calc or self._is_total or time or self._ir.spread)
+        time, elapsed = self.time_to_fill(), self._elapsed_to_fill()
+        is_plain = not (others or tests or first.calc or self._is_total or time or elapsed or self._ir.spread)
         if is_plain and len(self._parts) == 1:
             query = self._parts[0].query.copy()
             query.expressions[-1].set("alias", exp.to_identifier(first.ref, quoted=True))
             return query
         query = _joined(self._parts, self.names, metrics, tests)
+        if elapsed is not None:
+            query = self._with_empty_months(query, elapsed)
         if time is None:
             return query
         return self._with_empty_periods(query, time)
@@ -761,6 +779,74 @@ class _Table:
         limit = self._ir.limit
         chooses_rows = bool(self._ir.having) or (limit is not None and time.ref not in (limit.per or []))
         return None if len(self.dimensions) > 1 and chooses_rows else time
+
+    def _elapsed_to_fill(self) -> DimensionRef | None:
+        """빈 달을 채울 경과 기간. 고객이나 판매자의 시작 시점부터 달로 센 것으로만 나누거나, 그 시작 시점이나 주로도
+        나눈 결과에 있다."""
+        found = [ref for ref in self.dimensions if isinstance(ref, DimensionRef) and ref.elapsed is not None]
+        if self._is_total or len(found) != 1 or found[0].bins or not _since_start(found[0], self._ontology):
+            return None
+        [ref] = found
+        assert ref.elapsed is not None
+        if ref.elapsed.unit not in (PeriodUnit.MONTH, "full_month") or ref.elapsed.neighbor is not None:
+            return None
+        others = [other for other in self.dimensions if other is not ref]
+        groups = (ref.elapsed.start, _STATE_OF[ref.elapsed.start])
+        if len(others) > 1 or not all(isinstance(other, DimensionRef) and other.id in groups for other in others):
+            return None
+        is_plain = all(
+            use.dimensions == self.dimensions and all(_can_test_days(item, ref.elapsed) for item in use.filters)
+            for use in self._rows_from
+        )
+        return ref if is_plain else None
+
+    def _with_empty_months(self, query: exp.Select, ref: DimensionRef) -> exp.Select:
+        """집계할 행이 없는 경과 개월도 결과 행으로 넣는다. 데이터의 마지막 날까지 지나지 않은 달은 넣지 않는다."""
+        [keys] = [cte for cte in query.ctes if cte.alias == _KEYS]
+        keys.replace(exp.CTE(this=keys.this, alias=exp.TableAlias(this=exp.to_identifier(_OBSERVED))))
+        elapsed = ref.elapsed
+        assert elapsed is not None
+        source = self._ontology.dimensions[elapsed.start].source
+        assert isinstance(source, AttributeRef)
+        others = [other for other in self.dimensions if other is not ref]
+        started = DimensionRef(id=elapsed.start, grain=Grain.DAY, name=_PERIOD)
+        every: exp.Query = exp.select(*map(_output, self.names)).from_(_OBSERVED)
+        for use in self._rows_from:
+            starts = self._rows_of(MetricUse(
+                VALUE, counting(source.concept, self._ontology), {}, use.orders,
+                [*others, started], [*conditions_on(use.filters, elapsed.start)],
+            ))
+            starts = exp.select(*(_output(name) for name in [*(other.ref for other in others), _PERIOD])).from_(
+                starts.subquery("rows"))
+            seen = exp.select("1").from_(_OBSERVED).where(*(
+                exp.NullSafeEQ(this=_output(other.ref, _OBSERVED), expression=_output(other.ref, "starts"))
+                for other in others
+            ))
+            begun, ended = self._day_range(use, elapsed.start), self._day_range(use, elapsed.end)
+            reached = elapsed_reached(elapsed, begun, ended, use.filters, self._ontology)
+            months = {ref.ref: exp.column("reached").as_(ref.ref, quoted=True)}
+            found = exp.select(*(months.get(name, _output(name, "starts")) for name in self.names)).from_(
+                starts.subquery("starts")
+            ).join(
+                reached.subquery("months"), on=exp.EQ(this=_output(_PERIOD, "starts"), expression=exp.column("start_day"))
+            ).where(exp.Exists(this=seen))
+            every = exp.union(every, found, distinct=True)
+        return query.with_(_KEYS, as_=every)
+
+    def _day_range(self, use: MetricUse, dimension: str) -> exp.Select:
+        """시간 차원의 값이 있는 첫 날(`first`)과 마지막 날(`last`). 지표의 기본 조건만 본다."""
+        day = DimensionRef(id=dimension, grain=Grain.DAY, name=_PERIOD)
+        rows = self._rows_of(replace(use, dimensions=[day], filters=[], having_pair=None))
+        return exp.select(exp.Min(this=_output(_PERIOD)).as_("first"), exp.Max(this=_output(_PERIOD)).as_("last")).from_(
+            rows.subquery("rows"))
+
+    def _rows_of(self, use: MetricUse) -> exp.Query:
+        """집계할 행이 있는 차원값."""
+        first, *others = [
+            exp.select(*(_output(ref.ref) for ref in use.dimensions)).from_(self._aggregate(base, []).subquery("rows"))
+            for base in self._bases(use)
+        ]
+        return exp.union(first, *others, distinct=True) if others else first
 
     def _with_empty_periods(self, query: exp.Select, ref: DimensionRef) -> exp.Select:
         """결과의 첫 기간과 마지막 기간 사이에 집계할 행이 없는 기간도 결과 행으로 넣는다."""
@@ -809,10 +895,10 @@ class _Table:
         bounds = exp.select(first.as_("first"), exp.Max(this=key).as_("last")).from_(_SHOWN)
         position = self.names.index(ref.ref)
         periods: list[exp.Select] = []
-        for dimensions, filters in self._rows_from:
-            split = dimensions[position]
+        for use in self._rows_from:
+            split = use.dimensions[position]
             assert isinstance(split, DimensionRef) and split.id is not None and split.grain is not None
-            days, day = days_between(bounds, filters, split.id, self._ontology)
+            days, day = days_between(bounds, use.filters, split.id, self._ontology)
             query_of_days = days.select(_shown_time(day, split.grain).as_(ref.ref, quoted=True))
             if query_of_days not in periods:
                 periods.append(query_of_days)
@@ -1053,16 +1139,10 @@ class _Table:
         return query.group_by(*(exp.Literal.number(i + 1) for i in range(len(names))))
 
     def _moved(self, item: Filter, time: str, change: Change) -> Filter:
-        """시간 차원에 걸린 범위를 비교 기간으로 옮긴다. 끝날이 비교할 달에 없으면 그 달의 말일까지 넣는다."""
+        """시간 차원에 걸린 범위를 비교 기간으로 옮긴다."""
         if not isinstance(item, TimeRangeFilter) or item.dimension != time:
             return item
-        start, end = time_bounds(item, self._ontology)
-        if start is not None:
-            start = moved_back(start, change.shift, change.unit)
-        if end is not None:
-            last = moved_back(end - timedelta(days=1), change.shift, change.unit)
-            end = max(moved_back(end, change.shift, change.unit), last + timedelta(days=1))
-        return item.model_copy(update={"start": start, "end": end, "last": None})
+        return range_before(item, change, self._ontology)
 
     def _labelled(self, ref: Dimension, wanted: list[Scalar]) -> list[Scalar]:
         dimension = self._ontology.dimensions[ref.id] if isinstance(ref, DimensionRef) and ref.id else None
@@ -1168,6 +1248,23 @@ def _joined(
 def _moved_key(name: str, part: _Part) -> exp.Expr:
     key = _output(name, _KEYS)
     return exp.cast(key - part.moved_back[name], "date") if name in part.moved_back else key
+
+
+def _since_start(ref: Dimension, ontology: Ontology) -> bool:
+    """고객이나 판매자의 시작 시점부터 흐른 기간인지."""
+    if not isinstance(ref, DimensionRef) or ref.elapsed is None:
+        return False
+    start = ontology.dimensions[ref.elapsed.start]
+    return isinstance(start, TimeDimension) and start.is_start
+
+
+def _can_test_days(item: Filter, elapsed: Elapsed) -> bool:
+    """조건에 맞는 달을 날짜만으로 가릴 수 있는지. 시각까지 재는 기간과 앞 결과에서 고른 달은 가리지 못한다."""
+    if not isinstance(item, DimensionFilter):
+        return True
+    if isinstance(item, ResultFilter):
+        return item.dimension.elapsed is None and item.dimension.id != elapsed.end
+    return not is_same_span(item.dimension.elapsed, elapsed) or item.dimension.elapsed.unit != "hour"
 
 
 def _moved_rows(alias: str, part: _Part, names: list[str], current: list[str]) -> exp.Select:

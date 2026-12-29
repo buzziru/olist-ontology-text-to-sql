@@ -9,7 +9,7 @@
     "eval/",
     "web/src/"
   ],
-  "no_reevaluation": ["tests/", "eval/briefs/", "eval/runs/", "eval/measured/", "eval/costs.csv", "web/src/examples/"],
+  "no_reevaluation": ["tests/", "eval/briefs/", "eval/runs/", "eval/measured/", "eval/costs.csv", "web/src/examples/", "web/src/guide/guide.json"],
   "library": [],
   "axes": {
     "독자": [

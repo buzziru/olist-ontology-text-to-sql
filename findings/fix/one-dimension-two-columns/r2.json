@@ -1,0 +1,7 @@
+{"task": "fix/one-dimension-two-columns", "round": 2, "commit": "f9296769f6fea8c46c02ade73a0d6fd4785ada22", "date": "2026-12-29",
+ "evaluator": "code-evaluator", "rubric": ".claude/rubrics/code.md",
+ "inputs": ["src/text_to_sql/screen.py", "tests/test_api.py", "tests/test_screen.py"],
+ "findings": [
+  {"id": "F1", "item": "new", "severity": "must", "file": "src/text_to_sql/screen.py", "line": 278, "summary": "기준 4와 어긋난다: 도시를 행에, 주를 spread로 열에 둔 결과는 빈 칸도 found에 들어 len(found)가 전체 칸 수가 되므로, 도시마다 값이 하나뿐인데도(RR과 AP, average_review_score) 히트맵이 나온다."},
+  {"id": "F2", "item": "new", "severity": "must", "file": "src/text_to_sql/screen.py", "line": 111, "summary": "기준 4와 어긋난다: is_crossed는 _without_fixed가 값이 하나인 차원을 빼기 전의 IR 차원 수로 정해져, 고객 주(SP로 거름)와 카테고리 짝으로 나누면 짝의 두 열만 남고도 히트맵이 나온다."}
+ ]}

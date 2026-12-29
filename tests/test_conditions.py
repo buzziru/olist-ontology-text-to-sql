@@ -213,6 +213,13 @@ def test_period_compared_with_is_told() -> None:
         "구매 시점: 2018-01-01부터 2018-06-30까지", "비교 기간: 2017-01-01부터 2017-06-30까지"]
 
 
+
+def test_period_compared_with_meets_every_range() -> None:
+    year = {"kind": "time_range", "dimension": "purchase_date", "start": "2018-01-01", "end": "2019-01-01"}
+    half = year | {"end": "2018-07-01"}
+    [*_, period] = shown({"metrics": [change("previous") | {"filters": [half]}], "filters": [year]})
+    assert period == "비교 기간: 2017-01-01부터 2017-06-30까지"
+
 def test_rows_split_by_time_tell_how_far_back_they_look() -> None:
     month = {"id": "purchase_date", "grain": "month"}
     metrics = [change("difference"), change("previous", unit="month")]

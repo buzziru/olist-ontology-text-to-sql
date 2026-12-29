@@ -258,14 +258,18 @@ def _periods_compared(ir: IR, titles: dict[str, str], ontology: Ontology) -> lis
     for metric in ir.metrics:
         for change in (calc for calc in metric.calc if isinstance(calc, Change)):
             if change.compared_in(metric.split(ir.dimensions)):
-                periods = [f"행마다 {change.shift}{_UNITS[change.unit]} 전"]
+                period = f"행마다 {change.shift}{_UNITS[change.unit]} 전"
             else:
-                periods = [
-                    _range(range_before(item, change, ontology), ontology)
+                bounds = [
+                    time_bounds(range_before(item, change, ontology), ontology)
                     for item in [*ir.filters, *metric.filters]
                     if isinstance(item, TimeRangeFilter) and item.dimension == change.time_dimension
                 ]
-            found.setdefault(", ".join(periods), []).append(titles[metric.ref])
+                start = max((start for start, _ in bounds if start is not None), default=None)
+                end = min((end for _, end in bounds if end is not None), default=None)
+                period = _range(TimeRangeFilter(
+                    kind="time_range", dimension=change.time_dimension, start=start, end=end), ontology)
+            found.setdefault(period, []).append(titles[metric.ref])
     if len(found) == 1:
         return [f"비교 기간: {period}" for period in found]
     return [f"{', '.join(columns)}의 비교 기간: {period}" for period, columns in found.items()]

@@ -811,16 +811,10 @@ def _in_result(condition: ResultFilter, scope: _Scope, ontology: Ontology) -> ex
 
     열로 펼친 차원이면 열이 된 값만 나온 것이고, 행에 남은 차원은 고른 열에 값이 없어도 나온 것이다.
     """
-    return _value_in_result(
-        condition, {column: _shown(ref, scope, ontology, None) for column, ref in condition.matched.items()})
-
-
-def _value_in_result(condition: ResultFilter, values: dict[str, exp.Expr]) -> exp.Expr:
-    """앞 결과에 열마다 `values`와 같은 값이 든 행이 있는지."""
     table = turn_table(condition.turn)
     same: list[exp.Expr] = [
-        exp.NullSafeEQ(this=exp.column(column, table=table, quoted=True), expression=value)
-        for column, value in values.items()
+        exp.NullSafeEQ(this=exp.column(column, table=table, quoted=True), expression=_shown(ref, scope, ontology, None))
+        for column, ref in condition.matched.items()
     ]
     spread = condition.source.spread
     if spread is not None and spread.dimension in condition.matched:
@@ -878,8 +872,6 @@ def elapsed_reached(
     tests = [
         _elapsed_met(item, start, end) for item in filters
         if isinstance(item, DimensionFilter) and item.dimension.elapsed is not None
-        and item.dimension.elapsed.neighbor is None
-        and (item.dimension.elapsed.start, item.dimension.elapsed.end) == (elapsed.start, elapsed.end)
     ]
     value = _elapsed_value(elapsed, start, end)
     return exp.select(start, value.as_("reached")).distinct().from_(sides[0]).join(
@@ -887,18 +879,11 @@ def elapsed_reached(
 
 
 def _elapsed_met(condition: DimensionFilter, start: exp.Expr, end: exp.Expr) -> exp.Expr:
-    """두 날 사이의 경과 기간이 조건에 맞는지. 시간으로 센 조건은 맞는 시각이 있는 날이면 맞는 것으로 본다."""
+    """두 날 사이의 경과 기간이 조건에 맞는지."""
     assert condition.dimension.elapsed is not None
     value, op, wanted = _elapsed_value(condition.dimension.elapsed, start, end), condition.op, listed(condition.value)
-    if isinstance(condition, ResultFilter):
-        return _value_in_result(condition, {condition.column: value})
     if condition.tests_blank:
         return exp.convert(op is Op.IS_NOT_NULL)
-    if condition.dimension.elapsed.unit == "hour":
-        day = exp.Literal.number(24)
-        if op in (Op.LT, Op.LTE):
-            return compare_value(exp.paren(value - day), op, wanted)
-        return compare_value(exp.paren(value + day), op, wanted) if op in (Op.GT, Op.GTE) else exp.true()
     if op.is_matching:
         found = value.isin(*(exp.convert(item) for item in wanted if not isinstance(item, str)))
         return exp.not_(found) if op.is_negative else found

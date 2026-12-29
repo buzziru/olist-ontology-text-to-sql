@@ -46,6 +46,7 @@ from text_to_sql.ir import (
     Display,
     Divide,
     Each,
+    Elapsed,
     EntityDimension,
     Filter,
     HasGroup,
@@ -86,6 +87,7 @@ from text_to_sql.units import Unit, counting, unit_of
 from text_to_sql.values import Grain, Op, Scalar
 
 _KEYS = "keys"
+_STATE_OF = {"first_purchase_date": "customer_state", "seller_first_sale_date": "seller_state"}
 _OBSERVED = "observed_keys"
 _PERIOD = "__period"
 _PLACE = "__place"
@@ -638,7 +640,7 @@ class _Table:
         shares = [calc for calc in metric.calc if isinstance(calc, Share)]
         is_cut = any(not isinstance(having, DimensionHaving) for having in self._ir.having)
         fills = self._is_filled(use) and metric.each is None and metric.calc in ([], shares[:1]) and not is_cut
-        if len(self.dimensions) == 2 and self._elapsed_to_fill() is not None:
+        if any(_since_start(ref, self._ontology) for ref in self.dimensions):
             fills = False
         within = tuple(
             self.names.index(name) for name in grouped_names(shares[0].within, self._ir.dimensions, self._ontology)
@@ -778,16 +780,24 @@ class _Table:
         return None if len(self.dimensions) > 1 and chooses_rows else time
 
     def _elapsed_to_fill(self) -> DimensionRef | None:
-        """고객이나 판매자의 시작 시점부터 달로 센 경과 기간. 그것만으로 나누거나 다른 차원 하나와 나눈 결과에 있다."""
+        """빈 달을 채울 경과 기간. 고객이나 판매자의 시작 시점부터 달로 센 것으로만 나누거나, 그 시작 시점이나 주로도
+        나눈 결과에 있다."""
         found = [ref for ref in self.dimensions if isinstance(ref, DimensionRef) and ref.elapsed is not None]
-        if self._is_total or len(found) != 1 or found[0].bins or len(self.dimensions) > 2:
+        if self._is_total or len(found) != 1 or found[0].bins or not _since_start(found[0], self._ontology):
             return None
         [ref] = found
         assert ref.elapsed is not None
-        start = self._ontology.dimensions[ref.elapsed.start]
         if ref.elapsed.unit not in (PeriodUnit.MONTH, "full_month") or ref.elapsed.neighbor is not None:
             return None
-        return ref if isinstance(start, TimeDimension) and start.is_start else None
+        others = [other for other in self.dimensions if other is not ref]
+        groups = (ref.elapsed.start, _STATE_OF[ref.elapsed.start])
+        if len(others) > 1 or not all(isinstance(other, DimensionRef) and other.id in groups for other in others):
+            return None
+        is_plain = all(
+            use.dimensions == self.dimensions and all(_can_test_days(item, ref.elapsed) for item in use.filters)
+            for use in self._rows_from
+        )
+        return ref if is_plain else None
 
     def _with_empty_months(self, query: exp.Select, ref: DimensionRef) -> exp.Select:
         """집계할 행이 없는 경과 개월도 결과 행으로 넣는다. 데이터의 마지막 날까지 지나지 않은 달은 넣지 않는다."""
@@ -802,7 +812,7 @@ class _Table:
         every: exp.Query = exp.select(*map(_output, self.names)).from_(_OBSERVED)
         for use in self._rows_from:
             starts = self._rows_of(MetricUse(
-                VALUE, counting(source.concept, self._ontology), {}, "delivered",
+                VALUE, counting(source.concept, self._ontology), {}, use.orders,
                 [*others, started], [*conditions_on(use.filters, elapsed.start)],
             ))
             starts = exp.select(*(_output(name) for name in [*(other.ref for other in others), _PERIOD])).from_(
@@ -1237,6 +1247,26 @@ def _joined(
 def _moved_key(name: str, part: _Part) -> exp.Expr:
     key = _output(name, _KEYS)
     return exp.cast(key - part.moved_back[name], "date") if name in part.moved_back else key
+
+
+def _since_start(ref: Dimension, ontology: Ontology) -> bool:
+    """고객이나 판매자의 시작 시점부터 흐른 기간인지."""
+    if not isinstance(ref, DimensionRef) or ref.elapsed is None:
+        return False
+    start = ontology.dimensions[ref.elapsed.start]
+    return isinstance(start, TimeDimension) and start.is_start
+
+
+def _can_test_days(item: Filter, elapsed: Elapsed) -> bool:
+    """조건에 맞는 달을 날짜만으로 가릴 수 있는지. 시각까지 재는 기간과 앞 결과에서 고른 달은 가리지 못한다."""
+    if not isinstance(item, DimensionFilter):
+        return True
+    tested = item.dimension.elapsed
+    if isinstance(item, ResultFilter):
+        return tested is None and item.dimension.id != elapsed.end
+    return tested is None or (
+        tested.unit != "hour" and tested.neighbor is None and (tested.start, tested.end) == (elapsed.start, elapsed.end)
+    )
 
 
 def _moved_rows(alias: str, part: _Part, names: list[str], current: list[str]) -> exp.Select:

@@ -293,7 +293,6 @@ def since_first(unit: str, op: str, value: int | list[int]) -> Item:
     Reached(since_first("full_month", "<", 6), [*range(7)]),
     Reached(since_first("day", "<=", 90), [*range(5)]),
     Reached(since_first("week", "<=", 3), [0, 1]),
-    Reached(since_first("hour", "<=", 72), [0, 1]),
     Reached({"kind": "dimension", "dimension": {"id": "purchase_date", "grain": "month"},
              "op": "in", "value": ["2018-01-01", "2018-03-01"]}, [12, 14]),
     Reached({"kind": "dimension", "dimension": {"id": "purchase_date", "grain": "year"},
@@ -316,14 +315,47 @@ def test_quarter_reaches_the_months_of_its_later_customers(con: duckdb.DuckDBPyC
     assert first == [(10, 0), (11, 0), (12, 0), (13, 0), (14, 1)]
 
 
-def test_months_of_an_earlier_answer_are_filled(con: duckdb.DuckDBPyConnection) -> None:
-    before = {"metrics": [BUYERS], "dimensions": [COHORT, months()], "filters": [IN_2017, since_first("month", "<=", 3)]}
+def test_months_outside_the_condition_are_not_filled(con: duckdb.DuckDBPyConnection) -> None:
+    raw = {
+        "metrics": [BUYERS], "dimensions": [COHORT, months()],
+        "filters": [between("2017-01-01", "2017-02-01"), since_first("hour", "between", [0, 72])],
+    }
+    assert [row[1:] for row in run(raw, con)] == [(0, 717)]
+
+
+@pytest.mark.parametrize("bins", [[], [3, 6]])
+def test_months_of_an_earlier_answer_are_not_filled(bins: list[int], con: duckdb.DuckDBPyConnection) -> None:
+    before = {
+        "metrics": [BUYERS], "dimensions": [months() | ({"bins": bins} if bins else {})],
+        "filters": [IN_2017, since_first("month", "<=", 7)],
+    }
     asked = {"metrics": [BUYERS], "dimensions": [COHORT, months()], "filters": [
         between("2017-01-01", "2017-02-01"), {"kind": "from_result", "turn": 1, "column": "months"}]}
     ir, problems = resolve(IR.model_validate(asked), [IR.model_validate(before)], ONTOLOGY)
     assert not problems
     rows = con.execute(compile_ir(ir, ONTOLOGY).sql()).fetchall()
-    assert sorted(row[1] for row in rows) == [0, 1, 2, 3]
+    assert rows and all(value > 0 for *_, value in rows)
+
+
+@pytest.mark.parametrize("other", [
+    {"id": "purchase_date", "grain": "month"}, {"id": "customer_city"}, {"id": "seller_state"},
+    {"id": "product_category"},
+])
+def test_other_groups_leave_months_without_rows_blank(other: Item, con: duckdb.DuckDBPyConnection) -> None:
+    raw = {"metrics": [BUYERS], "dimensions": [other, months()], "filters": [IN_2017]}
+    rows = run(raw, con)
+    assert all(row[-1] > 0 for row in rows)
+    compiled = compile_ir(IR.model_validate(raw | {"spread": {"dimension": "months"}}), ONTOLOGY)
+    names, shown = compiled.shown(con.execute(compiled.sql()).fetchall())
+    cells = [cell for row in shown for name, cell in zip(names, row, strict=True) if name.isdigit()]
+    assert None in cells and 0 not in cells
+
+
+def test_other_order_statuses_reach_their_own_customers(con: duckdb.DuckDBPyConnection) -> None:
+    orders = {"id": "order_count", "orders": "all", "name": "orders"}
+    raw = {"metrics": [orders], "dimensions": [{"id": "customer_state", "name": "state"}, months()], "filters": [IN_2017]}
+    of_state = [row[1] for row in run(raw, con) if row[0] == "RR"]
+    assert [*range(max(of_state) + 1)] == [month for month in sorted(of_state) if month >= 0]
 
 
 def test_time_an_order_took_is_not_filled(con: duckdb.DuckDBPyConnection) -> None:

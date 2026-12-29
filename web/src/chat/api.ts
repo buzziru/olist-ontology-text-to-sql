@@ -14,8 +14,15 @@ export async function wake(): Promise<void> {
   if (!reply.ok) throw new Error(`health ${reply.status}`);
 }
 
-/** 다시 보내도 같은 답이 오는 거절. */
-export class Refused extends Error {}
+/** 다시 보내도 같은 답이 오는 거절. `endsDialog`면 그 대화에서는 더 물을 수 없다. */
+export class Refused extends Error {
+  readonly endsDialog: boolean;
+
+  constructor(message: string, endsDialog: boolean) {
+    super(message);
+    this.endsDialog = endsDialog;
+  }
+}
 
 /** 답을 받는다. 서버가 거절하면 그 안내를, 연결되지 않으면 다시 물어보라는 안내를 낸다. */
 export async function ask(question: string, dialog: string | null): Promise<Reply> {
@@ -31,6 +38,6 @@ export async function ask(question: string, dialog: string | null): Promise<Repl
   }
   if (reply.ok) return reply.json();
   const told = await reply.json().catch(() => null);
-  if (typeof told?.detail === 'string') throw new Refused(told.detail);
+  if (typeof told?.detail === 'string') throw new Refused(told.detail, reply.status === 400);
   throw new Error('답을 받지 못했습니다. 잠시 뒤에 다시 물어봐 주세요.');
 }

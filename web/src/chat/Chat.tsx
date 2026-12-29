@@ -92,7 +92,9 @@ export function Chat() {
       setServer('ready');
       finish({reply}, reply.kind === 'failed' ? {} : {dialog: reply.dialog ?? null, closed: !reply.dialog});
     } catch (error) {
-      finish({error: error instanceof Error ? error.message : String(error), refused: error instanceof Refused});
+      const refused = error instanceof Refused;
+      const told = error instanceof Error ? error.message : String(error);
+      finish({error: told, refused}, refused && error.endsDialog ? {closed: true} : {});
     } finally {
       setAsking(null);
     }
@@ -181,7 +183,9 @@ export function Chat() {
             <div className="dock">
               {session.closed ? (
                 <p className="closed">
-                  한 대화에서는 질문 5개까지 이어 물을 수 있습니다.
+                  {session.turns.at(-1)?.refused
+                    ? '이 대화는 더 이어갈 수 없습니다.'
+                    : '한 대화에서는 질문 5개까지 이어 물을 수 있습니다.'}
                   <button onClick={() => go(null)}>새 대화</button>
                 </p>
               ) : (

@@ -17,6 +17,7 @@ from text_to_sql.aggregate import DIALECT, ordered_names
 from text_to_sql.ask import Reply, ask
 from text_to_sql.catalog import dimension_values, system_prompt
 from text_to_sql.compiler import Compiled, compile_ir
+from text_to_sql.deadline import ends_within, seconds_left
 from text_to_sql.dialog import Turn, resolve_response, turn_of
 from text_to_sql.display import display_name
 from text_to_sql.execute import fetch_within
@@ -33,6 +34,8 @@ from text_to_sql.values import Grain
 MAX_TURNS = 5
 MAX_ROWS = 1000
 MAX_SECONDS = 10
+ANSWER_SECONDS = 90
+LATER = "지금은 답을 받지 못했습니다. 잠시 뒤에 다시 물어봐 주세요."
 NOT_RUN = "이 질문은 조회하지 못했습니다. 다르게 물어봐 주세요."
 
 type Cell = str | int | float | bool | None
@@ -50,8 +53,8 @@ class Column(BaseModel):
     비교 기간 값, 증감, 누적이라는 뜻이다. `of`는 `columns`에서의 위치다. `makes_whole`이면 모든 행을 더한 값이 전체의
     값이고, `is_change`면 그 값이 비교 기간보다 늘거나 준 양이다. `is_signed`는
     증감률까지 넣어, 부호가 늘고 준 것을 나타낸다는 뜻이다. `has_mean`이면 행끼리 평균한 값도 뜻이 있다.
-    `zero_within`이 있으면 결과에 없는 차원 조합의 값은 0이다. 다만 여기 적힌 위치의 차원값이 같은 행이 하나도 없으면
-    비중의 분모가 없어 빈 값이다.
+    `zero_within`이 있으면 결과에 없는 차원 조합의 값은 0이다. 다만 여기 적힌 위치의 차원값이 같아
+    분모를 함께 쓰는 행에 값이 하나도 없으면 빈 값이다.
     """
 
     title: str
@@ -160,7 +163,11 @@ class Service:
         self._system = system_prompt(self.ontology, dimension_values(self.con, self.ontology))
 
     def react(self, question: str, dialog: str | None) -> Handled:
-        """`dialog`는 앞 답에 든 것이다."""
+        """`dialog`는 앞 답에 든 것이다. `ANSWER_SECONDS`초 안에 답이나 실패 안내를 낸다."""
+        with ends_within(ANSWER_SECONDS):
+            return self._react(question, dialog)
+
+    def _react(self, question: str, dialog: str | None) -> Handled:
         before: list[Said] = []
         reply: Reply[Response] | None = None
 
@@ -169,7 +176,9 @@ class Service:
 
         try:
             before = read_signed(dialog, self.key) if dialog else []
-            reply = ask(question, self._system, self.llm, self.ontology, self._turns(before))
+            turns = self._turns(before)
+            with ends_within(seconds_left() - 2 * MAX_SECONDS):
+                reply = ask(question, self._system, self.llm, self.ontology, turns)
             if reply.response is None:
                 return failed("no_ir", "질문을 조회로 옮기지 못했습니다. 다르게 물어봐 주세요.")
             said = [*before, Said(question=question, text=reply.raw)]
@@ -179,8 +188,10 @@ class Service:
             return failed("dialog", "앞 대화를 이어갈 수 없습니다. 새로 물어봐 주세요.")
         except (StoppedEarly, APIFailed):
             _log.exception("LLM의 답을 받지 못함")
-            return failed("llm", "지금은 답을 받지 못했습니다. 잠시 뒤에 다시 물어봐 주세요.")
+            return failed("llm", LATER)
         except duckdb.InterruptException:
+            if seconds_left() <= 0:
+                return failed("slow", LATER)
             return failed(
                 "slow", f"조회가 {MAX_SECONDS}초 안에 끝나지 않아 멈췄습니다. 기간이나 조건을 좁혀 물어봐 주세요.")
         except duckdb.Error:
@@ -199,12 +210,18 @@ class Service:
                 raise InvalidDialog("지금 스키마로 읽을 수 없는 응답이 있다") from error
             if problems or response_problems(response, self.ontology):
                 raise InvalidDialog("지금 온톨로지와 맞지 않는 응답이 있다")
-            turns.append(turn_of(item.question, item.text, response, self._run, self.ontology))
+            try:
+                turns.append(turn_of(item.question, item.text, response, self._run, self.ontology))
+            except Exception as error:
+                _log.exception("앞 답을 다시 조회하지 못함")
+                raise InvalidDialog("앞 답을 다시 조회하지 못했다") from error
         return turns
 
     def _run(self, sql: str) -> list[tuple[object, ...]]:
         with self.con.cursor() as cursor:
-            return fetch_within(cursor, sql, MAX_SECONDS)
+            if (left := seconds_left()) <= 0:
+                raise duckdb.InterruptException("정한 시간이 지났다")
+            return fetch_within(cursor, sql, min(MAX_SECONDS, left))
 
     def _shown(self, reply: Reply[Response], response: Response, dialog: str | None) -> Reaction:
         match response:

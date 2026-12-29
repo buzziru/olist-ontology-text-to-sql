@@ -2,14 +2,16 @@
 
 import threading
 from dataclasses import dataclass, field
-from datetime import date
-from typing import Literal, Protocol
+from datetime import UTC, date, datetime, time, timedelta
+from typing import Any, Literal, Protocol
 
 from google.cloud import firestore
 
 VISITOR_LIMIT = 10
 DAILY_LIMIT = 200
 _ATTEMPTS = 30
+COLLECTION = "questions"
+_KEPT = timedelta(days=3)
 
 type Refusal = Literal["visitor", "daily"]
 
@@ -52,6 +54,16 @@ class MemoryCounter:
             return refusal
 
 
+def document_of(counts: Counts, day: date) -> dict[str, Any]:
+    """하루의 수를 적은 문서. `expires_at`이 지나면 지우는 설정은 `deploy/setup.sh`가 켠다."""
+    expires_at = datetime.combine(day, time(), UTC) + _KEPT
+    return {"total": counts.total, "visitors": counts.visitors, "expires_at": expires_at}
+
+
+def counts_of(document: dict[str, Any] | None) -> Counts:
+    return Counts(document["total"], document["visitors"]) if document else Counts()
+
+
 class FirestoreCounter:
     """Firestore의 `questions/<날짜>` 문서에 둔 수. 서버가 꺼져도 남고 여러 서버가 함께 센다."""
 
@@ -59,15 +71,13 @@ class FirestoreCounter:
         self._client = client
 
     def admit(self, visitor: str, day: date) -> Refusal | None:
-        document = self._client.collection("questions").document(day.isoformat())
+        document = self._client.collection(COLLECTION).document(day.isoformat())
 
         @firestore.transactional
         def count(transaction: firestore.Transaction) -> Refusal | None:
-            saved = document.get(transaction=transaction).to_dict()
-            counts = Counts(**saved) if saved else Counts()
+            counts = counts_of(document.get(transaction=transaction).to_dict())
             if (refusal := counts.refusal(visitor)) is None:
-                added = counts.added(visitor)
-                transaction.set(document, {"total": added.total, "visitors": added.visitors})
+                transaction.set(document, document_of(counts.added(visitor), day))
             return refusal
 
         return count(self._client.transaction(max_attempts=_ATTEMPTS))

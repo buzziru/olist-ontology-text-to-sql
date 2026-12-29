@@ -1,7 +1,7 @@
-"""웹 화면에 저장한 예시 답이 지금 서버가 보내는 형식인지."""
+"""웹 화면에 저장한 예시 답이 지금 코드의 답과 같은지."""
 
+import base64
 import json
-from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -18,19 +18,14 @@ SAVED = Path(__file__).parents[1] / "web" / "src" / "examples" / "saved.json"
 EXAMPLES: list[dict[str, Any]] = json.loads(SAVED.read_text())
 
 
-def shapes(screen: list[dict[str, Any]]) -> Iterator[tuple[str, list[str]]]:
-    for part in screen[0]["createSurface"]["components"]:
-        yield part["component"], sorted(part)
+def parts(screen: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return json.loads(json.dumps(screen[0]["createSurface"]["components"]), parse_float=lambda text: round(float(text), 8))
 
 
 @pytest.mark.parametrize("example", EXAMPLES, ids=lambda example: example["question"])
-def test_saved_answer_has_the_shape_the_server_sends_now(example: dict[str, Any]) -> None:
-    screen = example["reply"]["screen"]
-    irs = [part["code"] for part in screen[0]["createSurface"]["components"] if part.get("language") == "JSON"]
-    if not irs:
-        pytest.skip("IR이 없는 답이다")
-    answer = json.dumps({"kind": "answer", "ir": json.loads(irs[0])})
+def test_saved_answer_is_what_the_code_answers_now(example: dict[str, Any]) -> None:
+    [said] = json.loads(base64.urlsafe_b64decode(example["reply"]["dialog"].partition(".")[0] + "=="))
     with duckdb.connect(DB_PATH, read_only=True) as connection:
-        service = Service(connection, LOADED, Scripted(answer, answer), b"key")
+        service = Service(connection, LOADED, Scripted(said["text"], said["text"]), b"key")
         redrawn = messages(service.react(example["question"], None).reaction, "s")
-    assert list(shapes(screen)) == list(shapes(redrawn))
+    assert parts(example["reply"]["screen"]) == parts(redrawn), "scripts/save_examples.py로 예시 답을 다시 받는다"

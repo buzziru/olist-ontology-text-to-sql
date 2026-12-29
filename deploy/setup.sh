@@ -24,9 +24,11 @@ step "질문 수를 세고 질문을 저장할 Firestore"
 exists gcloud firestore databases describe --database='(default)' ||
   gcloud firestore databases create --location="$REGION" --type=firestore-native
 
-step "저장한 질문은 90일 뒤에 지우고, 본문은 색인하지 않기"
+step "저장한 질문은 90일, 방문자마다의 질문 수는 3일 뒤에 지우고, 질문 본문은 색인하지 않기"
 [ -n "$(gcloud firestore fields ttls list --collection-group=asked --format='value(name)')" ] ||
   gcloud firestore fields ttls update expires_at --collection-group=asked --enable-ttl --quiet
+[ -n "$(gcloud firestore fields ttls list --collection-group=questions --format='value(name)')" ] ||
+  gcloud firestore fields ttls update expires_at --collection-group=questions --enable-ttl --quiet
 gcloud firestore indexes fields update body --collection-group=asked --disable-indexes --quiet
 
 step "이미지 저장소. 최근 이미지 둘만 남긴다"

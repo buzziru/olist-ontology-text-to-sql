@@ -1,6 +1,7 @@
 import json
 import re
 from collections.abc import Callable, Iterator, Sequence
+from datetime import date
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -11,19 +12,23 @@ from pydantic import TypeAdapter
 from rule_sql import LOADED as ONTOLOGY
 from scripted import Scripted
 
+from text_to_sql import api as api_module
 from text_to_sql import service as service_module
 from text_to_sql.api import create_app
 from text_to_sql.config import DB_PATH
-from text_to_sql.limits import VISITOR_LIMIT, MemoryCounter
+from text_to_sql.deadline import seconds_left
+from text_to_sql.limits import VISITOR_LIMIT, MemoryCounter, Refusal
 from text_to_sql.llm import LLM, Message, Received, StoppedEarly
+from text_to_sql.llm_http import APIFailed
 from text_to_sql.question_log import MemoryLog, QuestionLog
-from text_to_sql.service import MAX_TURNS, Service
+from text_to_sql.service import ANSWER_SECONDS, MAX_SECONDS, MAX_TURNS, Service
 
 type Json = dict[str, Any]
 
 STATE = {"id": "customer_state"}
 IN_JULY = {"kind": "time_range", "dimension": "purchase_date", "start": "2018-07-01", "end": "2018-08-01"}
 SITE = "https://demo.example"
+ROOT = Path(__file__).parents[1]
 
 
 class Down:
@@ -190,6 +195,62 @@ def test_question_out_of_length_is_not_asked(con: duckdb.DuckDBPyConnection, que
     assert llm.received == []
 
 
+def failed_once(service: Service, monkeypatch: pytest.MonkeyPatch, error: Exception) -> None:
+    """다음 조회 하나만 `error`로 끝나게 한다."""
+    run, errors = service._run, [error]
+
+    def once(sql: str) -> list[tuple[object, ...]]:
+        if errors:
+            raise errors.pop()
+        return run(sql)
+
+    monkeypatch.setattr(service, "_run", once)
+
+
+@pytest.mark.parametrize("error", [duckdb.IOException("끊김"), duckdb.InterruptException("멈춤"), KeyError("옛 id")])
+def test_earlier_answer_that_cannot_be_read_again_ends_the_dialog(
+    con: duckdb.DuckDBPyConnection, monkeypatch: pytest.MonkeyPatch, error: Exception
+) -> None:
+    log = MemoryLog()
+    service = Service(con, ONTOLOGY, llm := Scripted(ir(), ir(), ir()), b"key")
+    api = TestClient(create_app(service, MemoryCounter(), log, [SITE]))
+    token = ask(api)["dialog"]
+    failed_once(service, monkeypatch, error)
+    received = api.post("/questions", json={"question": "다음", "dialog": token})
+    assert (received.status_code, received.json()["detail"]) == (400, "앞 대화를 이어갈 수 없습니다. 새로 물어봐 주세요.")
+    assert (len(llm.received), log.entries[-1].cause) == (1, "dialog")
+    failed_once(service, monkeypatch, duckdb.IOException("끊김"))
+    assert "다르게" in ask(api)["message"]
+
+
+class Hanging:
+    """마감까지 답하지 않는 LLM. 기다리지 않고 남은 시간만 적는다."""
+
+    def __init__(self) -> None:
+        self.left: list[float] = []
+
+    def generate_response[T](self, messages: Sequence[Message], response_schema: TypeAdapter[T]) -> Received[T]:
+        self.left.append(seconds_left())
+        raise APIFailed("ReadTimeout")
+
+
+def test_slow_llm_is_told_and_kept_before_the_server_cuts_the_request(con: duckdb.DuckDBPyConnection) -> None:
+    llm, log = Hanging(), MemoryLog()
+    assert "잠시 뒤" in ask(client(con, llm, log))["message"]
+    [left] = llm.left
+    assert left <= ANSWER_SECONDS - 2 * MAX_SECONDS
+    assert log.entries[-1].cause == "llm"
+    [cut] = re.findall(r"--timeout=(\d+)", (ROOT / ".github/workflows/deploy.yml").read_text())
+    assert ANSWER_SECONDS + 20 <= int(cut)
+
+
+def test_query_after_the_deadline_is_not_run(con: duckdb.DuckDBPyConnection, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(service_module, "ANSWER_SECONDS", 0)
+    log = MemoryLog()
+    assert "잠시 뒤" in ask(client(con, Scripted(ir()), log))["message"]
+    assert log.entries[-1].cause == "slow"
+
+
 def test_visitor_over_the_limit_is_told_so(con: duckdb.DuckDBPyConnection) -> None:
     llm = Scripted(*[ir()] * (VISITOR_LIMIT + 1))
     api = client(con, llm)
@@ -209,6 +270,28 @@ def test_addresses_of_one_line_count_as_one_visitor(con: duckdb.DuckDBPyConnecti
     assert code("2001:db8:1:3::1") == 200
     assert {code("::ffff:1.1.1.1") for _ in range(VISITOR_LIMIT)} == {200}
     assert [code("1.1.1.1"), code("::ffff:2.2.2.2")] == [429, 200]
+
+
+class Visitors(MemoryCounter):
+    """센 방문자의 값을 남긴다."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.seen: list[str] = []
+
+    def admit(self, visitor: str, day: date) -> Refusal | None:
+        self.seen.append(visitor)
+        return super().admit(visitor, day)
+
+
+def test_visitor_is_not_followed_from_day_to_day(con: duckdb.DuckDBPyConnection, monkeypatch: pytest.MonkeyPatch) -> None:
+    counter = Visitors()
+    api = TestClient(create_app(Service(con, ONTOLOGY, Scripted(*[ir()] * 3), b"key"), counter, MemoryLog(), [SITE]))
+    for day in (28, 28, 29):
+        monkeypatch.setattr(api_module, "_today", lambda day=day: date(2026, 12, day))
+        ask(api)
+    first, again, next_day = counter.seen
+    assert first == again != next_day
 
 
 def test_llm_failure_is_told_without_an_error(con: duckdb.DuckDBPyConnection) -> None:

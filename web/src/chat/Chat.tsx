@@ -126,7 +126,7 @@ export function Chat() {
         onPick={go}
         onExample={show}
       />
-      <main className="main">
+      <main className="main" key={guiding ? 'guide' : 'chat'}>
         <button className="menu-button" onClick={() => setMenuOpen(true)} aria-label="메뉴 열기">
           <svg viewBox="0 0 20 20" aria-hidden="true">
             <path d="M3 6h14M3 10h14M3 14h14" />
@@ -179,7 +179,7 @@ export function Chat() {
               {session.closed ? (
                 <p className="closed">
                   한 대화에서는 질문 5개까지 이어 물을 수 있습니다.
-                  <button onClick={() => setCurrent(null)}>새 대화</button>
+                  <button onClick={() => go(null)}>새 대화</button>
                 </p>
               ) : (
                 composer

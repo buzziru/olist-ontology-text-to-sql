@@ -149,16 +149,17 @@ CANNOT = {
 }
 
 TABLES = {
-    "fact_orders": "주문",
-    "fact_order_items": "주문 상품",
-    "fact_payments": "결제",
-    "fact_reviews": "리뷰",
-    "dim_customers": "고객",
-    "customer_rfm": "고객 RFM",
-    "dim_products": "상품",
-    "dim_sellers": "판매자",
-    "dim_locations": "우편번호 위치",
+    "fact_orders": ("주문", [1, 1]),
+    "fact_order_items": ("주문 상품", [2, 1]),
+    "fact_payments": ("결제", [2, 2]),
+    "fact_reviews": ("리뷰", [2, 0]),
+    "dim_customers": ("고객", [0, 1]),
+    "customer_rfm": ("고객 RFM", [0, 0]),
+    "dim_products": ("상품", [3, 0]),
+    "dim_sellers": ("판매자", [3, 1]),
+    "dim_locations": ("우편번호 위치", [0, 2]),
 }
+"""테이블의 이름과 관계 그림에서의 열과 행."""
 
 OWNERS = {
     "order_id": "fact_orders",
@@ -184,7 +185,7 @@ class Guide:
         ]
 
     def size(self) -> dict[str, object]:
-        """배송된 주문의 기간과 주문, 고객, 판매자의 수."""
+        """배송 완료 주문을 구매한 기간과 주문, 고객, 판매자의 수."""
         months = [row[0] for row in self._rows("order_count", "purchase_date")]
         return {
             "from": f"{min(months):%Y-%m}",
@@ -212,10 +213,11 @@ class Guide:
             {
                 "id": table,
                 "name": name,
+                "at": at,
                 "rows": self._con.table(f"gold.{table}").aggregate("count(*)").fetchall()[0][0],
                 "links": sorted(self._links(table, columns[table])),
             }
-            for table, name in TABLES.items()
+            for table, (name, at) in TABLES.items()
         ]
 
     @staticmethod
@@ -243,10 +245,11 @@ class Guide:
         }
 
     def _values(self, dimension: str) -> str:
-        """기간과 수는 처음과 끝을, 나머지는 주문이 많은 값부터 보인다."""
+        """기간과 수는 처음과 끝을, 나머지는 주문이 많은 값부터 보인다. 값이 없는 것은 세지 않는다."""
         rows = self._rows("order_count", dimension, banded=False)
         found = self._ontology.dimensions[dimension]
-        values = [row[0] for row in sorted(rows, key=lambda row: row[-1] or 0, reverse=True) if row[0] is not None]
+        blank = {None, *self._ontology.null_labels(dimension)}
+        values = [row[0] for row in sorted(rows, key=lambda row: row[-1] or 0, reverse=True) if row[0] not in blank]
         if isinstance(found, TimeDimension):
             return f"{min(values):%Y-%m}부터 {max(values):%Y-%m}까지"
         if isinstance(found, NumberDimension):

@@ -14,7 +14,7 @@ export function Guide({onQuestion}: {onQuestion: (question: string) => void}) {
     <section className="guide">
       <h1>물어볼 수 있는 것</h1>
       <p className="size">
-        {size.from}부터 {size.to}까지 배송된 주문
+        {size.from}부터 {size.to}까지 구매한 배송 완료 주문
         {size.counts.map(count => (
           <span key={count.name}>
             {count.name} <b>{formatNumber(count.value)}</b>

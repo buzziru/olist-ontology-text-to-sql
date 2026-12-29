@@ -173,7 +173,7 @@
     },
     {
      "name": "상품 카테고리",
-     "meaning": "bed_bath_table, health_beauty, sports_leisure, computers_accessories 등 74가지",
+     "meaning": "bed_bath_table, health_beauty, sports_leisure, computers_accessories 등 73가지",
      "questions": [
       "상품 카테고리별 상품 매출을 보여줘",
       "상품 카테고리별 주문당 평균 상품 매출을 보여줘",
@@ -182,7 +182,7 @@
     },
     {
      "name": "결제 수단",
-     "meaning": "credit_card, boleto, voucher, debit_card 등 5가지",
+     "meaning": "credit_card, boleto, voucher, debit_card",
      "questions": [
       "결제 수단별 결제 금액을 보여줘",
       "결제 수단별 결제 건수를 보여줘"
@@ -286,7 +286,7 @@
     },
     {
      "name": "첫 구매 지연 여부",
-     "meaning": "정시 도착, 지연, 배송 완료 주문 또는 배송일 없음",
+     "meaning": "정시 도착, 지연",
      "questions": [
       "첫 구매 지연 여부별 고객 수를 보여줘",
       "첫 구매 지연 여부별 재구매율을 보여줘",
@@ -295,7 +295,7 @@
     },
     {
      "name": "RFM 세그먼트",
-     "meaning": "일반, 이탈, 신규, 고액 등 7가지",
+     "meaning": "일반, 이탈, 신규, 고액 등 6가지",
      "questions": [
       "RFM 세그먼트별 고객 수를 보여줘",
       "RFM 세그먼트별 상품 매출을 보여줘",
@@ -570,7 +570,7 @@
    "dimensions": [
     {
      "name": "상품 카테고리",
-     "meaning": "bed_bath_table, health_beauty, sports_leisure, computers_accessories 등 74가지",
+     "meaning": "bed_bath_table, health_beauty, sports_leisure, computers_accessories 등 73가지",
      "questions": [
       "상품 카테고리별 판매 수량을 보여줘",
       "상품 카테고리별 상품 매출을 보여줘",
@@ -743,7 +743,7 @@
    "dimensions": [
     {
      "name": "배송 지연 여부",
-     "meaning": "정시 도착, 지연, 배송일 미기록",
+     "meaning": "정시 도착, 지연",
      "questions": [
       "배송 지연 여부별 평균 리뷰 점수를 보여줘",
       "배송 지연 여부별 리뷰 수를 보여줘",
@@ -761,7 +761,7 @@
     },
     {
      "name": "상품 카테고리",
-     "meaning": "bed_bath_table, health_beauty, sports_leisure, computers_accessories 등 74가지",
+     "meaning": "bed_bath_table, health_beauty, sports_leisure, computers_accessories 등 73가지",
      "questions": [
       "상품 카테고리별 평균 리뷰 점수를 보여줘",
       "상품 카테고리별 리뷰 수를 보여줘",
@@ -804,6 +804,10 @@
   {
    "id": "fact_orders",
    "name": "주문",
+   "at": [
+    1,
+    1
+   ],
    "rows": 99441,
    "links": [
     "dim_customers"
@@ -812,6 +816,10 @@
   {
    "id": "fact_order_items",
    "name": "주문 상품",
+   "at": [
+    2,
+    1
+   ],
    "rows": 112650,
    "links": [
     "dim_products",
@@ -822,6 +830,10 @@
   {
    "id": "fact_payments",
    "name": "결제",
+   "at": [
+    2,
+    2
+   ],
    "rows": 103886,
    "links": [
     "fact_orders"
@@ -830,6 +842,10 @@
   {
    "id": "fact_reviews",
    "name": "리뷰",
+   "at": [
+    2,
+    0
+   ],
    "rows": 99224,
    "links": [
     "fact_orders"
@@ -838,12 +854,20 @@
   {
    "id": "dim_customers",
    "name": "고객",
+   "at": [
+    0,
+    1
+   ],
    "rows": 96096,
    "links": []
   },
   {
    "id": "customer_rfm",
    "name": "고객 RFM",
+   "at": [
+    0,
+    0
+   ],
    "rows": 93094,
    "links": [
     "dim_customers"
@@ -852,18 +876,30 @@
   {
    "id": "dim_products",
    "name": "상품",
+   "at": [
+    3,
+    0
+   ],
    "rows": 32951,
    "links": []
   },
   {
    "id": "dim_sellers",
    "name": "판매자",
+   "at": [
+    3,
+    1
+   ],
    "rows": 3095,
    "links": []
   },
   {
    "id": "dim_locations",
    "name": "우편번호 위치",
+   "at": [
+    0,
+    2
+   ],
    "rows": 19177,
    "links": []
   }

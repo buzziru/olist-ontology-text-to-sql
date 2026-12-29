@@ -1,0 +1,4 @@
+{"task": "fix/one-dimension-two-columns", "round": 1, "commit": "6d87728242a4696b2ab73fdaf0d15196e5f7e31b", "date": "2026-12-29",
+ "evaluator": "code-evaluator", "rubric": ".claude/rubrics/code.md",
+ "inputs": ["src/text_to_sql/screen.py", "tests/test_api.py"],
+ "findings": []}

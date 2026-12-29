@@ -210,7 +210,7 @@ def test_period_compared_with_is_told() -> None:
     first_half = {"kind": "time_range", "dimension": "purchase_date", "start": "2018-01-01", "end": "2018-07-01"}
     metrics = [ORDERS, change("previous"), change("pct_change")]
     assert shown({"metrics": metrics, "filters": [first_half]}) == [
-        "구매 시점: 2018-01-01부터 2018-06-30까지", "비교 기간: 구매 시점: 2017-01-01부터 2017-06-30까지"]
+        "구매 시점: 2018-01-01부터 2018-06-30까지", "비교 기간: 2017-01-01부터 2017-06-30까지"]
 
 
 def test_rows_split_by_time_tell_how_far_back_they_look() -> None:

@@ -261,7 +261,7 @@ def _periods_compared(ir: IR, titles: dict[str, str], ontology: Ontology) -> lis
                 periods = [f"행마다 {change.shift}{_UNITS[change.unit]} 전"]
             else:
                 periods = [
-                    _filter(range_before(item, change, ontology), ontology)
+                    _range(range_before(item, change, ontology), ontology)
                     for item in [*ir.filters, *metric.filters]
                     if isinstance(item, TimeRangeFilter) and item.dimension == change.time_dimension
                 ]

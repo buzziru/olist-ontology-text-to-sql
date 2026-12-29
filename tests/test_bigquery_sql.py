@@ -33,6 +33,18 @@ def test_every_answer_is_written_for_bigquery(compiled: dict[str, Compiled]) -> 
             sqlglot.parse(written, dialect="bigquery")
 
 
+def cut_divisions(written: str) -> list[str]:
+    """NUMERIC으로 나눠 소수 9자리에서 잘릴 수 있는 나눗셈."""
+    exact = (exp.DataType.Type.DOUBLE, exp.DataType.Type.BIGDECIMAL)
+    found = [node for query in sqlglot.parse(written, dialect="bigquery") if query for node in query.find_all(exp.Div)]
+    return [node.sql() for node in found if not (isinstance(node.this, exp.Cast) and node.this.to.this in exact)]
+
+
+def test_no_division_is_cut(compiled: dict[str, Compiled]) -> None:
+    assert not {name: cut for name, each in compiled.items() if (cut := cut_divisions(each.sql("bigquery")))}
+    assert cut_divisions("SELECT CAST(a / b AS FLOAT64) / c FROM t") == ["a / b"]
+
+
 def rerun_for_each_row(query: exp.Expr) -> Iterator[str]:
     """바깥 행마다 값을 다시 구하는 하위 질의.
 
@@ -88,6 +100,12 @@ class Written(NamedTuple):
         pytest.param(
             Written("SELECT a / b, a / 3 FROM t", "SELECT CAST(a AS FLOAT64) / NULLIF(b, 0), CAST(a AS FLOAT64) / 3 FROM t"),
             id="numeric_division"),
+        pytest.param(
+            Written(
+                "SELECT (a / b) / (c / d) FROM t",
+                "SELECT CAST((CAST(a AS FLOAT64) / NULLIF(b, 0)) AS FLOAT64) "
+                "/ NULLIF((CAST(c AS FLOAT64) / NULLIF(d, 0)), 0) FROM t"),
+            id="ratio_of_ratios"),
         pytest.param(
             Written("SELECT AVG(a) FROM t", "SELECT CAST(CAST(SUM(a) AS BIGNUMERIC) / NULLIF(COUNT(a), 0) AS FLOAT64) FROM t"),
             id="average"),

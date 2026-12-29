@@ -19,31 +19,36 @@ _PERCENTILE = """CREATE TEMP FUNCTION PERCENTILE_OF(items ARRAY<FLOAT64>, share 
 def bigquery_sql(query: exp.Expr) -> str:
     """옮길 수 없는 식이 있으면 `sqlglot.errors.UnsupportedError`를 낸다."""
     query = query.copy()
-    percentiles = list(query.find_all(exp.Median, exp.PercentileCont))
+    percentiles = _inner_first(query, exp.Median, exp.PercentileCont)
     for node in percentiles:
         node.replace(_percentile(node))
-    for node in list(query.find_all(exp.Div)):
+    for node in _inner_first(query, exp.Div):
         node.set("this", _float(node.this))
         if not isinstance(node.expression, exp.Literal | exp.Nullif):
             node.set("expression", exp.Nullif(this=node.expression.copy(), expression=exp.Literal.number(0)))
-    for node in list(query.find_all(exp.Avg)):
+    for node in _inner_first(query, exp.Avg):
         _divide_sum(node)
-    for node in list(query.find_all(exp.Distinct)):
+    for node in _inner_first(query, exp.Distinct):
         for item in list(node.find_all(exp.Tuple)):
             item.replace(_as_text(item.copy()))
-    for node in list(query.find_all(exp.NullSafeEQ)):
+    for node in _inner_first(query, exp.NullSafeEQ):
         node.replace(exp.EQ(this=_as_text(node.this), expression=_as_text(node.expression)))
-    for node in list(query.find_all(exp.GenerateSeries)):
+    for node in _inner_first(query, exp.GenerateSeries):
         start, end, step = (node.args[key] for key in ("start", "end", "step"))
         node.replace(exp.GenerateDateArray(start=start, end=end, step=step))
-    for node in list(query.find_all(exp.DateDiff)):
+    for node in _inner_first(query, exp.DateDiff):
         if node.text("unit").upper() == "WEEK":
             node.set("unit", exp.var("ISOWEEK"))
-    for node in list(query.find_all(exp.Window)):
+    for node in _inner_first(query, exp.Window):
         _order_window(node)
     _rename(query)
     written = query.sql(dialect="bigquery", pretty=True, unsupported_level=ErrorLevel.RAISE)
     return _PERCENTILE + written if percentiles else written
+
+
+def _inner_first[T: exp.Expr](query: exp.Expr, *kinds: type[T]) -> list[T]:
+    """안쪽 식부터 낸다. 식을 바꿀 때 안쪽을 복사하므로, 바깥부터 바꾸면 안쪽에서 바꾼 것이 결과에 들지 않는다."""
+    return list(query.find_all(*kinds))[::-1]
 
 
 def _float(value: exp.Expr) -> exp.Expr:

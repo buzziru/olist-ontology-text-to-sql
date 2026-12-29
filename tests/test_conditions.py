@@ -199,3 +199,22 @@ def test_parameter_is_told_in_korean() -> None:
 
 def test_every_parameter_has_a_korean_text() -> None:
     assert PARAMS.keys() == ONTOLOGY.parameters.keys()
+
+
+def change(output: str, **rest: object) -> Item:
+    calc = {"type": "change", "time_dimension": "purchase_date", "shift": 1, "unit": "year", "output": output}
+    return {"id": "order_count", "name": output, "calc": [calc | rest]}
+
+
+def test_period_compared_with_is_told() -> None:
+    first_half = {"kind": "time_range", "dimension": "purchase_date", "start": "2018-01-01", "end": "2018-07-01"}
+    metrics = [ORDERS, change("previous"), change("pct_change")]
+    assert shown({"metrics": metrics, "filters": [first_half]}) == [
+        "구매 시점: 2018-01-01부터 2018-06-30까지", "비교 기간: 구매 시점: 2017-01-01부터 2017-06-30까지"]
+
+
+def test_rows_split_by_time_tell_how_far_back_they_look() -> None:
+    month = {"id": "purchase_date", "grain": "month"}
+    metrics = [change("difference"), change("previous", unit="month")]
+    assert shown({"metrics": metrics, "dimensions": [month]}) == [
+        "difference의 비교 기간: 행마다 1년 전", "previous의 비교 기간: 행마다 1개월 전"]

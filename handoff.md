@@ -6,7 +6,7 @@
 
 - PR 84(웹 화면)까지 병합됐다(`main`은 `00f9e1a`). 서버 자동 배포가 성공했고 `/health`가 답한다. 새 서버에 실제 질문은 아직 보내지 않았다. 열린 PR은 없다. 브랜치 `claude/funny-lovelace-ui1o45`에 계획 문서만 고친 커밋이 있고, 다음 작업 PR에 함께 넣는다(따로 PR을 열지 않는다).
 - 서버의 공개 주소는 `https://demo-api-845319709726.us-central1.run.app`이다. `main`에서만 배포된다. 꺼진 상태의 첫 응답은 3.6초와 3.9초였다.
-- 웹 화면은 아직 공개하지 않았다. 사용자가 Vercel에 연결해야 한다.
+- 웹 화면은 <https://olist-ontology.vercel.app>에 공개됐다. 자유 질문은 아직 되지 않는다(아래 1의 2).
 - Google Cloud 프로젝트 id는 `olist-ontology`, 데모의 Claude 키는 개발에 쓰는 키와 같은 것(둘 다 사용자 결정).
 - 저장소 이름은 `buzziru/olist-ontology-text-to-sql`이지만 이 클라우드 세션의 `gh api`는 `buzziru/text-to-sql`을 쓴다.
 
@@ -14,11 +14,12 @@
 
 ### 1. Vercel 배포
 
-1. 사용자가 할 일(순서를 안내했다): <https://vercel.com/new>에서 저장소를 Import하고, Root Directory를 `web`으로, 환경 변수 `NEXT_PUBLIC_API`를 서버의 공개 주소로 넣어 배포한 뒤 주소를 알려 준다. Vercel 도구는 저장소 설정에서 막혀 있다.
-2. `.github/workflows/deploy.yml`의 `ALLOWED_ORIGINS`를 그 주소로 바꾼다. 바꾸기 전에는 공개 화면에서 자유 질문이 되지 않는다.
+1. (끝남) Vercel에 배포했다. 공개 주소는 <https://olist-ontology.vercel.app>이다. 화면과 저장한 예시가 열리고 `NEXT_PUBLIC_API`가 서버 주소로 빌드된 것을 확인했다.
+2. (커밋함, 병합 전) `deploy.yml`의 `ALLOWED_ORIGINS`를 공개 주소로 바꿨다. 병합되어 서버가 다시 배포되어야 공개 화면에서 자유 질문이 된다. PR의 기준: 공개 화면에서 보낸 `/health`와 질문이 CORS로 막히지 않는다.
+   - (커밋함) 표의 고정한 첫 열이 입력창을 덮던 것을 고쳤다. PR의 기준: 스크롤해도 입력창과 모바일 메뉴가 표에 가려지지 않는다.
 3. 예시 답을 배포한 서버에서 다시 받는다(`scripts/save_examples.py`). `dialog`가 서버의 키로 서명되어야 이어 묻기가 된다. LLM을 부르므로(약 0.01\~0.05달러) 먼저 묻는다. 결제 수단 예시는 비중보다 금액으로 묻는 편이 낫다고 사용자에게 말했다.
 4. 공개 주소에서 예시와 자유 질문을 확인한다. 이것이 6단계의 완료 조건이다.
-5. 환경을 고칠 일이 있을 때 허용 사이트에서 `a2ui.open.bot`, `open.bot`을 함께 뺀다(사용자 요청).
+5. (끝남) 허용 사이트에서 `a2ui.open.bot`, `open.bot`을 빼고 `olist-ontology.vercel.app`을 더했다.
 
 ### 2. 데이터 안내 화면(형태를 사용자가 승인함)
 

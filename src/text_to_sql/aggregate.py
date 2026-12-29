@@ -17,6 +17,7 @@ from text_to_sql.ir import (
     Dimension,
     DimensionFilter,
     DimensionRef,
+    Elapsed,
     EntityDimension,
     EntityMetric,
     Filter,
@@ -643,6 +644,18 @@ def _filled(condition: str, params: Params, ontology: Ontology) -> str:
     return re.sub(r"\{(\w+)\}", literal, condition)
 
 
+def _elapsed_value(elapsed: Elapsed, first: exp.Expr, second: exp.Expr) -> exp.Expr:
+    if elapsed.unit == "hour":
+        return _hours(first, second)
+    start, end = exp.cast(first, "date"), exp.cast(second, "date")
+    if elapsed.unit == "month":
+        return _date_diff("month", start, end)
+    if elapsed.unit == "full_month":
+        return _full_months(start, end)
+    days = _date_diff("day", start, end)
+    return exp.IntDiv(this=days, expression=exp.Literal.number(7)) if elapsed.unit == "week" else days
+
+
 def _value(ref: Dimension, scope: _Scope, ontology: Ontology) -> exp.Expr:
     """라벨과 빈 값 이름을 붙이기 전의 차원값."""
     if isinstance(ref, EntityDimension):
@@ -659,15 +672,7 @@ def _value(ref: Dimension, scope: _Scope, ontology: Ontology) -> exp.Expr:
         if ref.elapsed.neighbor is not None:
             other = _neighbor_date(ref.elapsed.neighbor, scope, ontology)
             times = [times[0], other] if ref.elapsed.neighbor == "next" else [other, times[0]]
-        if ref.elapsed.unit == "hour":
-            return _hours(*times)
-        start, end = (exp.cast(time, "date") for time in times)
-        if ref.elapsed.unit == "month":
-            return _date_diff("month", start, end)
-        if ref.elapsed.unit == "full_month":
-            return _full_months(start, end)
-        days = _date_diff("day", start, end)
-        return exp.IntDiv(this=days, expression=exp.Literal.number(7)) if ref.elapsed.unit == "week" else days
+        return _elapsed_value(ref.elapsed, *times)
     if ref.id is None:
         raise ValueError("id와 elapsed가 모두 없다")
     value = _raw(ref.id, scope, ontology)
@@ -806,10 +811,16 @@ def _in_result(condition: ResultFilter, scope: _Scope, ontology: Ontology) -> ex
 
     열로 펼친 차원이면 열이 된 값만 나온 것이고, 행에 남은 차원은 고른 열에 값이 없어도 나온 것이다.
     """
+    return _value_in_result(
+        condition, {column: _shown(ref, scope, ontology, None) for column, ref in condition.matched.items()})
+
+
+def _value_in_result(condition: ResultFilter, values: dict[str, exp.Expr]) -> exp.Expr:
+    """앞 결과에 열마다 `values`와 같은 값이 든 행이 있는지."""
     table = turn_table(condition.turn)
     same: list[exp.Expr] = [
-        exp.NullSafeEQ(this=exp.column(column, table=table, quoted=True), expression=_shown(ref, scope, ontology, None))
-        for column, ref in condition.matched.items()
+        exp.NullSafeEQ(this=exp.column(column, table=table, quoted=True), expression=value)
+        for column, value in values.items()
     ]
     spread = condition.source.spread
     if spread is not None and spread.dimension in condition.matched:
@@ -850,6 +861,48 @@ def days_between(
         if (met := _met_within_a_day(condition)) is not None:
             query = query.where(_condition(met, scope, ontology))
     return query, day
+
+
+def elapsed_reached(
+    elapsed: Elapsed, starts: exp.Select, ends: exp.Select, filters: list[Filter], ontology: Ontology
+) -> exp.Select:
+    """시작한 날(`start_day`)마다 끝 시점이 조건에 맞는 날일 때 나올 수 있는 경과 기간(`reached`)을 내는 질의.
+
+    `starts`와 `ends`는 시작 시점과 끝 시점의 날짜 범위를 `first`와 `last`로 낸다.
+    """
+    sides = []
+    for bounds, dimension, name in ((starts, elapsed.start, "start_day"), (ends, elapsed.end, "end_day")):
+        days, day = days_between(bounds, filters, dimension, ontology)
+        sides.append(days.select(exp.cast(day, "date").as_(name)).subquery(f"{name}s"))
+    start, end = exp.column("start_day"), exp.column("end_day")
+    tests = [
+        _elapsed_met(item, start, end) for item in filters
+        if isinstance(item, DimensionFilter) and item.dimension.elapsed is not None
+        and item.dimension.elapsed.neighbor is None
+        and (item.dimension.elapsed.start, item.dimension.elapsed.end) == (elapsed.start, elapsed.end)
+    ]
+    value = _elapsed_value(elapsed, start, end)
+    return exp.select(start, value.as_("reached")).distinct().from_(sides[0]).join(
+        sides[1], join_type="cross").where(end >= start, *tests)
+
+
+def _elapsed_met(condition: DimensionFilter, start: exp.Expr, end: exp.Expr) -> exp.Expr:
+    """두 날 사이의 경과 기간이 조건에 맞는지. 시간으로 센 조건은 맞는 시각이 있는 날이면 맞는 것으로 본다."""
+    assert condition.dimension.elapsed is not None
+    value, op, wanted = _elapsed_value(condition.dimension.elapsed, start, end), condition.op, listed(condition.value)
+    if isinstance(condition, ResultFilter):
+        return _value_in_result(condition, {condition.column: value})
+    if condition.tests_blank:
+        return exp.convert(op is Op.IS_NOT_NULL)
+    if condition.dimension.elapsed.unit == "hour":
+        day = exp.Literal.number(24)
+        if op in (Op.LT, Op.LTE):
+            return compare_value(exp.paren(value - day), op, wanted)
+        return compare_value(exp.paren(value + day), op, wanted) if op in (Op.GT, Op.GTE) else exp.true()
+    if op.is_matching:
+        found = value.isin(*(exp.convert(item) for item in wanted if not isinstance(item, str)))
+        return exp.not_(found) if op.is_negative else found
+    return compare_value(value, op, wanted)
 
 
 def _met_within_a_day(condition: TimeRangeFilter | DimensionFilter) -> TimeRangeFilter | DimensionFilter | None:

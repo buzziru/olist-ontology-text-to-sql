@@ -9,6 +9,7 @@ from rule_sql import LOADED as ONTOLOGY
 
 from text_to_sql.compiler import compile_ir
 from text_to_sql.config import DB_PATH
+from text_to_sql.dialog import resolve
 from text_to_sql.ir import IR
 from text_to_sql.validate import validate
 
@@ -139,7 +140,13 @@ IN_ONE_GROUP = Asked(
         GROUP BY 1
     ),
     grid AS (
-        SELECT UNNEST(GENERATE_SERIES(0, (SELECT MAX(months) FROM active))) AS months
+        SELECT UNNEST(GENERATE_SERIES(0, (
+            SELECT DATE_DIFF('month', MIN(c.first_purchase_at), MAX(o.purchased_at))
+            FROM gold.dim_customers c CROSS JOIN (
+                SELECT MAX(purchased_at) AS purchased_at FROM gold.fact_orders WHERE order_status = 'delivered'
+            ) o
+            WHERE c.first_purchase_at >= TIMESTAMP '2016-01-01'
+        ))) AS months
     )
     SELECT g.months, COALESCE(a.customers, 0) AS customers
     FROM grid g
@@ -185,6 +192,33 @@ IN_THREE_MONTHS = Asked(
     ORDER BY g.cohort, g.months
 """)
 
+BY_STATE = Asked(
+    {
+        "metrics": [
+            {"id": "repeat_customer_count", "name": "so_far", "calc": [SO_FAR]},
+        ],
+        "dimensions": [{"id": "customer_state", "name": "state"}, months("second_purchase_date")],
+        "filters": [IN_2017], "order_by": [{"by": "state"}, {"by": "months"}],
+    }, """
+    WITH last_day AS (
+        SELECT MAX(second_purchase_at) AS day FROM gold.dim_customers
+    ),
+    members AS (
+        SELECT DISTINCT o.customer_state AS state, c.customer_unique_id, c.first_purchase_at,
+               DATE_DIFF('month', c.first_purchase_at, c.second_purchase_at) AS months
+        FROM gold.dim_customers c JOIN gold.fact_orders o USING (customer_unique_id)
+        WHERE o.order_status = 'delivered'
+          AND c.first_purchase_at >= TIMESTAMP '2017-01-01' AND c.first_purchase_at < TIMESTAMP '2018-01-01'
+    ),
+    grid AS (
+        SELECT state, UNNEST(GENERATE_SERIES(0, DATE_DIFF('month', MIN(first_purchase_at), ANY_VALUE(day)))) AS months
+        FROM members CROSS JOIN last_day GROUP BY state HAVING COUNT(months) > 0
+    )
+    SELECT g.state, g.months, COUNT(m.customer_unique_id)
+    FROM grid g LEFT JOIN members m ON m.state = g.state AND m.months <= g.months
+    GROUP BY 1, 2 ORDER BY 1, 2
+""")
+
 
 @pytest.fixture(scope="module")
 def con() -> Iterator[duckdb.DuckDBPyConnection]:
@@ -199,7 +233,7 @@ def run(raw: Item, con: duckdb.DuckDBPyConnection) -> list[tuple[Any, ...]]:
     return con.execute(compile_ir(ir, ONTOLOGY).sql()).fetchall()
 
 
-@pytest.mark.parametrize("asked", [BY_MONTHS_SINCE, RUNNING, IN_ONE_GROUP, IN_THREE_MONTHS])
+@pytest.mark.parametrize("asked", [BY_MONTHS_SINCE, RUNNING, IN_ONE_GROUP, IN_THREE_MONTHS, BY_STATE])
 def test_months_without_a_purchase_match_the_written_sql(asked: Asked, con: duckdb.DuckDBPyConnection) -> None:
     rows = [row for row in run(asked.ir, con) if row[1] is not None]
     expected = con.execute(asked.sql).fetchall()
@@ -243,3 +277,56 @@ def test_months_left_out_by_a_condition_stay_out(case: Kept, con: duckdb.DuckDBP
     small = {"kind": "dimension", "dimension": {"id": "customer_state"}, "op": "=", "value": "RJ"}
     raw = {"metrics": [BUYERS], "dimensions": [COHORT, months()], "filters": [IN_2017, small, later]}
     assert {month for _, month, _ in run(raw, con) if month is not None} == case.months
+
+
+class Reached(NamedTuple):
+    condition: Item
+    months: list[int]
+
+
+def since_first(unit: str, op: str, value: int | list[int]) -> Item:
+    elapsed = months()["elapsed"] | {"unit": unit}
+    return {"kind": "dimension", "dimension": {"elapsed": elapsed}, "op": op, "value": value}
+
+
+@pytest.mark.parametrize("case", [
+    Reached(since_first("full_month", "<", 6), [*range(7)]),
+    Reached(since_first("day", "<=", 90), [*range(5)]),
+    Reached(since_first("week", "<=", 3), [0, 1]),
+    Reached(since_first("hour", "<=", 72), [0, 1]),
+    Reached({"kind": "dimension", "dimension": {"id": "purchase_date", "grain": "month"},
+             "op": "in", "value": ["2018-01-01", "2018-03-01"]}, [12, 14]),
+    Reached({"kind": "dimension", "dimension": {"id": "purchase_date", "grain": "year"},
+             "op": "=", "value": "2018-01-01"}, [*range(12, 20)]),
+])
+def test_only_months_the_condition_can_reach_are_filled(case: Reached, con: duckdb.DuckDBPyConnection) -> None:
+    january = between("2017-01-01", "2017-02-01")
+    raw = {"metrics": [BUYERS], "dimensions": [COHORT, months()], "filters": [january, case.condition]}
+    assert sorted(row[1] for row in run(raw, con)) == case.months
+
+
+def test_quarter_reaches_the_months_of_its_later_customers(con: duckdb.DuckDBPyConnection) -> None:
+    quarter = {"id": "first_purchase_date", "grain": "quarter", "name": "cohort"}
+    small = {"kind": "dimension", "dimension": {"id": "customer_state"}, "op": "=", "value": "RO"}
+    raw = {
+        "metrics": [BUYERS], "dimensions": [quarter, months()], "order_by": BY_MONTH,
+        "filters": [IN_2017, small, between("2018-01-01", "2018-04-01", "purchase_date")],
+    }
+    first = [(month, value) for cohort, month, value in run(raw, con) if cohort.month == 1]
+    assert first == [(10, 0), (11, 0), (12, 0), (13, 0), (14, 1)]
+
+
+def test_months_of_an_earlier_answer_are_filled(con: duckdb.DuckDBPyConnection) -> None:
+    before = {"metrics": [BUYERS], "dimensions": [COHORT, months()], "filters": [IN_2017, since_first("month", "<=", 3)]}
+    asked = {"metrics": [BUYERS], "dimensions": [COHORT, months()], "filters": [
+        between("2017-01-01", "2017-02-01"), {"kind": "from_result", "turn": 1, "column": "months"}]}
+    ir, problems = resolve(IR.model_validate(asked), [IR.model_validate(before)], ONTOLOGY)
+    assert not problems
+    rows = con.execute(compile_ir(ir, ONTOLOGY).sql()).fetchall()
+    assert sorted(row[1] for row in rows) == [0, 1, 2, 3]
+
+
+def test_time_an_order_took_is_not_filled(con: duckdb.DuckDBPyConnection) -> None:
+    took = {"elapsed": {"start": "purchase_date", "end": "delivered_date", "unit": "month"}, "name": "months"}
+    rows = run({"metrics": [{"id": "order_count"}], "dimensions": [took]}, con)
+    assert all(value > 0 for _, value in rows)

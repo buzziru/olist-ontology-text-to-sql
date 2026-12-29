@@ -16,6 +16,7 @@ from text_to_sql.ir import (
     ValueDivisor,
 )
 from text_to_sql.ontology import BaseMetric, Ontology, RatioMetric
+from text_to_sql.values import Aggregation
 
 
 @dataclass(frozen=True)
@@ -74,6 +75,16 @@ def metric_unit(id_: str, ontology: Ontology) -> Unit:
     if metric.source.operation in _OPERATIONS:
         return _OPERATIONS[metric.source.operation]
     return Unit(ontology.column_unit(metric.source.table, metric.source.columns[0]))
+
+
+def counting(concept: str, ontology: Ontology) -> str:
+    """개념의 개체를 조건 없이 세는 지표. 기본 조건이 가장 적은 것이다."""
+    found = [
+        metric for metric in ontology.metrics.values()
+        if isinstance(metric, BaseMetric) and metric.aggregation is Aggregation.COUNT_DISTINCT
+        and _counted_concept(metric, ontology) == concept
+    ]
+    return min(found, key=lambda metric: len(metric.default_filters)).id
 
 
 def _counted_concept(metric: BaseMetric, ontology: Ontology) -> str:

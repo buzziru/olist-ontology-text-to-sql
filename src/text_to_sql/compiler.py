@@ -16,6 +16,7 @@ from text_to_sql.aggregate import (
     compare_value,
     days_between,
     days_meeting,
+    elapsed_reached,
     empty_names,
     grouped_time,
     is_text,
@@ -72,9 +73,16 @@ from text_to_sql.ir import (
 )
 from text_to_sql.joins import aggregation_of, row_concept
 from text_to_sql.notes import basis_of, notes_of
-from text_to_sql.ontology import ANALYSIS_START_DATE, CategoryDimension, Ontology, RatioMetric
+from text_to_sql.ontology import (
+    ANALYSIS_START_DATE,
+    AttributeRef,
+    CategoryDimension,
+    Ontology,
+    RatioMetric,
+    TimeDimension,
+)
 from text_to_sql.periods import moved_back, period_start, range_before, time_bounds
-from text_to_sql.units import Unit, unit_of
+from text_to_sql.units import Unit, counting, unit_of
 from text_to_sql.values import Grain, Op, Scalar
 
 _KEYS = "keys"
@@ -770,68 +778,64 @@ class _Table:
         return None if len(self.dimensions) > 1 and chooses_rows else time
 
     def _elapsed_to_fill(self) -> DimensionRef | None:
-        """달로 센 경과 기간만으로 나누거나 그 기준 시점의 기간과 함께 나누는 결과면 그 경과 기간."""
+        """고객이나 판매자의 시작 시점부터 달로 센 경과 기간. 그것만으로 나누거나 다른 차원 하나와 나눈 결과에 있다."""
         found = [ref for ref in self.dimensions if isinstance(ref, DimensionRef) and ref.elapsed is not None]
         if self._is_total or len(found) != 1 or found[0].bins or len(self.dimensions) > 2:
             return None
         [ref] = found
         assert ref.elapsed is not None
+        start = self._ontology.dimensions[ref.elapsed.start]
         if ref.elapsed.unit not in (PeriodUnit.MONTH, "full_month") or ref.elapsed.neighbor is not None:
             return None
-        others = [other for other in self.dimensions if other is not ref]
-        starts = all(
-            isinstance(other, DimensionRef) and other.id == ref.elapsed.start
-            and other.grain is not None and not other.grain.is_extracted
-            for other in others
-        )
-        return ref if starts else None
+        return ref if isinstance(start, TimeDimension) and start.is_start else None
 
     def _with_empty_months(self, query: exp.Select, ref: DimensionRef) -> exp.Select:
-        """집계할 행이 없는 경과 개월도 결과 행으로 넣는다. 데이터의 마지막 달을 넘는 달은 넣지 않는다."""
+        """집계할 행이 없는 경과 개월도 결과 행으로 넣는다. 데이터의 마지막 날까지 지나지 않은 달은 넣지 않는다."""
         [keys] = [cte for cte in query.ctes if cte.alias == _KEYS]
         keys.replace(exp.CTE(this=keys.this, alias=exp.TableAlias(this=exp.to_identifier(_OBSERVED))))
-        assert ref.elapsed is not None
-        key, end = _output(ref.ref), ref.elapsed.end
-        start = next((_output(other.ref) for other in self.dimensions if other is not ref), None)
+        elapsed = ref.elapsed
+        assert elapsed is not None
+        source = self._ontology.dimensions[elapsed.start].source
+        assert isinstance(source, AttributeRef)
+        others = [other for other in self.dimensions if other is not ref]
+        started = DimensionRef(id=elapsed.start, grain=Grain.DAY, name=_PERIOD)
         every: exp.Query = exp.select(*map(_output, self.names)).from_(_OBSERVED)
         for use in self._rows_from:
-            met = [
-                _is_met(key, item)
-                for item in use.filters
-                if isinstance(item, DimensionFilter) and not item.tests_blank and item.dimension.has_same_value(ref)
-            ]
-            first, last = exp.Min(this=key), exp.Max(this=key)
-            bounds = exp.select(first.as_("first"), last.as_("last")).from_(_OBSERVED)
-            if start is not None:
-                months_left = exp.func(
-                    "DATE_DIFF", exp.Literal.string("month"), start, exp.column("last_month"), dialect=DIALECT)
-                reached = exp.cast(exp.DateAdd(this=start, expression=key, unit=exp.var("MONTH")), "date")
-                if conditions_on(use.filters, end):
-                    met.append(reached >= exp.column("first_month"))
-                first = exp.Least(this=first, expressions=[exp.Literal.number(0)])
-                lowest = exp.select(first.as_("first")).from_(_OBSERVED)
-                bounds = exp.select(start, "first_month", "first", months_left.as_("last")).from_(
-                    exp.select(start).distinct().from_(_OBSERVED).where(exp.not_(start.is_(exp.null()))).subquery("starts")
-                ).join(self._observed_months(use, end).subquery("observed"), join_type="cross").join(
-                    lowest.subquery("lowest"), join_type="cross")
-            month = exp.Explode(this=exp.GenerateSeries(start=exp.column("first"), end=exp.column("last")))
-            kept = [start, exp.column("first_month")] if start is not None else []
-            months = exp.select(*kept, month.as_(ref.ref, quoted=True)).from_(bounds.subquery("bounds"))
-            found = exp.select(*map(_output, self.names)).from_(months.subquery("months")).where(*met)
+            starts = self._rows_of(MetricUse(
+                VALUE, counting(source.concept, self._ontology), {}, "delivered",
+                [*others, started], [*conditions_on(use.filters, elapsed.start)],
+            ))
+            starts = exp.select(*(_output(name) for name in [*(other.ref for other in others), _PERIOD])).from_(
+                starts.subquery("rows"))
+            seen = exp.select("1").from_(_OBSERVED).where(*(
+                exp.NullSafeEQ(this=_output(other.ref, _OBSERVED), expression=_output(other.ref, "starts"))
+                for other in others
+            ))
+            begun, ended = self._day_range(use, elapsed.start), self._day_range(use, elapsed.end)
+            reached = elapsed_reached(elapsed, begun, ended, use.filters, self._ontology)
+            months = {ref.ref: exp.column("reached").as_(ref.ref, quoted=True)}
+            found = exp.select(*(months.get(name, _output(name, "starts")) for name in self.names)).from_(
+                starts.subquery("starts")
+            ).join(
+                reached.subquery("months"), on=exp.EQ(this=_output(_PERIOD, "starts"), expression=exp.column("start_day"))
+            ).where(exp.Exists(this=seen))
             every = exp.union(every, found, distinct=True)
         return query.with_(_KEYS, as_=every)
 
-    def _observed_months(self, use: MetricUse, dimension: str) -> exp.Select:
-        """`dimension`의 값이 있는 첫 달과 마지막 달. 지표의 기본 조건과 그 차원에 건 조건만 본다."""
-        month = DimensionRef(id=dimension, grain=Grain.MONTH, name=_PERIOD)
-        only = replace(use, dimensions=[month], filters=list(conditions_on(use.filters, dimension)), having_pair=None)
+    def _day_range(self, use: MetricUse, dimension: str) -> exp.Select:
+        """시간 차원의 값이 있는 첫 날(`first`)과 마지막 날(`last`). 지표의 기본 조건만 본다."""
+        day = DimensionRef(id=dimension, grain=Grain.DAY, name=_PERIOD)
+        rows = self._rows_of(replace(use, dimensions=[day], filters=[], having_pair=None))
+        return exp.select(exp.Min(this=_output(_PERIOD)).as_("first"), exp.Max(this=_output(_PERIOD)).as_("last")).from_(
+            rows.subquery("rows"))
+
+    def _rows_of(self, use: MetricUse) -> exp.Query:
+        """집계할 행이 있는 차원값."""
         first, *others = [
-            exp.select(_output(_PERIOD)).from_(self._aggregate(base, []).subquery("rows")) for base in self._bases(only)
+            exp.select(*(_output(ref.ref) for ref in use.dimensions)).from_(self._aggregate(base, []).subquery("rows"))
+            for base in self._bases(use)
         ]
-        periods = exp.union(first, *others, distinct=True) if others else first
-        key = _output(_PERIOD)
-        return exp.select(exp.Min(this=key).as_("first_month"), exp.Max(this=key).as_("last_month")).from_(
-            periods.subquery("periods"))
+        return exp.union(first, *others, distinct=True) if others else first
 
     def _with_empty_periods(self, query: exp.Select, ref: DimensionRef) -> exp.Select:
         """결과의 첫 기간과 마지막 기간 사이에 집계할 행이 없는 기간도 결과 행으로 넣는다."""
@@ -1233,15 +1237,6 @@ def _joined(
 def _moved_key(name: str, part: _Part) -> exp.Expr:
     key = _output(name, _KEYS)
     return exp.cast(key - part.moved_back[name], "date") if name in part.moved_back else key
-
-
-def _is_met(value: exp.Expr, item: DimensionFilter) -> exp.Expr:
-    """빈 값을 보지 않는 조건에 맞는 값인지."""
-    if item.op is Op.IN:
-        return value.isin(*listed(item.value))
-    if item.op is Op.NOT_IN:
-        return exp.not_(value.isin(*listed(item.value)))
-    return compare_value(value, item.op, listed(item.value))
 
 
 def _moved_rows(alias: str, part: _Part, names: list[str], current: list[str]) -> exp.Select:

@@ -324,6 +324,11 @@ button svg {
   margin-top: 48px;
 }
 
+/* 이어 물은 질문이 위로 올라올 자리를 답이 오기 전부터 둔다. 104px은 입력창과 위쪽 여백이다. */
+.turn + .turn:last-child {
+  min-height: calc(100dvh - 104px);
+}
+
 .question {
   width: fit-content;
   max-width: 85%;
@@ -529,5 +534,9 @@ button svg {
 
   .thread {
     padding-top: 12px;
+  }
+
+  .turn {
+    scroll-margin-top: 60px;
   }
 }

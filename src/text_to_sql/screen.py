@@ -241,7 +241,9 @@ def _without_fixed(table: Table) -> Table:
 
 
 def _crossed(one: Column, other: Column, metric: Column, rows: list[Row]) -> Iterator[Component]:
-    """차원 둘로 나눈 값. 범주가 적은 기간별이면 선이고, 아니면 히트맵이다."""
+    """차원 둘로 나눈 값. 범주가 적은 기간별이면 선이고, 아니면 히트맵이다. 늘 함께 나누는 두 열은 그리지 않는다."""
+    if _is_tied(one, other):
+        return
     if (one.grain in _ORDERED) != (other.grain in _ORDERED) and not (one.elapsed or other.elapsed):
         time, group = (0, 1) if one.grain in _ORDERED else (1, 0)
         keys = (one, other)
@@ -254,6 +256,10 @@ def _crossed(one: Column, other: Column, metric: Column, rows: list[Row]) -> Ite
     heatmap = _heatmap(one, other, metric, [*rows])
     if heatmap is not None:
         yield heatmap
+
+
+def _is_tied(one: Column, other: Column) -> bool:
+    return one.tied is not None and one.tied == other.tied
 
 
 def _heatmap(
@@ -546,6 +552,7 @@ def _chart(component: str, metric: Column, data: list[Component]) -> Component:
 def _wide_tables(table: Table, ir: dict[str, Any]) -> list[Component]:
     """차원 둘로 나눈 결과를 지표마다 가로세로 표로 만든다. 맞지 않으면 비어 있고, 이때는 조회한 모양대로 보인다.
 
+    늘 함께 나누는 두 열(도시와 그 주, 카테고리 짝)은 바꾸지 않는다.
     기간은 행에, 경과 기간과 값이 적은 쪽은 열에 둔다. 그래서 열이 너무 많으면 둘을 바꾼다.
     결과의 행을 지표나 개수로 골랐으면 바꾸지 않는다. 빠진 칸이 데이터가 없는 칸처럼 보인다.
     """
@@ -553,7 +560,7 @@ def _wide_tables(table: Table, ir: dict[str, Any]) -> list[Component]:
         return []
     keys = _keys(table)
     metrics = range(len(keys), len(table.columns))
-    if len(keys) != 2 or table.across or table.row_count > len(table.rows) or len(metrics) > MAX_WIDE:
+    if len(keys) != 2 or _is_tied(*keys) or table.across or table.row_count > len(table.rows) or len(metrics) > MAX_WIDE:
         return []
     found = {(row[0], row[1]): row for row in table.rows}
     values = [

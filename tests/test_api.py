@@ -2,7 +2,7 @@ import json
 import re
 from collections.abc import Callable, Iterator, Sequence
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 import duckdb
 import pytest
@@ -87,6 +87,39 @@ def test_values_left_out_are_counted_in_the_notes(con: duckdb.DuckDBPyConnection
         f"조건에 맞는 전체 상품 항목 가운데 {blank:,}개가 여기에 해당한다.")
     [(products,)] = con.execute(f"SELECT count(DISTINCT product_id) {items} AND product_weight_g IS NULL").fetchall()
     assert ask(api)["notes"][-1] == f"주문 수: 제외한 상품 수: {products} (무게 기록 없음)"
+
+
+def in_state(*states: str) -> Json:
+    return {"kind": "dimension", "dimension": {"id": "customer_state"}, "op": "in", "value": list(states)}
+
+
+class TwoColumns(NamedTuple):
+    dimensions: list[Json]
+    filters: list[Json]
+    columns: int = 3
+    spread: Json | None = None
+
+
+@pytest.mark.parametrize("case", [
+    TwoColumns([{"id": "customer_city"}], [in_state("RR")]),
+    TwoColumns([{"id": "customer_city"}], [in_state("RR", "AP")]),
+    TwoColumns([{"id": "customer_state"}, {"id": "customer_city"}], [in_state("RR", "AP")]),
+    TwoColumns([{"id": "customer_state"}, {"id": "customer_city"}], [in_state("RR", "AP")],
+               spread={"dimension": "customer_state"}),
+    TwoColumns([{"id": "seller_city"}], []),
+    TwoColumns([{"pair": "product_category", "name": "짝"}], []),
+    TwoColumns([{"id": "customer_state"}, {"pair": "product_category", "name": "짝"}],
+               [in_state("SP"), {"kind": "dimension", "dimension": {"id": "product_category"}, "op": "in",
+                                 "value": ["bed_bath_table", "furniture_decor", "housewares"]}], columns=4),
+], ids=["한 주의 도시", "두 주의 도시", "주와 도시를 따로 적음", "주를 열로 펼침", "판매자 도시", "카테고리 짝", "한 주의 카테고리 짝"])
+def test_columns_that_are_not_crossed_are_shown_as_they_are(con: duckdb.DuckDBPyConnection, case: TwoColumns) -> None:
+    said = ask(client(con, Scripted(*[ir(dimensions=case.dimensions, filters=case.filters, spread=case.spread)] * 2)))
+    assert said["kind"] == "answer"
+    parts = said["screen"][0]["createSurface"]["components"]
+    assert "Heatmap" not in [part["component"] for part in parts]
+    [table] = [part for part in parts if part["component"] == "DataTable"]
+    assert len(table["columns"]) == len(said["table"]["columns"]) == case.columns
+    assert len(table["rows"]) == said["table"]["row_count"]
 
 
 def test_slow_query_ends_with_a_message(con: duckdb.DuckDBPyConnection, monkeypatch: pytest.MonkeyPatch) -> None:

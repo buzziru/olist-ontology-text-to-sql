@@ -19,6 +19,7 @@ from text_to_sql.compiler import Compiled, compile_ir
 from text_to_sql.dialog import Turn, resolve_response, turn_of
 from text_to_sql.display import display_name
 from text_to_sql.execute import fetch_within
+from text_to_sql.grouped import grouped_names
 from text_to_sql.ir import IR, DimensionRef
 from text_to_sql.llm import LLM, InvalidResponse, StoppedEarly, parse
 from text_to_sql.llm_http import APIFailed
@@ -43,6 +44,7 @@ class Column(BaseModel):
 
     `grain`은 날짜를 묶은 단위이고 시간 차원에만 있다. `elapsed`는 경과 기간을 센 단위이고 경과 기간 차원에만 있다.
     `dimension`은 온톨로지의 차원 id다. `names`는 구간이나 등급처럼 순서가 정해진 값의 이름을 그 순서로 적은 것이다.
+    `tied`는 늘 함께 나누는 열(도시와 그 주, 짝의 두 값)에 똑같이 적는 이름이다.
     `is_ratio`면 값이 1을 전체로 본 비율이다. `role`은 이 열이 지표 열 `of`의
     비교 기간 값, 증감, 누적이라는 뜻이다. `of`는 `columns`에서의 위치다. `makes_whole`이면 모든 행을 더한 값이 전체의
     값이고, `is_change`면 그 값이 비교 기간보다 늘거나 준 양이다. `is_signed`는
@@ -56,6 +58,7 @@ class Column(BaseModel):
     elapsed: str | None = None
     dimension: str | None = None
     names: Sequence[str] = ()
+    tied: str | None = None
     is_ratio: bool = False
     role: Role | None = None
     of: int | None = None
@@ -245,7 +248,7 @@ def _table(compiled: Compiled, found: Sequence[tuple[object, ...]], ir: IR, onto
     names, _ = compiled.shown(found)
     titles, rows = compiled.displayed(found)
     keys = len(names) - len(compiled.column_displays(len(names)))
-    dimensions = [_dimension(name, compiled, ir) for name in compiled.columns[:compiled.dimensions]]
+    dimensions = [_dimension(name, compiled, ir, ontology) for name in compiled.columns[:compiled.dimensions]]
     across = None
     if compiled.spread is not None:
         by = dimensions.pop(compiled.spread.place)
@@ -260,8 +263,10 @@ def _table(compiled: Compiled, found: Sequence[tuple[object, ...]], ir: IR, onto
     )
 
 
-def _dimension(name: str, compiled: Compiled, ir: IR) -> Column:
+def _dimension(name: str, compiled: Compiled, ir: IR, ontology: Ontology) -> Column:
     column = Column(title=compiled.titles[name], kind="dimension", empty=compiled.null_labels.get(name))
+    groups = {ref.ref: grouped_names([ref.ref], ir.dimensions, ontology) for ref in ir.dimensions}
+    column.tied = next((main for main, names in groups.items() if len(names) > 1 and name in names), None)
     ref = next((ref for ref in ir.dimensions if ref.ref == name), None)
     if ref is not None:
         column.names = ordered_names(ref)

@@ -1,0 +1,7 @@
+{"task": "fix/server-failures", "round": 1, "commit": "4a179577d3df600ed4071796cf2c484204e138a2", "date": "2026-12-29",
+ "evaluator": "code-evaluator", "rubric": ".claude/rubrics/code.md",
+ "inputs": ["src/text_to_sql/api.py", "src/text_to_sql/deadline.py", "src/text_to_sql/limits.py", "src/text_to_sql/llm_http.py", "src/text_to_sql/service.py", "tests/test_api.py", "tests/test_limits.py", "tests/test_llm_http.py", "tests/test_question_log.py", "tests/test_saved_examples.py", "web/src/chat/Chat.tsx", "web/src/chat/api.test.ts", "web/src/chat/api.ts", "deploy/setup.sh"],
+ "findings": [
+  {"id": "F1", "item": "new", "severity": "must", "file": "src/text_to_sql/llm_http.py", "line": 43, "summary": "기준 1과 어긋난다: 남은 시간을 httpx2의 read 시간 제한으로만 주는데 이 제한은 소켓에서 한 번 읽을 때마다 새로 시작하므로, 본문을 1초마다 한 바이트씩 보내는 LLM 서버면 `ends_within(2)` 안에서도 `post`가 본문이 끝날 때까지 멈추지 않아 Cloud Run의 120초를 넘기고 안내와 질문 저장이 모두 빠진다."},
+  {"id": "F2", "item": "new", "severity": "should", "file": "src/text_to_sql/limits.py", "line": 92, "summary": "`expires_at`은 질문을 셀 때 그날 문서에만 적히므로, 배포 전에 만든 지난 날짜의 `questions/<날짜>` 문서는 기한이 없어 TTL이 지우지 않고 날짜 사이에 이어지는 옛 방문자 값이 계속 남는다. 한 번 지우는 절차가 diff에 없다."}
+ ]}

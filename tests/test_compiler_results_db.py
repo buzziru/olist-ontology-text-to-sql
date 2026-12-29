@@ -243,6 +243,19 @@ ENTITY_CASES = [
         "INNER", "LEFT",
     ),
     Case(
+        "orders_without_a_product_count_zero_products",
+        {"metrics": [{"id": "order_count", "orders": "all"}], "dimensions": [{"id": "product_category"}], "filters": [{
+            "kind": "metric", "metric": "order_item_count", "per": "product", "op": "<", "value": 5}]},
+        """, few AS (SELECT o.order_id, CASE WHEN x.product_id IS NULL THEN '상품 없는 주문'
+                ELSE COALESCE(p.product_category_name_english, '카테고리 없음') END AS category
+            FROM gold.fact_orders o {} JOIN gold.fact_order_items x USING (order_id)
+            LEFT JOIN gold.dim_products p ON p.product_id = x.product_id
+            LEFT JOIN (SELECT product_id, COUNT(*) AS c FROM i GROUP BY 1) s ON s.product_id = x.product_id
+            WHERE COALESCE(c, 0) < 5)
+        SELECT category, COUNT(DISTINCT order_id) FROM few GROUP BY 1""",
+        "LEFT", "INNER",
+    ),
+    Case(
         "rows_without_a_place_are_not_neighbors",
         {"metrics": [{"id": "order_count", "orders": "all", "calc": [{"type": "step", "along": "g", "to": "next"}]}],
          "dimensions": [{"metric": "product_amount", "per": "product", "orders": "all", "filters": [HALF],

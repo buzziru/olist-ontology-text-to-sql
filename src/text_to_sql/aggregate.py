@@ -111,7 +111,7 @@ class _Scope:
         self._aliases = {node: f"{self._prefix}{i}" for i, node in enumerate([base, *(join.right for join in joins)])}
         self._read = {base}
         self._values: list[tuple[exp.Expr, exp.Expr]] = []
-        self._again: set[str] = set()
+        self._again: dict[tuple[str, str], str] = {}
         self.same_as_outer: dict[exp.Expr, exp.Expr] = {}
 
     def rows(self) -> exp.Select:
@@ -129,7 +129,8 @@ class _Scope:
     def nearer(self, key: exp.Expr, ontology: Ontology) -> exp.Expr:
         """`key`에 든 바깥 질의의 컬럼을 이 질의에서 읽는 것.
 
-        이 질의와 이은 컬럼이면 그 짝이고, 식별자로 이은 테이블의 다른 컬럼이면 그 테이블을 한 번 더 읽는다.
+        이 질의와 이은 컬럼이면 그 짝이다. 식별자로 이은 테이블의 컬럼이거나 그것을 옮긴 컬럼이면 그 테이블을 한 번 더
+        읽는다.
         """
         wrapped = exp.paren(key.copy())
         for column in list(wrapped.find_all(exp.Column)):
@@ -142,15 +143,23 @@ class _Scope:
         node = next((node for node, alias in self._outer._aliases.items() if alias == column.table), None)
         if node is None:
             return column.copy()
-        linked = {key: self.same_as_outer.get(exp.column(key, table=column.table)) for key in _identity(node, ontology)}
-        if not all(linked.values()):
-            return column.copy()
-        alias = f"{self._prefix}o{column.table}"
-        if alias not in self._again:
-            self._again.add(alias)
-            on = exp.and_(*(exp.column(key, table=alias).eq(here) for key, here in linked.items()))
-            self._values.append((exp.to_table(node.table, alias=alias), on))
-        return exp.column(column.name, table=alias)
+        origins = {node.table: column.name} | {
+            table: name for (made, (table, name)), copy in gold_copies().items()
+            if (made, copy) == (node.table, column.name)
+        }
+        for concept in ontology.concepts.values():
+            name = origins.get(concept.identity_table)
+            linked = {key: self.same_as_outer.get(exp.column(key, table=column.table)) for key in concept.identity_columns}
+            if name is None or not all(linked.values()):
+                continue
+            read = (column.table, concept.identity_table)
+            alias = self._again.get(read, f"{self._prefix}o{len(self._again)}")
+            if read not in self._again:
+                self._again[read] = alias
+                on = exp.and_(*(exp.column(key, table=alias).eq(here) for key, here in linked.items()))
+                self._values.append((exp.to_table(concept.identity_table, alias=alias), on))
+            return exp.column(name, table=alias)
+        return column.copy()
 
     def value_at(self, values: exp.Select, names: list[str], keys: list[exp.Expr]) -> exp.Expr:
         """`names`로 나눠 집계한 `values`에서 `keys`가 가리키는 값. `rows`에 조인을 더한다.
@@ -221,9 +230,8 @@ def aggregate(
 ) -> exp.Select:
     """비율이 아닌 지표나 차원값의 집계 하나를 차원으로 나눠 집계한다. 결과 열은 `use.per`의 식별자, 차원, 값 순서다.
 
-    `renamed`는
-    다른 차원의 자리에 놓을 차원과, 그 자리의 차원에서 쓰는 빈 값의 이름이다. `marks_rows`이면 값 앞에 `HAS_ROWS` 열을
-    두어 집계한 원본 행이 있는지 적는다. 개체마다 구한 값을 집계하면 값을 구할 원본 행이 있는 개체가 있는지를 본다.
+    `renamed`는 다른 차원의 자리에 놓을 차원과, 그 자리의 차원에서 쓰는 빈 값의 이름이다. `marks_rows`이면 값 앞에
+    `HAS_ROWS` 열을 두어 집계한 원본 행이 있는지 적는다. 개체마다 구한 값을 집계하면 값을 구할 원본 행이 있는 개체가 있는지를 본다.
     """
     pair = next((ref for ref in use.dimensions if isinstance(ref, PairDimension)), use.having_pair)
     on_items = [item for item in use.filters if pair is not None and narrows_pair(item, ontology)]
@@ -1029,13 +1037,16 @@ def _accepts_unlinked(item: ExistsFilter, ontology: Ontology) -> bool:
 
 
 def _entity_value(condition: MetricFilter, scope: _Scope, ontology: Ontology) -> exp.Expr:
-    """`scope`의 행이 가리키는 개체나 차원값에서 집계한 지표값. 이어진 개체가 없는 행은 빈다.
+    """`scope`의 행이 가리키는 개체나 차원값에서 집계한 지표값. 집계할 행이 없으면 개수는 0이고 그 밖에는 빈다.
 
-    집계할 행이 없으면 개수는 0이고 그 밖에는 빈다.
+    차원값이면, 이어진 개체가 없어 차원값도 없는 행은 개수도 빈다.
     """
     keys = [scope.nearer(key, ontology) for key in _per_keys(condition.per, scope, ontology)]
     value = scope.value_at(_per_entity(condition, condition.per, ontology), _id_names(condition.per, ontology), keys)
     if not _counts_missing_as_zero(condition, ontology):
         return value
+    counted = exp.Coalesce(this=value, expressions=[exp.Literal.number(0)])
+    if not per_dimensions(condition.per, ontology):
+        return counted
     linked = exp.and_(*(exp.not_(key.is_(exp.null())) for key in keys))
-    return exp.Case(ifs=[exp.If(this=linked, true=exp.Coalesce(this=value, expressions=[exp.Literal.number(0)]))])
+    return exp.Case(ifs=[exp.If(this=linked, true=counted)])

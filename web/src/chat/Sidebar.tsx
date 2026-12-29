@@ -5,13 +5,15 @@ type Props = {
   sessions: Session[];
   current: string | null;
   open: boolean;
+  guiding: boolean;
   onClose: () => void;
   onNew: () => void;
+  onGuide: () => void;
   onPick: (id: string) => void;
   onExample: (example: Example) => void;
 };
 
-export function Sidebar({sessions, current, open, onClose, onNew, onPick, onExample}: Props) {
+export function Sidebar({sessions, current, open, guiding, onClose, onNew, onGuide, onPick, onExample}: Props) {
   return (
     <>
       {open && <div className="scrim" onClick={onClose} />}
@@ -22,6 +24,12 @@ export function Sidebar({sessions, current, open, onClose, onNew, onPick, onExam
             <path d="M10 4v12M4 10h12" />
           </svg>
           새 대화
+        </button>
+        <button className="to-guide" aria-current={guiding || undefined} onClick={onGuide}>
+          <svg viewBox="0 0 20 20" aria-hidden="true">
+            <path d="M4 4h5v5H4zM11 4h5v5h-5zM4 11h5v5H4zM11 11h5v5h-5z" />
+          </svg>
+          물어볼 수 있는 것
         </button>
         <div className="lists">
           {sessions.length > 0 && (

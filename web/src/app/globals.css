@@ -168,6 +168,15 @@ button svg {
   color: var(--accent);
 }
 
+.to-guide {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: -8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+}
+
 .lists {
   flex: 1;
   min-height: 0;
@@ -192,7 +201,7 @@ button svg {
   text-overflow: ellipsis;
 }
 
-.new:hover, .lists li button:hover, .lists [aria-current] {
+.new:hover, .to-guide:hover, .to-guide[aria-current], .lists li button:hover, .lists [aria-current] {
   background: var(--hover);
 }
 
@@ -306,6 +315,119 @@ button svg {
 }
 
 .examples button:hover {
+  background: var(--hover);
+}
+
+.more-questions {
+  display: block;
+  margin: 20px auto 0;
+  font-size: 14px;
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.guide {
+  width: min(920px, 100% - 40px);
+  margin: 0 auto;
+  padding: 40px 0 64px;
+}
+
+.guide h1 {
+  font-size: 26px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+
+.size {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin: 6px 0 24px;
+  color: var(--ink-2);
+}
+
+.size b {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.topics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
+  align-items: start;
+  gap: 16px;
+}
+
+.topic {
+  padding: 18px 20px 20px;
+  border: 1px solid var(--rule);
+  border-radius: 14px;
+}
+
+.topic h2 {
+  font-size: 17px;
+  font-weight: 650;
+}
+
+.topic h3 {
+  margin: 14px 0 6px;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chips button {
+  padding: 5px 11px;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  font-size: 14px;
+}
+
+.chips button:hover {
+  background: var(--hover);
+}
+
+.chips [aria-pressed='true'] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.chips .rest {
+  border-color: transparent;
+  color: var(--ink-2);
+}
+
+.picked {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--rule);
+  font-size: 14px;
+}
+
+.picked p {
+  margin-bottom: 8px;
+  color: var(--ink-2);
+}
+
+.picked button {
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: 8px;
+  text-align: left;
+}
+
+.picked button::after {
+  content: ' ↗';
+  color: var(--ink-3);
+}
+
+.picked button:hover {
   background: var(--hover);
 }
 

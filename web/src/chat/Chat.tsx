@@ -6,6 +6,7 @@ import {EXAMPLES, type Example} from '@/examples/examples';
 import {ask, Refused, wake} from './api';
 import {Composer} from './Composer';
 import {load, save, type Session, type Turn} from './sessions';
+import {Guide} from '@/guide/Guide';
 import {Sidebar} from './Sidebar';
 
 const Answer = dynamic(() => import('./Answer').then(module => module.Answer), {ssr: false});
@@ -20,6 +21,8 @@ export function Chat() {
   const [asking, setAsking] = useState<string | null>(null);
   const [server, setServer] = useState<Server>('waking');
   const [menuOpen, setMenuOpen] = useState(false);
+  const [guiding, setGuiding] = useState(false);
+  const [draft, setDraft] = useState('');
   const end = useRef<HTMLDivElement>(null);
   const session = sessions.find(one => one.id === current);
   const count = session?.turns.length ?? 0;
@@ -59,11 +62,16 @@ export function Chat() {
     return id;
   }
 
+  function go(id: string | null, question = '') {
+    setCurrent(id);
+    setDraft(question);
+    setGuiding(false);
+    setMenuOpen(false);
+  }
+
   function show(example: Example) {
     const seen = sessions.find(one => one.title === example.question && one.turns.length === 1 && one.turns[0]?.reply);
-    if (seen) setCurrent(seen.id);
-    else open({question: example.question, reply: example.reply});
-    setMenuOpen(false);
+    go(seen ? seen.id : open({question: example.question, reply: example.reply}));
   }
 
   /** `again`이면 답을 받지 못한 마지막 질문을 그 자리에서 다시 보낸다. */
@@ -90,11 +98,17 @@ export function Chat() {
     }
   }
 
+  function openGuide() {
+    go(null);
+    setGuiding(true);
+  }
+
   const composer = (
     <Composer
-      key={current ?? 'new'}
+      key={current ?? `new ${draft}`}
       busy={asking !== null}
       placeholder={session ? '이어서 물어보세요' : '예: 2018년 주별 주문 수는?'}
+      draft={session ? undefined : draft}
       onSend={send}
     />
   );
@@ -106,14 +120,10 @@ export function Chat() {
         current={current}
         open={menuOpen}
         onClose={() => setMenuOpen(false)}
-        onNew={() => {
-          setCurrent(null);
-          setMenuOpen(false);
-        }}
-        onPick={id => {
-          setCurrent(id);
-          setMenuOpen(false);
-        }}
+        guiding={guiding}
+        onNew={() => go(null)}
+        onGuide={openGuide}
+        onPick={go}
         onExample={show}
       />
       <main className="main">
@@ -122,7 +132,9 @@ export function Chat() {
             <path d="M3 6h14M3 10h14M3 14h14" />
           </svg>
         </button>
-        {!session ? (
+        {guiding ? (
+          <Guide onQuestion={question => go(null, question)} />
+        ) : !session ? (
           <section className="start">
             <h1>브라질 쇼핑몰 데이터에 물어보세요</h1>
             <p className="lead">2016년부터 2018년까지의 Olist 주문 약 10만 건을 한국어로 조회합니다.</p>
@@ -135,6 +147,9 @@ export function Chat() {
                 </li>
               ))}
             </ul>
+            <button className="more-questions" onClick={openGuide}>
+              물어볼 수 있는 것 모두 보기
+            </button>
           </section>
         ) : (
           <>

@@ -2,8 +2,10 @@ import {useState} from 'react';
 
 const LONGEST = 300;
 
-export function Composer(props: {busy: boolean; placeholder: string; onSend: (question: string) => void}) {
-  const [text, setText] = useState('');
+type Props = {busy: boolean; placeholder: string; draft?: string; onSend: (question: string) => void};
+
+export function Composer(props: Props) {
+  const [text, setText] = useState(props.draft ?? '');
   const ready = text.trim() !== '' && !props.busy;
   function send() {
     if (!ready) return;
@@ -24,6 +26,7 @@ export function Composer(props: {busy: boolean; placeholder: string; onSend: (qu
         maxLength={LONGEST}
         placeholder={props.placeholder}
         aria-label="질문"
+        autoFocus={Boolean(props.draft)}
         onChange={event => setText(event.target.value)}
         onKeyDown={event => {
           if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {

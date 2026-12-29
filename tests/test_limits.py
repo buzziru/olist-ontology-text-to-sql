@@ -2,12 +2,21 @@ import os
 import uuid
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date
+from datetime import UTC, date, datetime
 
 import pytest
 from google.cloud import firestore
 
-from text_to_sql.limits import DAILY_LIMIT, VISITOR_LIMIT, Counter, FirestoreCounter, MemoryCounter
+from text_to_sql.limits import (
+    DAILY_LIMIT,
+    VISITOR_LIMIT,
+    Counter,
+    Counts,
+    FirestoreCounter,
+    MemoryCounter,
+    counts_of,
+    document_of,
+)
 
 DAY = date(2026, 12, 28)
 
@@ -51,6 +60,14 @@ def test_counts_remain_after_a_restart(restart: Restart) -> None:
     for _ in range(VISITOR_LIMIT):
         assert restart().admit("a", DAY) is None
     assert restart().admit("a", DAY) == "visitor"
+
+
+def test_the_counts_are_deleted_after_a_few_days() -> None:
+    saved = document_of(Counts(3, {"a": 2, "b": 1}), DAY)
+    assert saved["expires_at"] == datetime(2026, 12, 31, tzinfo=UTC)
+    assert counts_of(saved) == Counts(3, {"a": 2, "b": 1})
+    assert counts_of({"total": 1, "visitors": {"a": 1}}) == Counts(1, {"a": 1})
+    assert counts_of(None) == Counts()
 
 
 def test_questions_asked_together_do_not_pass_the_limit(restart: Restart) -> None:

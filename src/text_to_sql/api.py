@@ -65,7 +65,8 @@ def create_app(
 
     @app.post("/questions")
     def answer(asked: Asked, request: Request) -> dict[str, Any]:
-        if refusal := counter.admit(_visitor(request, service.key), _today()):
+        day = _today()
+        if refusal := counter.admit(_visitor(request, service.key, day), day):
             raise HTTPException(429, _REFUSED[refusal])
         at, started = datetime.now(UTC), time.monotonic()
 
@@ -100,8 +101,8 @@ def _today() -> date:
     return datetime.now(UTC).astimezone(_KOREA).date()
 
 
-def _visitor(request: Request, key: bytes) -> str:
-    """방문자의 IP를 되돌릴 수 없게 바꾼 값. Cloud Run은 접속한 IP를 `X-Forwarded-For`의 끝에 붙인다.
+def _visitor(request: Request, key: bytes, day: date) -> str:
+    """방문자의 IP를 되돌릴 수 없게 바꾼 값. 날짜가 다르면 값도 다르다. Cloud Run은 접속한 IP를 `X-Forwarded-For`의 끝에 붙인다.
 
     IPv6는 한 회선이 /64 안의 주소를 마음대로 바꿔 쓸 수 있어 /64로 묶는다.
     """
@@ -111,4 +112,4 @@ def _visitor(request: Request, key: bytes) -> str:
         ip = ip_address(address)
         if isinstance(ip, IPv6Address):
             address = str(ip.ipv4_mapped or IPv6Network((ip, 64), strict=False))
-    return hmac.new(key, address.encode(), hashlib.sha256).hexdigest()[:32]
+    return hmac.new(key, f"{day}|{address}".encode(), hashlib.sha256).hexdigest()[:32]

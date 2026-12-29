@@ -24,6 +24,7 @@ from text_to_sql import screen as screen_module
 from text_to_sql import service as service_module
 from text_to_sql.api import create_app
 from text_to_sql.config import DB_PATH
+from text_to_sql.limits import COLLECTION as COUNTED
 from text_to_sql.limits import VISITOR_LIMIT, MemoryCounter
 from text_to_sql.llm import LLM, Message, Received, StoppedEarly
 from text_to_sql.question_log import COLLECTION, KEPT, Entry, FirestoreLog, MemoryLog, QuestionLog
@@ -213,7 +214,8 @@ def test_firestore_keeps_the_document() -> None:
 
 def test_deployment_and_page_say_the_same_as_the_code() -> None:
     setup = (ROOT / "deploy/setup.sh").read_text()
-    for field, option in (("expires_at", "--enable-ttl"), ("body", "--disable-indexes")):
-        assert re.search(rf"update {field} --collection-group={COLLECTION} {option}", setup)
+    asked = (COLLECTION, "expires_at", "--enable-ttl"), (COLLECTION, "body", "--disable-indexes")
+    for collection, field, option in (*asked, (COUNTED, "expires_at", "--enable-ttl")):
+        assert re.search(rf"update {field} --collection-group={collection} {option}", setup)
     assert f'"collectionId": "{COLLECTION}"' in (ROOT / "deploy/questions.sh").read_text()
     assert f"{KEPT.days}일 동안 저장합니다" in (ROOT / "web/src/chat/Chat.tsx").read_text()

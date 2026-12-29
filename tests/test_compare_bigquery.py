@@ -4,7 +4,11 @@ from datetime import datetime
 from decimal import Decimal
 
 import pytest
-from compare_bigquery import Row, difference
+from compare_bigquery import Asked, Row, difference
+from rule_sql import LOADED
+
+from text_to_sql.compiler import compile_ir
+from text_to_sql.ir import IR
 
 
 @pytest.mark.parametrize(
@@ -40,3 +44,15 @@ def test_other_order_of_counts_and_amounts(rows: list[Row]) -> None:
 )
 def test_rows_that_differ(there: list[Row]) -> None:
     assert difference([("a", 1.0), ("b", 2.0)], there) is not None
+
+
+def asked(sql: str, price: float) -> Asked:
+    compiled = compile_ir(IR.model_validate({"metrics": [{"id": "order_count"}]}), LOADED)
+    return Asked("이름", compiled, [sql], [("a", price)], ())
+
+
+def test_only_a_changed_sql_or_result_is_asked_again() -> None:
+    mark = asked("SELECT 1", 1.0).mark()
+    assert asked("SELECT 1", 1.0 + 1e-13).mark() == mark
+    assert asked("SELECT 2", 1.0).mark() != mark
+    assert asked("SELECT 1", 1.1).mark() != mark

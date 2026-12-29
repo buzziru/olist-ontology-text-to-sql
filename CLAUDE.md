@@ -16,7 +16,7 @@ uv run python src/load_data.py   # data/raw/*.csv → data/database.duckdb의 br
 uv run python -m text_to_sql.build   # sql/ → silver와 gold를 모두 다시 만들고 검사
 uv run python -m text_to_sql.export    # gold만 담은 배포용 DB(data/served.duckdb). Docker 이미지를 만들기 전에 돌린다
 scripts/with_bigquery_key.sh uv run python -m text_to_sql.upload   # bronze, silver, gold를 BigQuery에 바꿔 싣기. 테이블의 내용이 달라졌으면 사용자에게 묻고 돌린다
-scripts/with_bigquery_key.sh uv run python scripts/compare_bigquery.py   # 정답 IR의 결과가 두 DB에서 같은지. 컴파일러를 바꾸면 돌린다. 한 번에 약 5GB를 조회한다. --neighbors면 이웃 질문(약 16GB)
+scripts/with_bigquery_key.sh uv run python scripts/compare_bigquery.py   # 정답 IR의 결과가 두 DB에서 같은지. 컴파일러를 바꾼 PR에서 평가를 부르기 전에 한 번 돌린다. 같다고 적어 둔 것은 다시 묻지 않는다. --count면 물을 수만 세고(하나에 약 20MB), --neighbors면 이웃 질문
 bash deploy/setup.sh <프로젝트 id>   # Google Cloud에 데모의 자리를 만든다. 소유자가 Cloud Shell에서 프로젝트마다 한 번 돌리고, 스크립트를 고쳤으면 다시 돌린다. 배포는 main에 병합하면 된다
 SIGNING_KEY=local ALLOWED_ORIGINS=http://localhost:3000 QUESTION_COUNTER=memory uv run uvicorn text_to_sql.api:from_environment --factory   # 질문 API를 로컬에서 띄우기. 키가 있어야 한다(아래 키 절)
 FIRESTORE_EMULATOR_HOST=<주소> uv run pytest -q tests/test_limits.py tests/test_question_log.py   # 질문 수 세기와 질문 저장을 Firestore 에뮬레이터에서도 확인

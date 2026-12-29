@@ -3,15 +3,21 @@
     scripts/with_bigquery_key.sh uv run python scripts/compare_bigquery.py [이름에 든 글] [--neighbors]
 
 `--neighbors`면 정답 IR 대신, 거기서 한 가지만 바꾼 이웃을 돌린다. 온톨로지로 검증을 통과하는 IR만 돌린다.
+
+조회량을 아끼려고, 같다고 확인한 것은 `bigquery_matched.txt`에 적고 BigQuery의 SQL과 DuckDB의 결과가 그대로면 다시
+묻지 않는다. `--count`면 묻지 않고 물을 수만 센다. BigQuery에 올린 데이터만 바뀐 것은 알지 못하므로, 그때는 이 파일을
+지우고 돌린다.
 """
 
 import argparse
+import hashlib
 import math
 import time
 from collections.abc import Iterator, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime
 from decimal import Decimal
+from pathlib import Path
 from statistics import median
 from typing import NamedTuple
 
@@ -22,7 +28,6 @@ from google.api_core.exceptions import GoogleAPICallError
 from google.cloud import bigquery
 from neighbors import neighbors
 from sqlglot import exp
-from sqlglot.errors import UnsupportedError
 
 from text_to_sql.aggregate import DIALECT
 from text_to_sql.bigquery_sql import bigquery_sql
@@ -34,6 +39,22 @@ from text_to_sql.upload import client_from_environment
 from text_to_sql.validate import Problems, validate
 
 type Row = tuple[object, ...]
+MATCHED = Path(__file__).with_name("bigquery_matched.txt")
+
+
+class Asked(NamedTuple):
+    """`written`은 BigQuery에 물을 SQL이고 결과의 것이 먼저다. `here`와 `beside`는 DuckDB의 결과와 함께 알리는 수다."""
+
+    name: str
+    compiled: Compiled
+    written: list[str]
+    here: Sequence[Row]
+    beside: Row
+
+    def mark(self) -> str:
+        """SQL과 DuckDB의 결과가 같으면 같은 글. 실수의 끝자리는 보지 않는다."""
+        text = repr([self.written, [_key(row) for row in self.here], self.beside])
+        return hashlib.sha256(text.encode()).hexdigest()[:16]
 
 
 class Compared(NamedTuple):
@@ -78,18 +99,31 @@ def counts_beside(compiled: Compiled) -> list[exp.Expr]:
     return [item.query for item in (*compiled.left_out, *compiled.without_values)]
 
 
-def compare(client: bigquery.Client, name: str, compiled: Compiled, here: Sequence[Row], beside: Row) -> Compared:
+def compare(client: bigquery.Client, asked: Asked) -> Compared:
     started = time.monotonic()
+    config = bigquery.QueryJobConfig(use_query_cache=False)
     try:
-        job = client.query(compiled.sql("bigquery"), job_config=bigquery.QueryJobConfig(use_query_cache=False))
-        there = compiled.shown([row.values() for row in job.result()])[1]
+        job = client.query(asked.written[0], job_config=config)
+        there = asked.compiled.shown([row.values() for row in job.result()])[1]
         seconds = time.monotonic() - started
-        jobs = [client.query(bigquery_sql(query)) for query in counts_beside(compiled)]
+        jobs = [client.query(sql) for sql in asked.written[1:]]
         found = tuple(row.values() for each in jobs for row in each.result())
-    except (GoogleAPICallError, UnsupportedError) as error:
-        return Compared(name, f"오류 {error}")
-    problem = difference(here, there) or (None if found == beside else f"함께 알리는 수 {beside} / {found}")
-    return Compared(name, problem, sum(each.total_bytes_billed or 0 for each in (job, *jobs)), seconds)
+    except GoogleAPICallError as error:
+        return Compared(asked.name, f"오류 {error}")
+    problem = difference(asked.here, there) or (
+        None if found == asked.beside else f"함께 알리는 수 {asked.beside} / {found}")
+    return Compared(asked.name, problem, sum(each.total_bytes_billed or 0 for each in (job, *jobs)), seconds)
+
+
+def asked_of(named: Named, con: duckdb.DuckDBPyConnection, ontology: Ontology) -> Asked:
+    name, raw, before = named
+    compiled = compile_ir(gold_ir(raw, before, ontology), ontology)
+    beside = counts_beside(compiled)
+    return Asked(
+        name, compiled, [compiled.sql("bigquery"), *map(bigquery_sql, beside)],
+        compiled.shown(con.execute(compiled.sql()).fetchall())[1],
+        tuple(row for query in beside for row in con.execute(query.sql(dialect=DIALECT)).fetchall()),
+    )
 
 
 def neighbors_of(named: Named, con: duckdb.DuckDBPyConnection, ontology: Ontology) -> Iterator[Named]:
@@ -113,21 +147,25 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("wanted", nargs="?", default="")
     parser.add_argument("--neighbors", action="store_true")
+    parser.add_argument("--count", action="store_true")
     args = parser.parse_args()
-    ontology, client = load_ontology(), client_from_environment()
-    with duckdb.connect(str(DB_PATH), read_only=True) as con, ThreadPoolExecutor(16) as pool:
-        waiting = []
-        asked = [item for item in irs() if args.wanted in item[0] and is_answered(item, ontology)]
+    ontology = load_ontology()
+    with duckdb.connect(str(DB_PATH), read_only=True) as con:
+        named = [item for item in irs() if args.wanted in item[0] and is_answered(item, ontology)]
         if args.neighbors:
-            near = [each for item in asked if item[0].startswith("eval/") for each in neighbors_of(item, con, ontology)]
-            asked = [item for item in near if is_answered(item, ontology)]
-        for name, raw, before in asked:
-            compiled = compile_ir(gold_ir(raw, before, ontology), ontology)
-            here = compiled.shown(con.execute(compiled.sql()).fetchall())[1]
-            beside = tuple(
-                row for query in counts_beside(compiled) for row in con.execute(query.sql(dialect=DIALECT)).fetchall())
-            waiting.append(pool.submit(compare, client, name, compiled, here, beside))
-        found = [item.result() for item in waiting]
+            near = [each for item in named if item[0].startswith("eval/") for each in neighbors_of(item, con, ontology)]
+            named = [item for item in near if is_answered(item, ontology)]
+        asked = {item.mark(): item for item in (asked_of(each, con, ontology) for each in named)}
+    matched = set(MATCHED.read_text().split()) if MATCHED.exists() else set()
+    changed = {mark: item for mark, item in asked.items() if mark not in matched}
+    print(f"{len(named)}개 가운데 물을 것 {len(changed)}개(같은 SQL은 한 번만 묻는다)")
+    if args.count or not changed:
+        return
+    client = client_from_environment()
+    with ThreadPoolExecutor(16) as pool:
+        found = list(pool.map(lambda item: compare(client, item), changed.values()))
+    matched |= {mark for mark, item in zip(changed, found, strict=True) if item.problem is None}
+    MATCHED.write_text("".join(f"{mark}\n" for mark in sorted(matched)))
     for item in found:
         if item.problem:
             print(f"{item.name}: {item.problem[:400]}")

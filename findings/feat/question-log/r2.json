@@ -1,0 +1,6 @@
+{"task": "feat/question-log", "round": 2, "commit": "18de3d7d6a62c72dfccdc843b13feb285ade4853", "date": "2026-12-29",
+ "evaluator": "code-evaluator", "rubric": ".claude/rubrics/code.md",
+ "inputs": ["scripts/show_questions.py", "src/text_to_sql/api.py", "src/text_to_sql/question_log.py", "src/text_to_sql/screen.py", "src/text_to_sql/service.py", "tests/test_question_log.py", ".gitignore", "CLAUDE.md", "deploy/setup.sh"],
+ "findings": [
+  {"id": "F1", "item": "new", "severity": "should", "file": "src/text_to_sql/question_log.py", "line": 20, "summary": "LLM이 JSON 없이 글만 적은 no_ir 질문도 이제 response가 비는데, docstring은 응답을 받지 못했을 때만 빈다고 적고 show_questions.py:70은 'LLM의 응답이 없다'고 보여 응답을 받지 못한 것으로 읽힌다."}
+ ]}

@@ -195,10 +195,12 @@ def test_only_previews_of_this_project_may_call(con: duckdb.DuckDBPyConnection) 
     service = Service(con, ONTOLOGY, Scripted(), b"key")
     api = TestClient(create_app(service, MemoryCounter(), [SITE], pattern))
     preview = "https://olist-ontology-git-feat-empty-months-ig-pr.vercel.app"
+    build = "https://olist-ontology-a1b2c3d4e-ig-pr.vercel.app"
     others = [
+        "https://olist-ontology-x-ig-pr.vercel.app", "https://olist-ontology-admin-git-main-ig-pr.vercel.app",
         "https://other-git-main-ig-pr.vercel.app", "https://olist-ontology-git-main-other.vercel.app",
         f"{preview}.other.example", "http://olist-ontology-git-main-ig-pr.vercel.app",
     ]
     allowed = [api.get("/health", headers={"Origin": origin}).headers.get("access-control-allow-origin")
-               for origin in (SITE, preview, *others)]
-    assert allowed == [SITE, preview, None, None, None, None]
+               for origin in (SITE, preview, build, *others)]
+    assert allowed == [SITE, preview, build, *[None] * len(others)]

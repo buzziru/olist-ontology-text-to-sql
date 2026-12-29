@@ -3,8 +3,9 @@
     uv run uvicorn text_to_sql.api:from_environment --factory
 
 환경 변수: `ANTHROPIC_API_KEY`, `SIGNING_KEY`(앞 대화의 서명과 방문자를 가리는 값에 쓴다),
-`ALLOWED_ORIGINS`(부를 수 있는 웹 주소, 쉼표로 구분), `QUESTION_COUNTER`(`memory`면 질문 수를 저장하지 않는다.
-적지 않으면 Firestore에 저장한다).
+`ALLOWED_ORIGINS`(부를 수 있는 웹 주소, 쉼표로 구분), `ALLOWED_ORIGIN_PATTERN`(더 허용할
+웹 주소의 정규식. 없어도 된다), `QUESTION_COUNTER`(`memory`면 질문 수를 저장하지 않는다. 적지 않으면
+Firestore에 저장한다).
 """
 
 import hashlib
@@ -44,9 +45,13 @@ class Asked(BaseModel):
     dialog: Annotated[str, StringConstraints(max_length=200_000)] | None = None
 
 
-def create_app(service: Service, counter: Counter, origins: list[str]) -> FastAPI:
+def create_app(service: Service, counter: Counter, origins: list[str], origin_pattern: str | None = None) -> FastAPI:
+    """`origin_pattern`은 `origins` 말고도 부를 수 있는 웹 주소의 정규식이다. 주소 전체와 맞아야 한다."""
     app = FastAPI(title="Olist text-to-SQL")
-    app.add_middleware(CORSMiddleware, allow_origins=origins, allow_methods=["GET", "POST"], allow_headers=["*"])
+    app.add_middleware(
+        CORSMiddleware, allow_origins=origins, allow_origin_regex=origin_pattern, allow_methods=["GET", "POST"],
+        allow_headers=["*"],
+    )
 
     @app.get("/health")
     def health() -> dict[str, str]:
@@ -70,7 +75,8 @@ def from_environment() -> FastAPI:
     service = Service(con, load_ontology(), connect(HAIKU), os.environ["SIGNING_KEY"].encode())
     in_memory = os.environ.get("QUESTION_COUNTER") == "memory"
     counter = MemoryCounter() if in_memory else FirestoreCounter(firestore.Client())
-    return create_app(service, counter, os.environ["ALLOWED_ORIGINS"].split(","))
+    origins = os.environ["ALLOWED_ORIGINS"].split(",")
+    return create_app(service, counter, origins, os.environ.get("ALLOWED_ORIGIN_PATTERN"))
 
 
 def _today() -> date:

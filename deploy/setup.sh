@@ -20,9 +20,14 @@ step "API 켜기"
 gcloud services enable run.googleapis.com artifactregistry.googleapis.com firestore.googleapis.com \
   secretmanager.googleapis.com iamcredentials.googleapis.com sts.googleapis.com
 
-step "질문 수를 셀 Firestore"
+step "질문 수를 세고 질문을 저장할 Firestore"
 exists gcloud firestore databases describe --database='(default)' ||
   gcloud firestore databases create --location="$REGION" --type=firestore-native
+
+step "저장한 질문은 90일 뒤에 지우고, 본문은 색인하지 않기"
+[ -n "$(gcloud firestore fields ttls list --collection-group=asked --format='value(name)')" ] ||
+  gcloud firestore fields ttls update expires_at --collection-group=asked --enable-ttl --quiet
+gcloud firestore indexes fields update body --collection-group=asked --disable-indexes --quiet
 
 step "이미지 저장소. 최근 이미지 둘만 남긴다"
 exists gcloud artifacts repositories describe demo --location="$REGION" ||

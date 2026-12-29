@@ -1,18 +1,33 @@
 """답을 그릴 A2UI 1.0 메시지를 결과의 모양에 따라 만든다. 컴포넌트는 `web/src/catalog/catalog.tsx`에 있다."""
 
 import json
+import logging
 import re
 from collections import Counter
 from collections.abc import Iterator, Sequence
+from dataclasses import replace
 from datetime import date
 from itertools import accumulate, pairwise
 from math import isclose
 from typing import Any
 
 from text_to_sql.compiler import NO_DATA
-from text_to_sql.service import Across, Answered, Cell, Clarified, Column, Failed, Reaction, Rejected, Table
+from text_to_sql.service import (
+    NOT_RUN,
+    Across,
+    Answered,
+    Cell,
+    Clarified,
+    Column,
+    Failed,
+    Handled,
+    Reaction,
+    Rejected,
+    Table,
+)
 from text_to_sql.values import Grain
 
+_log = logging.getLogger(__name__)
 CATALOG = "https://github.com/buzziru/olist-ontology-text-to-sql/web/catalog/v1"
 MAX_LINES = 6
 MAX_BARS = 20
@@ -48,6 +63,16 @@ TONES = {
     },
     "late_delivery_status": {"정시 도착": "positive", "지연": "negative"},
 }
+
+
+def drawn(handled: Handled, surface: str) -> tuple[Handled, list[dict[str, Any]]]:
+    """화면에 그릴 메시지. 그리다가 코드가 멈추면 답을 실패로 바꾸고 그 안내를 그린다."""
+    try:
+        return handled, messages(handled.reaction, surface)
+    except Exception:
+        _log.exception("화면을 만들다가 코드가 멈춤")
+        failed = replace(handled, reaction=Failed(cause="bug", message=NOT_RUN))
+        return failed, messages(failed.reaction, surface)
 
 
 def messages(reaction: Reaction, surface: str) -> list[dict[str, Any]]:

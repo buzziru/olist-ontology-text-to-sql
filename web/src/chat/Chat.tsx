@@ -104,13 +104,16 @@ export function Chat() {
   }
 
   const composer = (
-    <Composer
-      key={current ?? `new ${draft}`}
-      busy={asking !== null}
-      placeholder={session ? '이어서 물어보세요' : '예: 2018년 주별 주문 수는?'}
-      draft={session ? undefined : draft}
-      onSend={send}
-    />
+    <>
+      <Composer
+        key={current ?? `new ${draft}`}
+        busy={asking !== null}
+        placeholder={session ? '이어서 물어보세요' : '예: 2018년 주별 주문 수는?'}
+        draft={session ? undefined : draft}
+        onSend={send}
+      />
+      <p className="kept">질문은 답을 고치는 데 쓰려고 90일 동안 저장합니다. 개인정보는 적지 마세요.</p>
+    </>
   );
 
   return (

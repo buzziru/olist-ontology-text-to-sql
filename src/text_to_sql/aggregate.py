@@ -858,9 +858,9 @@ def days_between(
 
 
 def is_same_span(tested: Elapsed | None, elapsed: Elapsed) -> TypeGuard[Elapsed]:
-    """단위와 관계없이 같은 두 시점 사이를 잰 기간인지."""
-    return tested is not None and (tested.start, tested.end, tested.neighbor) == (
-        elapsed.start, elapsed.end, elapsed.neighbor)
+    """단위와 방향에 관계없이 같은 두 시점 사이를 잰 기간인지."""
+    return tested is not None and tested.neighbor == elapsed.neighbor and (
+        {tested.start, tested.end} == {elapsed.start, elapsed.end})
 
 
 def elapsed_reached(
@@ -876,8 +876,8 @@ def elapsed_reached(
         sides.append(days.select(exp.cast(day, "date").as_(name)).subquery(f"{name}s"))
     start, end = exp.column("start_day"), exp.column("end_day")
     tests = [
-        _elapsed_met(item, start, end) for item in filters
-        if isinstance(item, DimensionFilter) and is_same_span(item.dimension.elapsed, elapsed)
+        _elapsed_met(item, *((start, end) if tested.start == elapsed.start else (end, start))) for item in filters
+        if isinstance(item, DimensionFilter) and is_same_span(tested := item.dimension.elapsed, elapsed)
     ]
     value = _elapsed_value(elapsed, start, end)
     return exp.select(start, value.as_("reached")).distinct().from_(sides[0]).join(

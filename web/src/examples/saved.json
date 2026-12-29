@@ -377,442 +377,6 @@
   }
  },
  {
-  "question": "2017년 상반기 대비 2018년 상반기 상품 매출 증감을 카테고리별로 보여줘",
-  "reply": {
-   "kind": "answer",
-   "dialog": "W3sicXVlc3Rpb24iOiIyMDE364WEIOyDgeuwmOq4sCDrjIDruYQgMjAxOOuFhCDsg4HrsJjquLAg7IOB7ZKIIOunpOy2nCDspp3qsJDsnYQg7Lm07YWM6rOg66as67OE66GcIOuztOyXrOykmCIsInRleHQiOiJgYGBqc29uXG57XG4gIFwia2luZFwiOiBcImFuc3dlclwiLFxuICBcImlyXCI6IHtcbiAgICBcIm1ldHJpY3NcIjogW1xuICAgICAge1xuICAgICAgICBcImlkXCI6IFwicHJvZHVjdF9hbW91bnRcIixcbiAgICAgICAgXCJuYW1lXCI6IFwi7IOB7ZKIIOunpOy2nCDspp3qsJBcIixcbiAgICAgICAgXCJmaWx0ZXJzXCI6IFtcbiAgICAgICAgICB7XG4gICAgICAgICAgICBcImtpbmRcIjogXCJ0aW1lX3JhbmdlXCIsXG4gICAgICAgICAgICBcImRpbWVuc2lvblwiOiBcInB1cmNoYXNlX2RhdGVcIixcbiAgICAgICAgICAgIFwic3RhcnRcIjogXCIyMDE4LTAxLTAxXCIsXG4gICAgICAgICAgICBcImVuZFwiOiBcIjIwMTgtMDctMDFcIlxuICAgICAgICAgIH1cbiAgICAgICAgXSxcbiAgICAgICAgXCJjYWxjXCI6IFtcbiAgICAgICAgICB7XG4gICAgICAgICAgICBcInR5cGVcIjogXCJjaGFuZ2VcIixcbiAgICAgICAgICAgIFwidGltZV9kaW1lbnNpb25cIjogXCJwdXJjaGFzZV9kYXRlXCIsXG4gICAgICAgICAgICBcInNoaWZ0XCI6IDEsXG4gICAgICAgICAgICBcInVuaXRcIjogXCJ5ZWFyXCIsXG4gICAgICAgICAgICBcIm91dHB1dFwiOiBcImRpZmZlcmVuY2VcIlxuICAgICAgICAgIH1cbiAgICAgICAgXVxuICAgICAgfVxuICAgIF0sXG4gICAgXCJkaW1lbnNpb25zXCI6IFtcbiAgICAgIHtcbiAgICAgICAgXCJpZFwiOiBcInByb2R1Y3RfY2F0ZWdvcnlcIlxuICAgICAgfVxuICAgIF1cbiAgfVxufVxuYGBgIn1d.eff0e7d0e6e83f56530f02675edc54522f2e2fef2e88b2fcfa8826c11b5d570b",
-   "screen": [
-    {
-     "version": "1.0",
-     "createSurface": {
-      "surfaceId": "answer_8f0878f7861a4e4b9efe99332ed5687a",
-      "catalogId": "https://github.com/buzziru/olist-ontology-text-to-sql/web/catalog/v1",
-      "components": [
-       {
-        "id": "root",
-        "component": "Stack",
-        "children": [
-         "part_0",
-         "part_1",
-         "part_2",
-         "part_3"
-        ]
-       },
-       {
-        "id": "part_0",
-        "component": "Scope",
-        "basis": [
-         "배송 완료 주문"
-        ],
-        "conditions": [
-         "상품 매출 증감에만: 구매 시점: 2018-01-01부터 2018-06-30까지"
-        ]
-       },
-       {
-        "id": "part_1",
-        "component": "Waterfall",
-        "title": "상품 매출 증감 (헤알)",
-        "unit": "헤알",
-        "steps": [
-         {
-          "label": "watches_gifts",
-          "from": 0,
-          "to": 391658.86,
-          "kind": "up"
-         },
-         {
-          "label": "health_beauty",
-          "from": 391658.86,
-          "to": 764216.11,
-          "kind": "up"
-         },
-         {
-          "label": "bed_bath_table",
-          "from": 764216.11,
-          "to": 1046201.41,
-          "kind": "up"
-         },
-         {
-          "label": "sports_leisure",
-          "from": 1046201.41,
-          "to": 1319010.87,
-          "kind": "up"
-         },
-         {
-          "label": "computers_accessories",
-          "from": 1319010.87,
-          "to": 1591535.64,
-          "kind": "up"
-         },
-         {
-          "label": "그 밖 69개",
-          "from": 1591535.64,
-          "to": 3554443.11,
-          "kind": "up"
-         },
-         {
-          "label": "전체 증감",
-          "from": 0,
-          "to": 3554443.11,
-          "kind": "total"
-         }
-        ]
-       },
-       {
-        "id": "part_2",
-        "component": "DataTable",
-        "title": "",
-        "saveAs": "조회 결과",
-        "whole": null,
-        "file": null,
-        "columns": [
-         {
-          "key": "c0",
-          "label": "상품 카테고리",
-          "format": "text",
-          "tones": {}
-         },
-         {
-          "key": "c1",
-          "label": "상품 매출 증감 (헤알)",
-          "format": "number",
-          "tones": {}
-         }
-        ],
-        "rows": [
-         {
-          "c0": "watches_gifts",
-          "c1": 391658.86
-         },
-         {
-          "c0": "health_beauty",
-          "c1": 372557.25
-         },
-         {
-          "c0": "bed_bath_table",
-          "c1": 281985.3
-         },
-         {
-          "c0": "sports_leisure",
-          "c1": 272809.46
-         },
-         {
-          "c0": "computers_accessories",
-          "c1": 272524.77
-         },
-         {
-          "c0": "housewares",
-          "c1": 186621.63
-         },
-         {
-          "c0": "furniture_decor",
-          "c1": 181852.86
-         },
-         {
-          "c0": "baby",
-          "c1": 174138.35
-         },
-         {
-          "c0": "auto",
-          "c1": 162350.91
-         },
-         {
-          "c0": "construction_tools_construction",
-          "c1": 83879.93
-         },
-         {
-          "c0": "stationery",
-          "c1": 76201.71
-         },
-         {
-          "c0": "garden_tools",
-          "c1": 74052.7
-         },
-         {
-          "c0": "telephony",
-          "c1": 73191.63
-         },
-         {
-          "c0": "office_furniture",
-          "c1": 72702.16
-         },
-         {
-          "c0": "musical_instruments",
-          "c1": 64756.74
-         },
-         {
-          "c0": "home_appliances_2",
-          "c1": 61019.39
-         },
-         {
-          "c0": "electronics",
-          "c1": 60871.84
-         },
-         {
-          "c0": "cool_stuff",
-          "c1": 59408.4
-         },
-         {
-          "c0": "toys",
-          "c1": 57360.09
-         },
-         {
-          "c0": "pet_shop",
-          "c1": 50816.19
-         },
-         {
-          "c0": "home_construction",
-          "c1": 38175.66
-         },
-         {
-          "c0": "home_appliances",
-          "c1": 38170.29
-         },
-         {
-          "c0": "small_appliances_home_oven_and_coffee",
-          "c1": 38086.48
-         },
-         {
-          "c0": "computers",
-          "c1": 36703.85
-         },
-         {
-          "c0": "perfumery",
-          "c1": 32752.28
-         },
-         {
-          "c0": "fashion_bags_accessories",
-          "c1": 29755.16
-         },
-         {
-          "c0": "agro_industry_and_commerce",
-          "c1": 26353.25
-         },
-         {
-          "c0": "construction_tools_safety",
-          "c1": 24688.15
-         },
-         {
-          "c0": "카테고리 없음",
-          "c1": 23032.04
-         },
-         {
-          "c0": "audio",
-          "c1": 22835.95
-         },
-         {
-          "c0": "industry_commerce_and_business",
-          "c1": 21266.87
-         },
-         {
-          "c0": "construction_tools_lights",
-          "c1": 20441.38
-         },
-         {
-          "c0": "consoles_games",
-          "c1": 18364.3
-         },
-         {
-          "c0": "kitchen_dining_laundry_garden_furniture",
-          "c1": 18184.85
-         },
-         {
-          "c0": "luggage_accessories",
-          "c1": 15343.65
-         },
-         {
-          "c0": "drinks",
-          "c1": 13595.9
-         },
-         {
-          "c0": "small_appliances",
-          "c1": 13444.87
-         },
-         {
-          "c0": "books_general_interest",
-          "c1": 12985.23
-         },
-         {
-          "c0": "signaling_and_security",
-          "c1": 10609.55
-         },
-         {
-          "c0": "fixed_telephony",
-          "c1": 10306.7
-         },
-         {
-          "c0": "books_technical",
-          "c1": 8744.39
-         },
-         {
-          "c0": "costruction_tools_garden",
-          "c1": 6800.75
-         },
-         {
-          "c0": "air_conditioning",
-          "c1": 5825.91
-         },
-         {
-          "c0": "food_drink",
-          "c1": 5312.01
-         },
-         {
-          "c0": "furniture_living_room",
-          "c1": 5295.65
-         },
-         {
-          "c0": "christmas_supplies",
-          "c1": 4618.27
-         },
-         {
-          "c0": "food",
-          "c1": 4591.21
-         },
-         {
-          "c0": "art",
-          "c1": 3929.32
-         },
-         {
-          "c0": "cine_photo",
-          "c1": 3890.64
-         },
-         {
-          "c0": "costruction_tools_tools",
-          "c1": 3526.79
-         },
-         {
-          "c0": "furniture_bedroom",
-          "c1": 3398.13
-         },
-         {
-          "c0": "home_confort",
-          "c1": 2708.46
-         },
-         {
-          "c0": "books_imported",
-          "c1": 2245.09
-         },
-         {
-          "c0": "portable_kitchen_and_food_preparers",
-          "c1": 1958.0
-         },
-         {
-          "c0": "music",
-          "c1": 1954.36
-         },
-         {
-          "c0": "party_supplies",
-          "c1": 1279.0
-         },
-         {
-          "c0": "furniture_mattress_and_upholstery",
-          "c1": 939.91
-         },
-         {
-          "c0": "diapers_and_hygiene",
-          "c1": 937.0
-         },
-         {
-          "c0": "fashion_shoes",
-          "c1": 873.11
-         },
-         {
-          "c0": "fashion_underwear_beach",
-          "c1": 830.65
-         },
-         {
-          "c0": "flowers",
-          "c1": 791.55
-         },
-         {
-          "c0": "la_cuisine",
-          "c1": 564.0
-         },
-         {
-          "c0": "arts_and_craftmanship",
-          "c1": 83.8
-         },
-         {
-          "c0": "cds_dvds_musicals",
-          "c1": 65.0
-         },
-         {
-          "c0": "fashion_childrens_clothes",
-          "c1": -50.03
-         },
-         {
-          "c0": "security_and_services",
-          "c1": -183.29
-         },
-         {
-          "c0": "home_comfort_2",
-          "c1": -329.09
-         },
-         {
-          "c0": "pc_gamer",
-          "c1": -389.97
-         },
-         {
-          "c0": "fashion_sport",
-          "c1": -525.42
-         },
-         {
-          "c0": "fashio_female_clothing",
-          "c1": -561.61
-         },
-         {
-          "c0": "fashion_male_clothing",
-          "c1": -1037.75
-         },
-         {
-          "c0": "dvds_blu_ray",
-          "c1": -1109.77
-         },
-         {
-          "c0": "tablets_printing_image",
-          "c1": -3240.9
-         },
-         {
-          "c0": "market_place",
-          "c1": -5148.64
-         }
-        ],
-        "total": null
-       },
-       {
-        "id": "part_3",
-        "component": "Accordion",
-        "items": [
-         {
-          "title": "실행한 SQL",
-          "child": "sql"
-         },
-         {
-          "title": "LLM이 고른 조회 내용(IR)",
-          "child": "ir"
-         }
-        ]
-       },
-       {
-        "id": "sql",
-        "component": "CodeBlock",
-        "language": "SQL",
-        "code": "WITH a0 AS (\n  SELECT\n    CASE\n      WHEN t1.product_category_name_english IS NULL\n      THEN '카테고리 없음'\n      ELSE t1.product_category_name_english\n    END AS \"product_category\",\n    SUM(t0.price) AS \"__value\"\n  FROM gold.fact_order_items AS t0\n  LEFT JOIN gold.dim_products AS t1\n    ON t0.product_id = t1.product_id\n  WHERE\n    t0.order_status = 'delivered'\n    AND (\n      t0.purchased_at >= CAST('2018-01-01' AS DATE)\n      AND t0.purchased_at < CAST('2018-07-01' AS DATE)\n    )\n  GROUP BY\n    1\n), a1 AS (\n  SELECT\n    CASE\n      WHEN t1.product_category_name_english IS NULL\n      THEN '카테고리 없음'\n      ELSE t1.product_category_name_english\n    END AS \"product_category\",\n    SUM(t0.price) AS \"__value\"\n  FROM gold.fact_order_items AS t0\n  LEFT JOIN gold.dim_products AS t1\n    ON t0.product_id = t1.product_id\n  WHERE\n    t0.order_status = 'delivered'\n    AND (\n      t0.purchased_at >= CAST('2017-01-01' AS DATE)\n      AND t0.purchased_at < CAST('2017-07-01' AS DATE)\n    )\n  GROUP BY\n    1\n), keys AS (\n  SELECT\n    \"product_category\"\n  FROM a0\n  UNION\n  SELECT\n    \"product_category\"\n  FROM a1\n)\nSELECT\n  \"keys\".\"product_category\",\n  (\n    COALESCE(\"a0\".\"__value\", 0)\n  ) - (\n    COALESCE(\"a1\".\"__value\", 0)\n  ) AS \"상품 매출 증감\"\nFROM keys\nLEFT JOIN a0\n  ON \"keys\".\"product_category\" IS NOT DISTINCT FROM \"a0\".\"product_category\"\nLEFT JOIN a1\n  ON \"keys\".\"product_category\" IS NOT DISTINCT FROM \"a1\".\"product_category\""
-       },
-       {
-        "id": "ir",
-        "component": "CodeBlock",
-        "language": "JSON",
-        "code": "{\n  \"metrics\": [\n    {\n      \"filters\": [\n        {\n          \"kind\": \"time_range\",\n          \"dimension\": \"purchase_date\",\n          \"start\": \"2018-01-01\",\n          \"end\": \"2018-07-01\"\n        }\n      ],\n      \"id\": \"product_amount\",\n      \"calc\": [\n        {\n          \"type\": \"change\",\n          \"time_dimension\": \"purchase_date\",\n          \"shift\": 1,\n          \"unit\": \"year\",\n          \"output\": \"difference\"\n        }\n      ],\n      \"name\": \"상품 매출 증감\"\n    }\n  ],\n  \"dimensions\": [\n    {\n      \"id\": \"product_category\"\n    }\n  ]\n}"
-       }
-      ],
-      "dataModel": {}
-     }
-    }
-   ]
-  }
- },
- {
   "question": "배송이 늦은 주문과 제때 도착한 주문의 평균 리뷰 점수를 비교해줘",
   "reply": {
    "kind": "answer",
@@ -2425,6 +1989,1614 @@
         "component": "CodeBlock",
         "language": "JSON",
         "code": "{\n  \"metrics\": [\n    {\n      \"id\": \"payment_amount\"\n    }\n  ],\n  \"dimensions\": [\n    {\n      \"id\": \"payment_type\"\n    }\n  ]\n}"
+       }
+      ],
+      "dataModel": {}
+     }
+    }
+   ]
+  }
+ },
+ {
+  "question": "2017년 상반기 대비 2018년 상반기 상품 매출 증감을 카테고리별로 보여줘",
+  "reply": {
+   "kind": "answer",
+   "dialog": "W3sicXVlc3Rpb24iOiIyMDE364WEIOyDgeuwmOq4sCDrjIDruYQgMjAxOOuFhCDsg4HrsJjquLAg7IOB7ZKIIOunpOy2nCDspp3qsJDsnYQg7Lm07YWM6rOg66as67OE66GcIOuztOyXrOykmCIsInRleHQiOiJgYGBqc29uXG57XG4gIFwia2luZFwiOiBcImFuc3dlclwiLFxuICBcImlyXCI6IHtcbiAgICBcIm1ldHJpY3NcIjogW1xuICAgICAge1xuICAgICAgICBcImlkXCI6IFwicHJvZHVjdF9hbW91bnRcIixcbiAgICAgICAgXCJjYWxjXCI6IFtcbiAgICAgICAgICB7XG4gICAgICAgICAgICBcInR5cGVcIjogXCJjaGFuZ2VcIixcbiAgICAgICAgICAgIFwidGltZV9kaW1lbnNpb25cIjogXCJwdXJjaGFzZV9kYXRlXCIsXG4gICAgICAgICAgICBcInNoaWZ0XCI6IDEsXG4gICAgICAgICAgICBcInVuaXRcIjogXCJ5ZWFyXCIsXG4gICAgICAgICAgICBcIm91dHB1dFwiOiBcImRpZmZlcmVuY2VcIlxuICAgICAgICAgIH1cbiAgICAgICAgXVxuICAgICAgfVxuICAgIF0sXG4gICAgXCJkaW1lbnNpb25zXCI6IFtcbiAgICAgIHtcbiAgICAgICAgXCJpZFwiOiBcInByb2R1Y3RfY2F0ZWdvcnlcIlxuICAgICAgfVxuICAgIF0sXG4gICAgXCJmaWx0ZXJzXCI6IFtcbiAgICAgIHtcbiAgICAgICAgXCJraW5kXCI6IFwidGltZV9yYW5nZVwiLFxuICAgICAgICBcImRpbWVuc2lvblwiOiBcInB1cmNoYXNlX2RhdGVcIixcbiAgICAgICAgXCJzdGFydFwiOiBcIjIwMTgtMDEtMDFcIixcbiAgICAgICAgXCJlbmRcIjogXCIyMDE4LTA3LTAxXCJcbiAgICAgIH1cbiAgICBdXG4gIH1cbn1cbmBgYCJ9XQ==.567b662dfd87dc4b765ad5d9b21cfffc798cfd67bb1c721db7f49adc8eff0d70",
+   "screen": [
+    {
+     "version": "1.0",
+     "createSurface": {
+      "surfaceId": "answer_87272dbdf5b64e47895c1ee81364bd52",
+      "catalogId": "https://github.com/buzziru/olist-ontology-text-to-sql/web/catalog/v1",
+      "components": [
+       {
+        "id": "root",
+        "component": "Stack",
+        "children": [
+         "part_0",
+         "part_1",
+         "part_2",
+         "part_3"
+        ]
+       },
+       {
+        "id": "part_0",
+        "component": "Scope",
+        "basis": [
+         "배송 완료 주문"
+        ],
+        "conditions": [
+         "구매 시점: 2018-01-01부터 2018-06-30까지",
+         "비교 기간: 2017-01-01부터 2017-06-30까지"
+        ]
+       },
+       {
+        "id": "part_1",
+        "component": "Waterfall",
+        "title": "상품 매출 1년 전 대비 차이 (헤알)",
+        "unit": "헤알",
+        "steps": [
+         {
+          "label": "watches_gifts",
+          "from": 0,
+          "to": 391658.86,
+          "kind": "up"
+         },
+         {
+          "label": "health_beauty",
+          "from": 391658.86,
+          "to": 764216.11,
+          "kind": "up"
+         },
+         {
+          "label": "bed_bath_table",
+          "from": 764216.11,
+          "to": 1046201.41,
+          "kind": "up"
+         },
+         {
+          "label": "sports_leisure",
+          "from": 1046201.41,
+          "to": 1319010.87,
+          "kind": "up"
+         },
+         {
+          "label": "computers_accessories",
+          "from": 1319010.87,
+          "to": 1591535.64,
+          "kind": "up"
+         },
+         {
+          "label": "그 밖 69개",
+          "from": 1591535.64,
+          "to": 3554443.11,
+          "kind": "up"
+         },
+         {
+          "label": "전체 증감",
+          "from": 0,
+          "to": 3554443.11,
+          "kind": "total"
+         }
+        ]
+       },
+       {
+        "id": "part_2",
+        "component": "DataTable",
+        "title": "",
+        "saveAs": "조회 결과",
+        "whole": null,
+        "file": null,
+        "columns": [
+         {
+          "key": "c0",
+          "label": "상품 카테고리",
+          "format": "text",
+          "tones": {}
+         },
+         {
+          "key": "c1",
+          "label": "상품 매출 1년 전 대비 차이 (헤알)",
+          "format": "number",
+          "tones": {}
+         }
+        ],
+        "rows": [
+         {
+          "c0": "watches_gifts",
+          "c1": 391658.86
+         },
+         {
+          "c0": "health_beauty",
+          "c1": 372557.25
+         },
+         {
+          "c0": "bed_bath_table",
+          "c1": 281985.3
+         },
+         {
+          "c0": "sports_leisure",
+          "c1": 272809.46
+         },
+         {
+          "c0": "computers_accessories",
+          "c1": 272524.77
+         },
+         {
+          "c0": "housewares",
+          "c1": 186621.63
+         },
+         {
+          "c0": "furniture_decor",
+          "c1": 181852.86
+         },
+         {
+          "c0": "baby",
+          "c1": 174138.35
+         },
+         {
+          "c0": "auto",
+          "c1": 162350.91
+         },
+         {
+          "c0": "construction_tools_construction",
+          "c1": 83879.93
+         },
+         {
+          "c0": "stationery",
+          "c1": 76201.71
+         },
+         {
+          "c0": "garden_tools",
+          "c1": 74052.7
+         },
+         {
+          "c0": "telephony",
+          "c1": 73191.63
+         },
+         {
+          "c0": "office_furniture",
+          "c1": 72702.16
+         },
+         {
+          "c0": "musical_instruments",
+          "c1": 64756.74
+         },
+         {
+          "c0": "home_appliances_2",
+          "c1": 61019.39
+         },
+         {
+          "c0": "electronics",
+          "c1": 60871.84
+         },
+         {
+          "c0": "cool_stuff",
+          "c1": 59408.4
+         },
+         {
+          "c0": "toys",
+          "c1": 57360.09
+         },
+         {
+          "c0": "pet_shop",
+          "c1": 50816.19
+         },
+         {
+          "c0": "home_construction",
+          "c1": 38175.66
+         },
+         {
+          "c0": "home_appliances",
+          "c1": 38170.29
+         },
+         {
+          "c0": "small_appliances_home_oven_and_coffee",
+          "c1": 38086.48
+         },
+         {
+          "c0": "computers",
+          "c1": 36703.85
+         },
+         {
+          "c0": "perfumery",
+          "c1": 32752.28
+         },
+         {
+          "c0": "fashion_bags_accessories",
+          "c1": 29755.16
+         },
+         {
+          "c0": "agro_industry_and_commerce",
+          "c1": 26353.25
+         },
+         {
+          "c0": "construction_tools_safety",
+          "c1": 24688.15
+         },
+         {
+          "c0": "카테고리 없음",
+          "c1": 23032.04
+         },
+         {
+          "c0": "audio",
+          "c1": 22835.95
+         },
+         {
+          "c0": "industry_commerce_and_business",
+          "c1": 21266.87
+         },
+         {
+          "c0": "construction_tools_lights",
+          "c1": 20441.38
+         },
+         {
+          "c0": "consoles_games",
+          "c1": 18364.3
+         },
+         {
+          "c0": "kitchen_dining_laundry_garden_furniture",
+          "c1": 18184.85
+         },
+         {
+          "c0": "luggage_accessories",
+          "c1": 15343.65
+         },
+         {
+          "c0": "drinks",
+          "c1": 13595.9
+         },
+         {
+          "c0": "small_appliances",
+          "c1": 13444.87
+         },
+         {
+          "c0": "books_general_interest",
+          "c1": 12985.23
+         },
+         {
+          "c0": "signaling_and_security",
+          "c1": 10609.55
+         },
+         {
+          "c0": "fixed_telephony",
+          "c1": 10306.7
+         },
+         {
+          "c0": "books_technical",
+          "c1": 8744.39
+         },
+         {
+          "c0": "costruction_tools_garden",
+          "c1": 6800.75
+         },
+         {
+          "c0": "air_conditioning",
+          "c1": 5825.91
+         },
+         {
+          "c0": "food_drink",
+          "c1": 5312.01
+         },
+         {
+          "c0": "furniture_living_room",
+          "c1": 5295.65
+         },
+         {
+          "c0": "christmas_supplies",
+          "c1": 4618.27
+         },
+         {
+          "c0": "food",
+          "c1": 4591.21
+         },
+         {
+          "c0": "art",
+          "c1": 3929.32
+         },
+         {
+          "c0": "cine_photo",
+          "c1": 3890.64
+         },
+         {
+          "c0": "costruction_tools_tools",
+          "c1": 3526.79
+         },
+         {
+          "c0": "furniture_bedroom",
+          "c1": 3398.13
+         },
+         {
+          "c0": "home_confort",
+          "c1": 2708.46
+         },
+         {
+          "c0": "books_imported",
+          "c1": 2245.09
+         },
+         {
+          "c0": "portable_kitchen_and_food_preparers",
+          "c1": 1958.0
+         },
+         {
+          "c0": "music",
+          "c1": 1954.36
+         },
+         {
+          "c0": "party_supplies",
+          "c1": 1279.0
+         },
+         {
+          "c0": "furniture_mattress_and_upholstery",
+          "c1": 939.91
+         },
+         {
+          "c0": "diapers_and_hygiene",
+          "c1": 937.0
+         },
+         {
+          "c0": "fashion_shoes",
+          "c1": 873.11
+         },
+         {
+          "c0": "fashion_underwear_beach",
+          "c1": 830.65
+         },
+         {
+          "c0": "flowers",
+          "c1": 791.55
+         },
+         {
+          "c0": "la_cuisine",
+          "c1": 564.0
+         },
+         {
+          "c0": "arts_and_craftmanship",
+          "c1": 83.8
+         },
+         {
+          "c0": "cds_dvds_musicals",
+          "c1": 65.0
+         },
+         {
+          "c0": "fashion_childrens_clothes",
+          "c1": -50.03
+         },
+         {
+          "c0": "security_and_services",
+          "c1": -183.29
+         },
+         {
+          "c0": "home_comfort_2",
+          "c1": -329.09
+         },
+         {
+          "c0": "pc_gamer",
+          "c1": -389.97
+         },
+         {
+          "c0": "fashion_sport",
+          "c1": -525.42
+         },
+         {
+          "c0": "fashio_female_clothing",
+          "c1": -561.61
+         },
+         {
+          "c0": "fashion_male_clothing",
+          "c1": -1037.75
+         },
+         {
+          "c0": "dvds_blu_ray",
+          "c1": -1109.77
+         },
+         {
+          "c0": "tablets_printing_image",
+          "c1": -3240.9
+         },
+         {
+          "c0": "market_place",
+          "c1": -5148.64
+         }
+        ],
+        "total": null
+       },
+       {
+        "id": "part_3",
+        "component": "Accordion",
+        "items": [
+         {
+          "title": "실행한 SQL",
+          "child": "sql"
+         },
+         {
+          "title": "LLM이 고른 조회 내용(IR)",
+          "child": "ir"
+         }
+        ]
+       },
+       {
+        "id": "sql",
+        "component": "CodeBlock",
+        "language": "SQL",
+        "code": "WITH a0 AS (\n  SELECT\n    CASE\n      WHEN t1.product_category_name_english IS NULL\n      THEN '카테고리 없음'\n      ELSE t1.product_category_name_english\n    END AS \"product_category\",\n    SUM(t0.price) AS \"__value\"\n  FROM gold.fact_order_items AS t0\n  LEFT JOIN gold.dim_products AS t1\n    ON t0.product_id = t1.product_id\n  WHERE\n    t0.order_status = 'delivered'\n    AND (\n      t0.purchased_at >= CAST('2018-01-01' AS DATE)\n      AND t0.purchased_at < CAST('2018-07-01' AS DATE)\n    )\n  GROUP BY\n    1\n), a1 AS (\n  SELECT\n    CASE\n      WHEN t1.product_category_name_english IS NULL\n      THEN '카테고리 없음'\n      ELSE t1.product_category_name_english\n    END AS \"product_category\",\n    SUM(t0.price) AS \"__value\"\n  FROM gold.fact_order_items AS t0\n  LEFT JOIN gold.dim_products AS t1\n    ON t0.product_id = t1.product_id\n  WHERE\n    t0.order_status = 'delivered'\n    AND (\n      t0.purchased_at >= CAST('2017-01-01' AS DATE)\n      AND t0.purchased_at < CAST('2017-07-01' AS DATE)\n    )\n  GROUP BY\n    1\n), keys AS (\n  SELECT\n    \"product_category\"\n  FROM a0\n  UNION\n  SELECT\n    \"product_category\"\n  FROM a1\n)\nSELECT\n  \"keys\".\"product_category\",\n  (\n    COALESCE(\"a0\".\"__value\", 0)\n  ) - (\n    COALESCE(\"a1\".\"__value\", 0)\n  ) AS \"product_amount\"\nFROM keys\nLEFT JOIN a0\n  ON \"keys\".\"product_category\" IS NOT DISTINCT FROM \"a0\".\"product_category\"\nLEFT JOIN a1\n  ON \"keys\".\"product_category\" IS NOT DISTINCT FROM \"a1\".\"product_category\""
+       },
+       {
+        "id": "ir",
+        "component": "CodeBlock",
+        "language": "JSON",
+        "code": "{\n  \"metrics\": [\n    {\n      \"id\": \"product_amount\",\n      \"calc\": [\n        {\n          \"type\": \"change\",\n          \"time_dimension\": \"purchase_date\",\n          \"shift\": 1,\n          \"unit\": \"year\",\n          \"output\": \"difference\"\n        }\n      ]\n    }\n  ],\n  \"dimensions\": [\n    {\n      \"id\": \"product_category\"\n    }\n  ],\n  \"filters\": [\n    {\n      \"kind\": \"time_range\",\n      \"dimension\": \"purchase_date\",\n      \"start\": \"2018-01-01\",\n      \"end\": \"2018-07-01\"\n    }\n  ]\n}"
+       }
+      ],
+      "dataModel": {}
+     }
+    }
+   ]
+  }
+ },
+ {
+  "question": "첫 구매월별 재구매율에 대한 코호트를 보여줘",
+  "reply": {
+   "kind": "answer",
+   "dialog": "W3sicXVlc3Rpb24iOiLssqsg6rWs66ek7JuU67OEIOyerOq1rOunpOycqOyXkCDrjIDtlZwg7L2U7Zi47Yq466W8IOuztOyXrOykmCIsInRleHQiOiJgYGBqc29uXG57XG4gIFwia2luZFwiOiBcImFuc3dlclwiLFxuICBcImlyXCI6IHtcbiAgICBcIm1ldHJpY3NcIjogW1xuICAgICAge1xuICAgICAgICBcImlkXCI6IFwiY3VzdG9tZXJfY291bnRcIixcbiAgICAgICAgXCJuYW1lXCI6IFwi7J6s6rWs66ek7JyoXCIsXG4gICAgICAgIFwiY2FsY1wiOiBbXG4gICAgICAgICAge1xuICAgICAgICAgICAgXCJ0eXBlXCI6IFwic2hhcmVcIixcbiAgICAgICAgICAgIFwid2l0aGluXCI6IFtcIuyyqyDqtazrp6Tsm5RcIl1cbiAgICAgICAgICB9XG4gICAgICAgIF0sXG4gICAgICAgIFwiZGlzcGxheVwiOiB7XG4gICAgICAgICAgXCJ1bml0XCI6IFwicGVyY2VudFwiXG4gICAgICAgIH1cbiAgICAgIH1cbiAgICBdLFxuICAgIFwiZGltZW5zaW9uc1wiOiBbXG4gICAgICB7XG4gICAgICAgIFwiaWRcIjogXCJmaXJzdF9wdXJjaGFzZV9kYXRlXCIsXG4gICAgICAgIFwiZ3JhaW5cIjogXCJtb250aFwiLFxuICAgICAgICBcIm5hbWVcIjogXCLssqsg6rWs66ek7JuUXCJcbiAgICAgIH0sXG4gICAgICB7XG4gICAgICAgIFwiZWxhcHNlZFwiOiB7XG4gICAgICAgICAgXCJzdGFydFwiOiBcImZpcnN0X3B1cmNoYXNlX2RhdGVcIixcbiAgICAgICAgICBcImVuZFwiOiBcInB1cmNoYXNlX2RhdGVcIixcbiAgICAgICAgICBcInVuaXRcIjogXCJtb250aFwiXG4gICAgICAgIH0sXG4gICAgICAgIFwibmFtZVwiOiBcIuqyveqzvCDqsJzsm5RcIlxuICAgICAgfVxuICAgIF0sXG4gICAgXCJmaWx0ZXJzXCI6IFtcbiAgICAgIHtcbiAgICAgICAgXCJraW5kXCI6IFwidGltZV9yYW5nZVwiLFxuICAgICAgICBcImRpbWVuc2lvblwiOiBcImZpcnN0X3B1cmNoYXNlX2RhdGVcIixcbiAgICAgICAgXCJzdGFydFwiOiBcIjIwMTctMDEtMDFcIlxuICAgICAgfVxuICAgIF0sXG4gICAgXCJzcHJlYWRcIjoge1xuICAgICAgXCJkaW1lbnNpb25cIjogXCLqsr3qs7wg6rCc7JuUXCJcbiAgICB9LFxuICAgIFwib3JkZXJfYnlcIjogW1xuICAgICAge1xuICAgICAgICBcImJ5XCI6IFwi7LKrIOq1rOunpOyblFwiLFxuICAgICAgICBcImRpcmVjdGlvblwiOiBcImFzY1wiXG4gICAgICB9XG4gICAgXVxuICB9XG59XG5gYGAifV0=.9fe9abbca89b927cb60d3aeb4e53332e45c2461021fb7005544bd8e2d85fc21c",
+   "screen": [
+    {
+     "version": "1.0",
+     "createSurface": {
+      "surfaceId": "answer_f57cd5906b14414884d5d571546e134f",
+      "catalogId": "https://github.com/buzziru/olist-ontology-text-to-sql/web/catalog/v1",
+      "components": [
+       {
+        "id": "root",
+        "component": "Stack",
+        "children": [
+         "part_0",
+         "part_1",
+         "part_2",
+         "part_3",
+         "part_4"
+        ]
+       },
+       {
+        "id": "part_0",
+        "component": "Scope",
+        "basis": [
+         "배송 완료 주문"
+        ],
+        "conditions": [
+         "첫 구매 시점: 2017-01-01부터",
+         "결과 열: 첫 구매 시점부터 구매 시점까지의 달 수(달력의 달로 셈)"
+        ]
+       },
+       {
+        "id": "part_1",
+        "component": "Heatmap",
+        "title": "재구매율 (%)",
+        "subtitle": "첫 구매월 × 경과 개월",
+        "label": "재구매율",
+        "unit": "%",
+        "xs": [
+         "0개월",
+         "1개월",
+         "2개월",
+         "3개월",
+         "4개월",
+         "5개월",
+         "6개월",
+         "7개월",
+         "8개월",
+         "9개월",
+         "10개월",
+         "11개월",
+         "12개월",
+         "13개월",
+         "14개월",
+         "15개월",
+         "16개월",
+         "17개월",
+         "18개월",
+         "19개월"
+        ],
+        "ys": [
+         "2017-01",
+         "2017-02",
+         "2017-03",
+         "2017-04",
+         "2017-05",
+         "2017-06",
+         "2017-07",
+         "2017-08",
+         "2017-09",
+         "2017-10",
+         "2017-11",
+         "2017-12",
+         "2018-01",
+         "2018-02",
+         "2018-03",
+         "2018-04",
+         "2018-05",
+         "2018-06",
+         "2018-07",
+         "2018-08"
+        ],
+        "values": [
+         [
+          100.0,
+          0.3,
+          0.3,
+          0.1,
+          0.4,
+          0.1,
+          0.4,
+          0.1,
+          0.1,
+          0.0,
+          0.4,
+          0.1,
+          0.7,
+          0.4,
+          0.1,
+          0.1,
+          0.3,
+          0.4,
+          0.0,
+          0.1
+         ],
+         [
+          100.0,
+          0.2,
+          0.3,
+          0.1,
+          0.4,
+          0.1,
+          0.2,
+          0.2,
+          0.1,
+          0.2,
+          0.1,
+          0.3,
+          0.1,
+          0.2,
+          0.1,
+          0.1,
+          0.1,
+          0.2,
+          0.0,
+          null
+         ],
+         [
+          100.0,
+          0.4,
+          0.4,
+          0.4,
+          0.4,
+          0.2,
+          0.2,
+          0.3,
+          0.3,
+          0.1,
+          0.4,
+          0.1,
+          0.2,
+          0.1,
+          0.2,
+          0.2,
+          0.1,
+          0.1,
+          null,
+          null
+         ],
+         [
+          100.0,
+          0.6,
+          0.2,
+          0.2,
+          0.3,
+          0.3,
+          0.4,
+          0.3,
+          0.3,
+          0.2,
+          0.3,
+          0.1,
+          0.0,
+          0.0,
+          0.1,
+          0.1,
+          0.1,
+          null,
+          null,
+          null
+         ],
+         [
+          100.0,
+          0.5,
+          0.5,
+          0.3,
+          0.3,
+          0.3,
+          0.4,
+          0.1,
+          0.3,
+          0.3,
+          0.3,
+          0.3,
+          0.2,
+          0.0,
+          0.2,
+          0.2,
+          null,
+          null,
+          null,
+          null
+         ],
+         [
+          100.0,
+          0.5,
+          0.4,
+          0.4,
+          0.3,
+          0.4,
+          0.4,
+          0.2,
+          0.1,
+          0.2,
+          0.3,
+          0.4,
+          0.2,
+          0.2,
+          0.2,
+          null,
+          null,
+          null,
+          null,
+          null
+         ],
+         [
+          100.0,
+          0.5,
+          0.3,
+          0.2,
+          0.3,
+          0.2,
+          0.3,
+          0.1,
+          0.2,
+          0.3,
+          0.2,
+          0.3,
+          0.1,
+          0.2,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ],
+         [
+          100.0,
+          0.7,
+          0.3,
+          0.3,
+          0.3,
+          0.5,
+          0.3,
+          0.3,
+          0.1,
+          0.1,
+          0.2,
+          0.2,
+          0.1,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ],
+         [
+          100.0,
+          0.7,
+          0.5,
+          0.3,
+          0.4,
+          0.2,
+          0.2,
+          0.2,
+          0.3,
+          0.2,
+          0.2,
+          0.1,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ],
+         [
+          100.0,
+          0.7,
+          0.3,
+          0.1,
+          0.2,
+          0.2,
+          0.2,
+          0.4,
+          0.3,
+          0.2,
+          0.2,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ],
+         [
+          100.0,
+          0.6,
+          0.4,
+          0.2,
+          0.2,
+          0.2,
+          0.1,
+          0.2,
+          0.1,
+          0.1,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ],
+         [
+          100.0,
+          0.2,
+          0.3,
+          0.3,
+          0.3,
+          0.2,
+          0.2,
+          0.0,
+          0.2,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ],
+         [
+          100.0,
+          0.3,
+          0.4,
+          0.3,
+          0.3,
+          0.2,
+          0.2,
+          0.2,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ],
+         [
+          100.0,
+          0.3,
+          0.4,
+          0.3,
+          0.3,
+          0.2,
+          0.2,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ],
+         [
+          100.0,
+          0.4,
+          0.3,
+          0.3,
+          0.1,
+          0.1,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ],
+         [
+          100.0,
+          0.6,
+          0.3,
+          0.2,
+          0.1,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ],
+         [
+          100.0,
+          0.5,
+          0.3,
+          0.2,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ],
+         [
+          100.0,
+          0.4,
+          0.3,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ],
+         [
+          100.0,
+          0.5,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ],
+         [
+          100.0,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        ],
+        "low": 0.0,
+        "high": 0.7,
+        "clipped": true
+       },
+       {
+        "id": "part_2",
+        "component": "DataTable",
+        "title": "재구매율 (%) · 경과 개월별",
+        "saveAs": "재구매율 (%) · 경과 개월별",
+        "whole": null,
+        "file": null,
+        "columns": [
+         {
+          "key": "c0",
+          "label": "첫 구매월",
+          "format": "text",
+          "tones": {}
+         },
+         {
+          "key": "c1",
+          "label": "0개월",
+          "format": "number",
+          "tones": {}
+         },
+         {
+          "key": "c2",
+          "label": "1개월",
+          "format": "number",
+          "tones": {}
+         },
+         {
+          "key": "c3",
+          "label": "2개월",
+          "format": "number",
+          "tones": {}
+         },
+         {
+          "key": "c4",
+          "label": "3개월",
+          "format": "number",
+          "tones": {}
+         },
+         {
+          "key": "c5",
+          "label": "4개월",
+          "format": "number",
+          "tones": {}
+         },
+         {
+          "key": "c6",
+          "label": "5개월",
+          "format": "number",
+          "tones": {}
+         },
+         {
+          "key": "c7",
+          "label": "6개월",
+          "format": "number",
+          "tones": {}
+         },
+         {
+          "key": "c8",
+          "label": "7개월",
+          "format": "number",
+          "tones": {}
+         },
+         {
+          "key": "c9",
+          "label": "8개월",
+          "format": "number",
+          "tones": {}
+         },
+         {
+          "key": "c10",
+          "label": "9개월",
+          "format": "number",
+          "tones": {}
+         },
+         {
+          "key": "c11",
+          "label": "10개월",
+          "format": "number",
+          "tones": {}
+         },
+         {
+          "key": "c12",
+          "label": "11개월",
+          "format": "number",
+          "tones": {}
+         },
+         {
+          "key": "c13",
+          "label": "12개월",
+          "format": "number",
+          "tones": {}
+         },
+         {
+          "key": "c14",
+          "label": "13개월",
+          "format": "number",
+          "tones": {}
+         },
+         {
+          "key": "c15",
+          "label": "14개월",
+          "format": "number",
+          "tones": {}
+         },
+         {
+          "key": "c16",
+          "label": "15개월",
+          "format": "number",
+          "tones": {}
+         },
+         {
+          "key": "c17",
+          "label": "16개월",
+          "format": "number",
+          "tones": {}
+         },
+         {
+          "key": "c18",
+          "label": "17개월",
+          "format": "number",
+          "tones": {}
+         },
+         {
+          "key": "c19",
+          "label": "18개월",
+          "format": "number",
+          "tones": {}
+         },
+         {
+          "key": "c20",
+          "label": "19개월",
+          "format": "number",
+          "tones": {}
+         }
+        ],
+        "rows": [
+         {
+          "c0": "2017-01",
+          "c1": 100.0,
+          "c2": 0.3,
+          "c3": 0.3,
+          "c4": 0.1,
+          "c5": 0.4,
+          "c6": 0.1,
+          "c7": 0.4,
+          "c8": 0.1,
+          "c9": 0.1,
+          "c10": 0.0,
+          "c11": 0.4,
+          "c12": 0.1,
+          "c13": 0.7,
+          "c14": 0.4,
+          "c15": 0.1,
+          "c16": 0.1,
+          "c17": 0.3,
+          "c18": 0.4,
+          "c19": 0.0,
+          "c20": 0.1
+         },
+         {
+          "c0": "2017-02",
+          "c1": 100.0,
+          "c2": 0.2,
+          "c3": 0.3,
+          "c4": 0.1,
+          "c5": 0.4,
+          "c6": 0.1,
+          "c7": 0.2,
+          "c8": 0.2,
+          "c9": 0.1,
+          "c10": 0.2,
+          "c11": 0.1,
+          "c12": 0.3,
+          "c13": 0.1,
+          "c14": 0.2,
+          "c15": 0.1,
+          "c16": 0.1,
+          "c17": 0.1,
+          "c18": 0.2,
+          "c19": 0.0,
+          "c20": null
+         },
+         {
+          "c0": "2017-03",
+          "c1": 100.0,
+          "c2": 0.4,
+          "c3": 0.4,
+          "c4": 0.4,
+          "c5": 0.4,
+          "c6": 0.2,
+          "c7": 0.2,
+          "c8": 0.3,
+          "c9": 0.3,
+          "c10": 0.1,
+          "c11": 0.4,
+          "c12": 0.1,
+          "c13": 0.2,
+          "c14": 0.1,
+          "c15": 0.2,
+          "c16": 0.2,
+          "c17": 0.1,
+          "c18": 0.1,
+          "c19": null,
+          "c20": null
+         },
+         {
+          "c0": "2017-04",
+          "c1": 100.0,
+          "c2": 0.6,
+          "c3": 0.2,
+          "c4": 0.2,
+          "c5": 0.3,
+          "c6": 0.3,
+          "c7": 0.4,
+          "c8": 0.3,
+          "c9": 0.3,
+          "c10": 0.2,
+          "c11": 0.3,
+          "c12": 0.1,
+          "c13": 0.0,
+          "c14": 0.0,
+          "c15": 0.1,
+          "c16": 0.1,
+          "c17": 0.1,
+          "c18": null,
+          "c19": null,
+          "c20": null
+         },
+         {
+          "c0": "2017-05",
+          "c1": 100.0,
+          "c2": 0.5,
+          "c3": 0.5,
+          "c4": 0.3,
+          "c5": 0.3,
+          "c6": 0.3,
+          "c7": 0.4,
+          "c8": 0.1,
+          "c9": 0.3,
+          "c10": 0.3,
+          "c11": 0.3,
+          "c12": 0.3,
+          "c13": 0.2,
+          "c14": 0.0,
+          "c15": 0.2,
+          "c16": 0.2,
+          "c17": null,
+          "c18": null,
+          "c19": null,
+          "c20": null
+         },
+         {
+          "c0": "2017-06",
+          "c1": 100.0,
+          "c2": 0.5,
+          "c3": 0.4,
+          "c4": 0.4,
+          "c5": 0.3,
+          "c6": 0.4,
+          "c7": 0.4,
+          "c8": 0.2,
+          "c9": 0.1,
+          "c10": 0.2,
+          "c11": 0.3,
+          "c12": 0.4,
+          "c13": 0.2,
+          "c14": 0.2,
+          "c15": 0.2,
+          "c16": null,
+          "c17": null,
+          "c18": null,
+          "c19": null,
+          "c20": null
+         },
+         {
+          "c0": "2017-07",
+          "c1": 100.0,
+          "c2": 0.5,
+          "c3": 0.3,
+          "c4": 0.2,
+          "c5": 0.3,
+          "c6": 0.2,
+          "c7": 0.3,
+          "c8": 0.1,
+          "c9": 0.2,
+          "c10": 0.3,
+          "c11": 0.2,
+          "c12": 0.3,
+          "c13": 0.1,
+          "c14": 0.2,
+          "c15": null,
+          "c16": null,
+          "c17": null,
+          "c18": null,
+          "c19": null,
+          "c20": null
+         },
+         {
+          "c0": "2017-08",
+          "c1": 100.0,
+          "c2": 0.7,
+          "c3": 0.3,
+          "c4": 0.3,
+          "c5": 0.3,
+          "c6": 0.5,
+          "c7": 0.3,
+          "c8": 0.3,
+          "c9": 0.1,
+          "c10": 0.1,
+          "c11": 0.2,
+          "c12": 0.2,
+          "c13": 0.1,
+          "c14": null,
+          "c15": null,
+          "c16": null,
+          "c17": null,
+          "c18": null,
+          "c19": null,
+          "c20": null
+         },
+         {
+          "c0": "2017-09",
+          "c1": 100.0,
+          "c2": 0.7,
+          "c3": 0.5,
+          "c4": 0.3,
+          "c5": 0.4,
+          "c6": 0.2,
+          "c7": 0.2,
+          "c8": 0.2,
+          "c9": 0.3,
+          "c10": 0.2,
+          "c11": 0.2,
+          "c12": 0.1,
+          "c13": null,
+          "c14": null,
+          "c15": null,
+          "c16": null,
+          "c17": null,
+          "c18": null,
+          "c19": null,
+          "c20": null
+         },
+         {
+          "c0": "2017-10",
+          "c1": 100.0,
+          "c2": 0.7,
+          "c3": 0.3,
+          "c4": 0.1,
+          "c5": 0.2,
+          "c6": 0.2,
+          "c7": 0.2,
+          "c8": 0.4,
+          "c9": 0.3,
+          "c10": 0.2,
+          "c11": 0.2,
+          "c12": null,
+          "c13": null,
+          "c14": null,
+          "c15": null,
+          "c16": null,
+          "c17": null,
+          "c18": null,
+          "c19": null,
+          "c20": null
+         },
+         {
+          "c0": "2017-11",
+          "c1": 100.0,
+          "c2": 0.6,
+          "c3": 0.4,
+          "c4": 0.2,
+          "c5": 0.2,
+          "c6": 0.2,
+          "c7": 0.1,
+          "c8": 0.2,
+          "c9": 0.1,
+          "c10": 0.1,
+          "c11": null,
+          "c12": null,
+          "c13": null,
+          "c14": null,
+          "c15": null,
+          "c16": null,
+          "c17": null,
+          "c18": null,
+          "c19": null,
+          "c20": null
+         },
+         {
+          "c0": "2017-12",
+          "c1": 100.0,
+          "c2": 0.2,
+          "c3": 0.3,
+          "c4": 0.3,
+          "c5": 0.3,
+          "c6": 0.2,
+          "c7": 0.2,
+          "c8": 0.0,
+          "c9": 0.2,
+          "c10": null,
+          "c11": null,
+          "c12": null,
+          "c13": null,
+          "c14": null,
+          "c15": null,
+          "c16": null,
+          "c17": null,
+          "c18": null,
+          "c19": null,
+          "c20": null
+         },
+         {
+          "c0": "2018-01",
+          "c1": 100.0,
+          "c2": 0.3,
+          "c3": 0.4,
+          "c4": 0.3,
+          "c5": 0.3,
+          "c6": 0.2,
+          "c7": 0.2,
+          "c8": 0.2,
+          "c9": null,
+          "c10": null,
+          "c11": null,
+          "c12": null,
+          "c13": null,
+          "c14": null,
+          "c15": null,
+          "c16": null,
+          "c17": null,
+          "c18": null,
+          "c19": null,
+          "c20": null
+         },
+         {
+          "c0": "2018-02",
+          "c1": 100.0,
+          "c2": 0.3,
+          "c3": 0.4,
+          "c4": 0.3,
+          "c5": 0.3,
+          "c6": 0.2,
+          "c7": 0.2,
+          "c8": null,
+          "c9": null,
+          "c10": null,
+          "c11": null,
+          "c12": null,
+          "c13": null,
+          "c14": null,
+          "c15": null,
+          "c16": null,
+          "c17": null,
+          "c18": null,
+          "c19": null,
+          "c20": null
+         },
+         {
+          "c0": "2018-03",
+          "c1": 100.0,
+          "c2": 0.4,
+          "c3": 0.3,
+          "c4": 0.3,
+          "c5": 0.1,
+          "c6": 0.1,
+          "c7": null,
+          "c8": null,
+          "c9": null,
+          "c10": null,
+          "c11": null,
+          "c12": null,
+          "c13": null,
+          "c14": null,
+          "c15": null,
+          "c16": null,
+          "c17": null,
+          "c18": null,
+          "c19": null,
+          "c20": null
+         },
+         {
+          "c0": "2018-04",
+          "c1": 100.0,
+          "c2": 0.6,
+          "c3": 0.3,
+          "c4": 0.2,
+          "c5": 0.1,
+          "c6": null,
+          "c7": null,
+          "c8": null,
+          "c9": null,
+          "c10": null,
+          "c11": null,
+          "c12": null,
+          "c13": null,
+          "c14": null,
+          "c15": null,
+          "c16": null,
+          "c17": null,
+          "c18": null,
+          "c19": null,
+          "c20": null
+         },
+         {
+          "c0": "2018-05",
+          "c1": 100.0,
+          "c2": 0.5,
+          "c3": 0.3,
+          "c4": 0.2,
+          "c5": null,
+          "c6": null,
+          "c7": null,
+          "c8": null,
+          "c9": null,
+          "c10": null,
+          "c11": null,
+          "c12": null,
+          "c13": null,
+          "c14": null,
+          "c15": null,
+          "c16": null,
+          "c17": null,
+          "c18": null,
+          "c19": null,
+          "c20": null
+         },
+         {
+          "c0": "2018-06",
+          "c1": 100.0,
+          "c2": 0.4,
+          "c3": 0.3,
+          "c4": null,
+          "c5": null,
+          "c6": null,
+          "c7": null,
+          "c8": null,
+          "c9": null,
+          "c10": null,
+          "c11": null,
+          "c12": null,
+          "c13": null,
+          "c14": null,
+          "c15": null,
+          "c16": null,
+          "c17": null,
+          "c18": null,
+          "c19": null,
+          "c20": null
+         },
+         {
+          "c0": "2018-07",
+          "c1": 100.0,
+          "c2": 0.5,
+          "c3": null,
+          "c4": null,
+          "c5": null,
+          "c6": null,
+          "c7": null,
+          "c8": null,
+          "c9": null,
+          "c10": null,
+          "c11": null,
+          "c12": null,
+          "c13": null,
+          "c14": null,
+          "c15": null,
+          "c16": null,
+          "c17": null,
+          "c18": null,
+          "c19": null,
+          "c20": null
+         },
+         {
+          "c0": "2018-08",
+          "c1": 100.0,
+          "c2": null,
+          "c3": null,
+          "c4": null,
+          "c5": null,
+          "c6": null,
+          "c7": null,
+          "c8": null,
+          "c9": null,
+          "c10": null,
+          "c11": null,
+          "c12": null,
+          "c13": null,
+          "c14": null,
+          "c15": null,
+          "c16": null,
+          "c17": null,
+          "c18": null,
+          "c19": null,
+          "c20": null
+         }
+        ],
+        "total": null
+       },
+       {
+        "id": "part_3",
+        "component": "Notes",
+        "items": [
+         "고객 수: 한 대상을 여러 행에서 셀 수 있어, 행의 합이 전체보다 클 수 있다.",
+         "비중을 반올림해, 더하면 100%와 조금 다를 수 있다."
+        ]
+       },
+       {
+        "id": "part_4",
+        "component": "Accordion",
+        "items": [
+         {
+          "title": "실행한 SQL",
+          "child": "sql"
+         },
+         {
+          "title": "LLM이 고른 조회 내용(IR)",
+          "child": "ir"
+         }
+        ]
+       },
+       {
+        "id": "sql",
+        "component": "CodeBlock",
+        "language": "SQL",
+        "code": "SELECT\n  \"첫 구매월\",\n  \"경과 개월\",\n  \"재구매율\",\n  \"__column\"\nFROM (\n  WITH a0 AS (\n    SELECT\n      CAST(DATE_TRUNC('MONTH', t2.first_purchase_at) AS DATE) AS \"첫 구매월\",\n      DATE_DIFF('MONTH', CAST(t2.first_purchase_at AS DATE), CAST(t0.purchased_at AS DATE)) AS \"경과 개월\",\n      COUNT(DISTINCT t0.customer_unique_id) AS \"__value\"\n    FROM gold.fact_orders AS t0\n    LEFT JOIN gold.dim_customers AS t2\n      ON t0.customer_unique_id = t2.customer_unique_id\n    WHERE\n      t0.order_status = 'delivered'\n      AND t2.first_purchase_at >= CAST('2017-01-01' AS DATE)\n    GROUP BY\n      1,\n      2\n  ), a1 AS (\n    SELECT\n      CAST(DATE_TRUNC('MONTH', t2.first_purchase_at) AS DATE) AS \"첫 구매월\",\n      COUNT(DISTINCT t0.customer_unique_id) AS \"__value\"\n    FROM gold.fact_orders AS t0\n    LEFT JOIN gold.dim_customers AS t2\n      ON t0.customer_unique_id = t2.customer_unique_id\n    WHERE\n      t0.order_status = 'delivered'\n      AND t2.first_purchase_at >= CAST('2017-01-01' AS DATE)\n    GROUP BY\n      1\n  ), observed_keys AS (\n    SELECT\n      \"첫 구매월\",\n      \"경과 개월\"\n    FROM a0\n  ), shown AS (\n    SELECT\n      \"첫 구매월\",\n      \"경과 개월\"\n    FROM observed_keys\n    UNION\n    SELECT\n      \"starts\".\"첫 구매월\",\n      reached AS \"경과 개월\"\n    FROM (\n      SELECT\n        \"첫 구매월\",\n        \"__period\"\n      FROM (\n        SELECT\n          \"첫 구매월\",\n          \"__period\"\n        FROM (\n          SELECT\n            CAST(DATE_TRUNC('MONTH', t2.first_purchase_at) AS DATE) AS \"첫 구매월\",\n            CAST(DATE_TRUNC('DAY', t2.first_purchase_at) AS DATE) AS \"__period\",\n            COUNT(DISTINCT t0.customer_unique_id) AS \"__value\"\n          FROM gold.fact_orders AS t0\n          LEFT JOIN gold.dim_customers AS t2\n            ON t0.customer_unique_id = t2.customer_unique_id\n          WHERE\n            t0.order_status = 'delivered'\n            AND t2.first_purchase_at >= CAST('2017-01-01' AS DATE)\n          GROUP BY\n            1,\n            2\n        ) AS rows\n      ) AS rows\n    ) AS starts\n    JOIN (\n      SELECT DISTINCT\n        start_day,\n        DATE_DIFF('MONTH', CAST(start_day AS DATE), CAST(end_day AS DATE)) AS reached\n      FROM (\n        SELECT\n          CAST(t0.first_purchase_at AS DATE) AS start_day\n        FROM (\n          SELECT\n            UNNEST(GENERATE_SERIES(first, last, INTERVAL '1' DAY)) AS first_purchase_at\n          FROM (\n            SELECT\n              MIN(\"__period\") AS first,\n              MAX(\"__period\") AS last\n            FROM (\n              SELECT\n                \"__period\"\n              FROM (\n                SELECT\n                  CAST(DATE_TRUNC('DAY', t2.first_purchase_at) AS DATE) AS \"__period\",\n                  COUNT(DISTINCT t0.customer_unique_id) AS \"__value\"\n                FROM gold.fact_orders AS t0\n                LEFT JOIN gold.dim_customers AS t2\n                  ON t0.customer_unique_id = t2.customer_unique_id\n                WHERE\n                  t0.order_status = 'delivered'\n                GROUP BY\n                  1\n              ) AS rows\n            ) AS rows\n          ) AS bounds\n        ) AS t0\n        WHERE\n          t0.first_purchase_at >= CAST('2017-01-01' AS DATE)\n      ) AS start_days\n      CROSS JOIN (\n        SELECT\n          CAST(t0.purchased_at AS DATE) AS end_day\n        FROM (\n          SELECT\n            UNNEST(GENERATE_SERIES(first, last, INTERVAL '1' DAY)) AS purchased_at\n          FROM (\n            SELECT\n              MIN(\"__period\") AS first,\n              MAX(\"__period\") AS last\n            FROM (\n              SELECT\n                \"__period\"\n              FROM (\n                SELECT\n                  CAST(DATE_TRUNC('DAY', t0.purchased_at) AS DATE) AS \"__period\",\n                  COUNT(DISTINCT t0.customer_unique_id) AS \"__value\"\n                FROM gold.fact_orders AS t0\n                WHERE\n                  t0.order_status = 'delivered'\n                GROUP BY\n                  1\n              ) AS rows\n            ) AS rows\n          ) AS bounds\n        ) AS t0\n      ) AS end_days\n      WHERE\n        end_day >= start_day\n    ) AS months\n      ON \"starts\".\"__period\" = start_day\n    WHERE\n      EXISTS(\n        SELECT\n          1\n        FROM observed_keys\n        WHERE\n          \"observed_keys\".\"첫 구매월\" IS NOT DISTINCT FROM \"starts\".\"첫 구매월\"\n      )\n  ), keys AS (\n    SELECT\n      \"첫 구매월\",\n      \"경과 개월\",\n      FALSE AS \"__is_empty\"\n    FROM shown\n    UNION ALL\n    SELECT\n      \"첫 구매월\" AS \"첫 구매월\",\n      NULL AS \"경과 개월\",\n      TRUE AS \"__is_empty\"\n    FROM (\n      SELECT\n        CAST(DATE_TRUNC('MONTH', t0.first_purchase_at) AS DATE) AS \"첫 구매월\"\n      FROM (\n        SELECT\n          UNNEST(GENERATE_SERIES(first, last, INTERVAL '1' DAY)) AS first_purchase_at\n        FROM (\n          SELECT\n            MIN(\"첫 구매월\") AS first,\n            MAX(\"첫 구매월\") AS last\n          FROM shown\n        ) AS bounds\n      ) AS t0\n      WHERE\n        t0.first_purchase_at >= CAST('2017-01-01' AS DATE)\n      EXCEPT\n      SELECT\n        \"첫 구매월\"\n      FROM shown\n    ) AS empty_periods\n  )\n  SELECT\n    \"keys\".\"첫 구매월\",\n    \"keys\".\"경과 개월\",\n    CASE\n      WHEN \"keys\".\"__is_empty\"\n      THEN NULL\n      ELSE COALESCE(\"a0\".\"__value\", 0) / NULLIF(COALESCE(\"a1\".\"__value\", 0), 0)\n    END AS \"재구매율\",\n    CASE\n      WHEN NOT \"keys\".\"__is_empty\"\n      THEN DENSE_RANK() OVER (ORDER BY \"keys\".\"경과 개월\")\n    END AS \"__column\"\n  FROM keys\n  LEFT JOIN a0\n    ON \"keys\".\"첫 구매월\" IS NOT DISTINCT FROM \"a0\".\"첫 구매월\"\n    AND \"keys\".\"경과 개월\" IS NOT DISTINCT FROM \"a0\".\"경과 개월\"\n  LEFT JOIN a1\n    ON \"keys\".\"첫 구매월\" IS NOT DISTINCT FROM \"a1\".\"첫 구매월\"\n) AS result\nORDER BY\n  \"첫 구매월\" ASC,\n  \"경과 개월\""
+       },
+       {
+        "id": "ir",
+        "component": "CodeBlock",
+        "language": "JSON",
+        "code": "{\n  \"metrics\": [\n    {\n      \"id\": \"customer_count\",\n      \"calc\": [\n        {\n          \"type\": \"share\",\n          \"within\": [\n            \"첫 구매월\"\n          ]\n        }\n      ],\n      \"name\": \"재구매율\",\n      \"display\": {\n        \"unit\": \"percent\"\n      }\n    }\n  ],\n  \"dimensions\": [\n    {\n      \"id\": \"first_purchase_date\",\n      \"grain\": \"month\",\n      \"name\": \"첫 구매월\"\n    },\n    {\n      \"elapsed\": {\n        \"start\": \"first_purchase_date\",\n        \"end\": \"purchase_date\",\n        \"unit\": \"month\"\n      },\n      \"name\": \"경과 개월\"\n    }\n  ],\n  \"filters\": [\n    {\n      \"kind\": \"time_range\",\n      \"dimension\": \"first_purchase_date\",\n      \"start\": \"2017-01-01\"\n    }\n  ],\n  \"order_by\": [\n    {\n      \"by\": \"첫 구매월\"\n    }\n  ],\n  \"spread\": {\n    \"dimension\": \"경과 개월\"\n  }\n}"
        }
       ],
       "dataModel": {}

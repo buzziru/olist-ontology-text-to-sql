@@ -8,6 +8,7 @@ import httpx2
 import pytest
 from pydantic import BaseModel
 
+from text_to_sql.deadline import ends_within
 from text_to_sql.llm_http import APIFailed, Endpoint
 
 
@@ -117,3 +118,33 @@ def test_key_that_cannot_be_sent_is_not_shown_in_the_failure() -> None:
             server.post({}, Reply)
     assert "key-in-test" not in "".join(traceback.format_exception(failed.value))
     assert slept == []
+
+
+def test_nothing_is_sent_after_the_deadline() -> None:
+    server, sent = endpoint([OK], [])
+    with ends_within(0), pytest.raises(APIFailed):
+        server.post({}, Reply)
+    assert sent() == 0
+
+
+def test_a_retry_that_would_pass_the_deadline_is_not_waited_for() -> None:
+    slept: list[float] = []
+    server, sent = endpoint([httpx2.Response(529), OK], slept)
+    with ends_within(0.3), pytest.raises(APIFailed, match="529"):
+        server.post({}, Reply)
+    assert (sent(), slept) == (1, [])
+
+
+def test_the_reply_is_waited_for_until_the_deadline() -> None:
+    waited: list[dict[str, float]] = []
+
+    def answer(request: httpx2.Request) -> httpx2.Response:
+        waited.append(request.extensions["timeout"])
+        return OK
+
+    server = Endpoint("http://test", "key", client=httpx2.Client(transport=httpx2.MockTransport(answer)))
+    with ends_within(40):
+        server.post({}, Reply)
+    server.post({}, Reply)
+    assert [(39 < limit["read"] <= 40, limit["connect"]) for limit in waited[:1]] == [(True, 5)]
+    assert (waited[1]["read"], waited[1]["connect"]) == (600, 5)

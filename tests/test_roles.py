@@ -5,8 +5,9 @@ from typing import Any, NamedTuple
 import pytest
 from rule_sql import LOADED
 
+from text_to_sql.adds_up import makes_whole
 from text_to_sql.ir import IR
-from text_to_sql.roles import has_mean, is_change, is_signed, makes_whole, role_of
+from text_to_sql.roles import has_mean, is_change, is_signed, role_of
 
 SALES = {"id": "product_amount"}
 CHANGE = {"type": "change", "time_dimension": "purchase_date", "shift": 1, "unit": "month"}
@@ -34,6 +35,19 @@ def test_other_conditions_are_another_metric() -> None:
 def test_difference_and_growth_rate_are_signed(output: str) -> None:
     ir = by("product_category", SALES, {**SALES, "name": "change", "calc": [{**CHANGE, "output": output}]})
     assert (is_signed(ir, 0), is_signed(ir, 1)) == (False, output != "previous")
+
+
+def test_columns_shown_in_other_units_have_no_role() -> None:
+    change = {**SALES, "name": "change", "calc": [{**CHANGE, "output": "difference"}], "display": {"unit": "thousand"}}
+    assert role_of(by("product_category", SALES, change), 1) is None
+    assert role_of(by("product_category", {**SALES, "display": {"unit": "thousand"}}, change), 1) == ("difference", 0)
+
+
+def test_a_ratio_is_a_percentage_with_or_without_the_unit() -> None:
+    late = {"id": "late_delivery_rate"}
+    change = {**late, "name": "change", "calc": [{**CHANGE, "output": "difference"}], "display": {"unit": "percent"}}
+    assert role_of(by("customer_state", late, change), 1) == ("difference", 0)
+    assert role_of(by("customer_state", {**late, "display": {"decimals": 1}}, change), 1) == ("difference", 0)
 
 
 def test_growth_rate_has_no_role() -> None:

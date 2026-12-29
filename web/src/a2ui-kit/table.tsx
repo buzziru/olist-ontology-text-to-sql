@@ -69,12 +69,13 @@ type Props = {
   title: string;
   /** The value over the whole result, for a table whose cells do not sit under one metric column. */
   whole: number | null;
+  wholeName?: string;
   saveAs: string;
   /** The query result, when this table shows it in another shape. */
   file: { columns: string[]; rows: unknown[][] } | null;
 };
 
-export function DataTable({ columns, rows, total, title, whole, saveAs, file }: Props) {
+export function DataTable({ columns, rows, total, title, whole, wholeName = "합계", saveAs, file }: Props) {
   const fixed = useMemo(
     () => new Set(columns.filter((c) => hasFraction(rows.map((r) => r[c.key]))).map((c) => c.key)),
     [columns, rows],
@@ -119,7 +120,7 @@ export function DataTable({ columns, rows, total, title, whole, saveAs, file }: 
     <div className="a2-card isolate flex w-full min-w-0 flex-col overflow-hidden">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5">
           {title ? <h3 className="text-[13px] font-semibold">{title}</h3> : null}
-          {whole !== null ? <span className="text-[13px] text-muted-foreground">합계 {formatNumber(whole)}</span> : null}
+          {whole !== null ? <span className="text-[13px] text-muted-foreground">{wholeName} {formatNumber(whole)}</span> : null}
           {showPager ? (
         <label className="relative ml-auto w-56 max-w-full">
           <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />

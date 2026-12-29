@@ -308,6 +308,39 @@ def test_only_months_the_condition_can_reach_are_filled(case: Reached, con: duck
     assert sorted(row[1] for row in run(raw, con)) == case.months
 
 
+class Narrowed(NamedTuple):
+    dimension: str
+    value: str
+    since: str
+    sql: str
+
+
+@pytest.mark.parametrize("case", [
+    Narrowed("customer_state", "AP", "first_purchase_date", """
+        SELECT MIN(c.first_purchase_at) FROM gold.dim_customers c
+        JOIN gold.fact_orders o ON o.customer_unique_id = c.customer_unique_id AND o.order_status = 'delivered'
+        WHERE o.customer_state = 'AP'"""),
+    Narrowed("seller_state", "PA", "seller_first_sale_date", """
+        SELECT MIN(first_sale_at) FROM gold.dim_sellers WHERE seller_state = 'PA'"""),
+])
+def test_months_end_where_the_chosen_customers_or_sellers_can_reach(
+    case: Narrowed, con: duckdb.DuckDBPyConnection
+) -> None:
+    since = {"elapsed": {"start": case.since, "end": "purchase_date", "unit": "month"}, "name": "months"}
+    chosen = {"kind": "dimension", "dimension": {"id": case.dimension}, "op": "=", "value": case.value}
+    rows = run({"metrics": [{"id": "order_count"}], "dimensions": [since], "filters": [chosen]}, con)
+    [(last,)] = con.execute(f"""
+        SELECT DATE_DIFF('month', ({case.sql}), MAX(purchased_at))
+        FROM gold.fact_orders WHERE order_status = 'delivered'""").fetchall()
+    assert sorted(row[0] for row in rows if row[0] is not None) == [*range(last + 1)]
+
+
+def test_a_condition_on_products_does_not_shorten_the_months(con: duckdb.DuckDBPyConnection) -> None:
+    bought = {"kind": "dimension", "dimension": {"id": "product_category"}, "op": "=", "value": "cds_dvds_musicals"}
+    rows = run({"metrics": [BUYERS], "dimensions": [months()], "filters": [bought]}, con)
+    assert sorted(row[0] for row in rows if row[0] is not None) == [*range(24)]
+
+
 def test_quarter_reaches_the_months_of_its_later_customers(con: duckdb.DuckDBPyConnection) -> None:
     quarter = {"id": "first_purchase_date", "grain": "quarter", "name": "cohort"}
     small = {"kind": "dimension", "dimension": {"id": "customer_state"}, "op": "=", "value": "RO"}

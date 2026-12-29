@@ -36,10 +36,12 @@ _GUIDE = f"""\
 
 @dataclass(frozen=True)
 class Result:
-    """질문에 답한 결과 표. 행은 모두 담고, LLM에는 앞의 `ROWS_GIVEN`행만 준다."""
+    """질문에 답한 결과 표. 행은 모두 담고, LLM에는 앞의 `ROWS_GIVEN`행만 준다. 합계는 `total`에 이름과 함께 따로
+    둔다."""
 
     columns: list[str]
     rows: Sequence[tuple[object, ...]]
+    total: tuple[str, tuple[object, ...]] | None = None
 
 
 @dataclass(frozen=True)
@@ -59,7 +61,9 @@ def turn_of(
     if not isinstance(response, Answer):
         return Turn(question, text, response)
     compiled = compile_ir(response.ir, ontology)
-    return Turn(question, text, response, Result(*compiled.shown(run(compiled.sql()))))
+    columns, rows = compiled.shown(run(compiled.sql()))
+    total = (compiled.total_name, rows.pop()[compiled.dimensions:]) if compiled.has_total and rows else None
+    return Turn(question, text, response, Result(columns, rows, total))
 
 
 def dialog_messages(system: str, question: str, before: Sequence[Turn]) -> list[Message]:
@@ -74,7 +78,13 @@ def dialog_messages(system: str, question: str, before: Sequence[Turn]) -> list[
 
 
 def _shown(number: int, result: Result) -> str:
-    rows = [" | ".join("없음" if value is None else str(value) for value in row) for row in result.rows[:ROWS_GIVEN]]
+    def line(values: Sequence[object]) -> str:
+        return " | ".join("없음" if value is None else str(value) for value in values)
+
+    rows = [line(row) for row in result.rows[:ROWS_GIVEN]]
+    if result.total is not None:
+        name, values = result.total
+        rows.append(f"{name}: {line(values)}")
     count = f"전체 {len(result.rows)}행"
     if len(result.rows) > ROWS_GIVEN:
         count += f" 가운데 앞의 {ROWS_GIVEN}행"

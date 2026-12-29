@@ -7,6 +7,7 @@ from itertools import takewhile
 
 from sqlglot import exp
 
+from text_to_sql.adds_up import makes_whole
 from text_to_sql.aggregate import (
     COLUMN_PLACE,
     DIALECT,
@@ -73,7 +74,7 @@ from text_to_sql.ir import (
     conditions_on,
     divisor_of,
 )
-from text_to_sql.joins import aggregation_of, row_concept
+from text_to_sql.joins import aggregation_of, filter_nodes, row_concept
 from text_to_sql.notes import basis_of, notes_of
 from text_to_sql.ontology import (
     ANALYSIS_START_DATE,
@@ -84,8 +85,9 @@ from text_to_sql.ontology import (
     TimeDimension,
 )
 from text_to_sql.periods import moved_back, period_start, range_before, time_bounds
+from text_to_sql.row_order import Place, in_order
 from text_to_sql.units import Unit, counting, unit_of
-from text_to_sql.values import Grain, Op, Scalar
+from text_to_sql.values import NO_DATA, Grain, Op, Scalar
 
 _KEYS = "keys"
 _STATE_OF = {"first_purchase_date": "customer_state", "seller_first_sale_date": "seller_state"}
@@ -95,7 +97,6 @@ _PLACE = "__place"
 _SHOWN = "shown"
 _IS_TOTAL = "__is_total"
 TOTAL = "합계"
-NO_DATA = "(데이터 없음)"
 _IS_EMPTY = "__is_empty"
 
 
@@ -148,8 +149,7 @@ class SpreadColumn:
     """열로 놓을 차원의 결과 열 위치, 빈 값의 이름, 집계할 행이 없는 칸의 값.
 
     아직 오지 않은 달이 섞인 코호트 표는 집계할 행이 없는 달을 `query`가 이미 0으로 내므로 `missing`이 None이다.
-
-    `shares_within`은 비중의 분모를 함께 쓰는 칸끼리 값이 같은 차원의 위치이고, 비중이 아니면 None이다.
+    `shares_within`은 `missing`이 0일 때 비중의 분모를 함께 쓰는 칸끼리 값이 같은 차원의 위치다.
     """
 
     place: int
@@ -164,7 +164,10 @@ class Compiled:
     보일 제목이다.
 
     `null_labels`는 빈 값이 NULL로 남는 차원 열과, 그 값을 보일 때 쓸 이름이다. 데이터가 없는 기간의 행에도 NULL이
-    남지만 이 이름으로 부르지 않는다. `has_total`이면 마지막 행이 합계다.
+    남지만 이 이름으로 부르지 않는다. `has_total`이면 마지막 행이 합계이고 그 이름이
+    `total_name`이다. `places`는 질문이 순서를 정하지 않았을 때 차원 열마다의 순서이고, 정했으면 None이다.
+    `zero_within`은 지표 열마다, 결과에 없는 차원 조합의 값이 0이면 비중의 분모를 함께 쓰는 차원의 위치이고 아니면
+    None이다. 비중이 아니면 위치가 비어 있다.
     `basis`는 어떤 상태의 주문을 세었는지이고, `conditions`는 IR에 적힌 조건을 말로
     옮긴 것이다. 둘 다 결과마다 보인다. `notes`는 그 결과에서만 조심할 점을 알리는 안내다.
     `without_values`는 가짓수를 센 값마다 결과와 함께 알릴 빈 값의 수이고, 0이면
@@ -181,6 +184,9 @@ class Compiled:
     dimensions: int
     null_labels: dict[str, str]
     has_total: bool
+    total_name: str
+    places: list[Place] | None
+    zero_within: list[tuple[int, ...] | None]
     basis: list[str]
     conditions: list[str]
     notes: list[str]
@@ -211,7 +217,8 @@ class Compiled:
     def shown(self, rows: Sequence[tuple[object, ...]]) -> tuple[list[str], list[tuple[object, ...]]]:
         """`query`를 실행한 행으로 만든 행과, IR이 가리키는 열 이름."""
         if self.spread is None:
-            return self.columns, list(rows)
+            total = [rows[-1]] if self.has_total and rows else []
+            return self.columns, [*self._in_order(rows[:len(rows) - len(total)], self.places), *total]
         place = self.spread.place
         placed = sorted((row for row in rows if row[-1] is not None), key=lambda row: int(str(row[-1])))
         values = list(dict.fromkeys(row[place] for row in placed))
@@ -222,7 +229,7 @@ class Compiled:
             cells.setdefault(kept, {})[row[place]] = row[self.dimensions]
         names = [name for i, name in enumerate(self.columns[:self.dimensions]) if i != place]
         names += [self.spread.null_label if value is None else str(value) for value in values]
-        return names, [
+        spread = [
             (*kept, *(
                 found.get(value, self.spread.missing if self._shared((*kept[:place], value, *kept[place:])) in filled
                           else None)
@@ -230,6 +237,13 @@ class Compiled:
             ))
             for kept, found in cells.items()
         ]
+        places = self.places and [item for i, item in enumerate(self.places) if i != place]
+        return names, self._in_order(spread, places)
+
+    def _in_order(self, rows: Sequence[tuple[object, ...]], places: list[Place] | None) -> list[tuple[object, ...]]:
+        if places is None:
+            return list(rows)
+        return in_order(rows, places, sums_all=self.spread is not None, smallest_first=self.units[0].is_rank)
 
     def _shared(self, values: Sequence[object]) -> tuple[object, ...]:
         """비중의 분모를 함께 쓰는 칸끼리 같은 값. 이 값의 칸이 모두 비었으면 분모가 0이다."""
@@ -380,6 +394,7 @@ def compile_ir(ir: IR, ontology: Ontology) -> Compiled:
     query, table, columns = _query_of(ir, ontology)
     before = _results_before(ir, ontology)
     titles = titles_of(asked, ontology)
+    units = [unit_of(metric, ontology) for metric in ir.shown_metrics]
     return Compiled(
         query=_with_results(query, before),
         columns=columns,
@@ -387,6 +402,9 @@ def compile_ir(ir: IR, ontology: Ontology) -> Compiled:
         dimensions=len(table.names),
         null_labels=table.null_labels(),
         has_total=ir.totals is not None,
+        total_name=_total_name(ir, ontology),
+        places=None if ir.order_by or ir.limit else table.places(),
+        zero_within=[None if ir.limit else table.zero_within(metric) for metric in ir.shown_metrics],
         basis=basis_of(ir, titles, ontology),
         conditions=conditions_of(asked, ontology),
         notes=notes_of(ir, titles, ontology),
@@ -401,10 +419,25 @@ def compile_ir(ir: IR, ontology: Ontology) -> Compiled:
             replace(item, column=titles[item.column], query=_with_results(item.query, before))
             for item in _left_out(ir, asked, ontology)
         ],
-        displays=[metric.display for metric in ir.shown_metrics],
-        units=[unit_of(metric, ontology) for metric in ir.shown_metrics],
+        displays=[_display_of(metric, unit) for metric, unit in zip(ir.shown_metrics, units, strict=True)],
+        units=units,
         spread=table.spread_column(),
     )
+
+
+def _total_name(ir: IR, ontology: Ontology) -> str:
+    """합계 행의 이름. 보이는 행을 더한 값일 때만 합계라고 부른다."""
+    places = range(len(ir.shown_metrics))
+    is_sum = ir.totals == "shown" or all(makes_whole(ir, place, ontology) for place in places)
+    return TOTAL if is_sum else "전체"
+
+
+def _display_of(metric: ResultMetric, unit: Unit) -> Display | None:
+    """열의 단위와 반올림. 비율은 %로 보이므로 자릿수만 정했으면 %로 바꾼 값의 자릿수다."""
+    display = metric.display
+    if display is None or display.unit is not None or not unit.is_ratio:
+        return display
+    return display.model_copy(update={"unit": "percent"})
 
 
 def _left_out(ir: IR, asked: IR, ontology: Ontology) -> list[LeftOut]:
@@ -637,17 +670,30 @@ class _Table:
         if spread is None:
             return None
         [metric] = self._ir.shown_metrics
-        [use] = [use for use in self._ir.metric_uses() if use.name == metric.ref and use.per is None][:1]
+        within = self.zero_within(metric)
+        label = next(iter(self._empty_names[spread.dimension]), "값 없음")
+        return SpreadColumn(self.names.index(spread.dimension), label, None if within is None else 0, within)
+
+    def zero_within(self, metric: ResultMetric) -> tuple[int, ...] | None:
+        """집계할 행이 없는 차원 조합의 값이 0이면, 비중의 분모를 함께 쓰는 차원의 위치."""
+        uses = [use for use in self._ir.metric_uses() if use.name == metric.ref and use.per is None]
         shares = [calc for calc in metric.calc if isinstance(calc, Share)]
         is_cut = any(not isinstance(having, DimensionHaving) for having in self._ir.having)
-        fills = self._is_filled(use) and metric.each is None and metric.calc in ([], shares[:1]) and not is_cut
-        if any(_since_start(ref, self._ontology) for ref in self.dimensions):
-            fills = False
-        within = tuple(
-            self.names.index(name) for name in grouped_names(shares[0].within, self._ir.dimensions, self._ontology)
-        ) if shares else None
-        label = next(iter(self._empty_names[spread.dimension]), "값 없음")
-        return SpreadColumn(self.names.index(spread.dimension), label, 0 if fills else None, within)
+        if is_cut or metric.each is not None or metric.top is not None or metric.calc not in ([], shares[:1]):
+            return None
+        if None in metric.split_by.values():
+            return None
+        if not uses or not self._is_filled(uses[0]) or any(_since_start(ref, self._ontology) for ref in self.dimensions):
+            return None
+        within = grouped_names(shares[0].within, self._ir.dimensions, self._ontology) if shares else []
+        return tuple(self.names.index(name) for name in within)
+
+    def places(self) -> list[Place]:
+        """결과의 차원 열마다의 순서."""
+        found = {
+            ref.ref: Place(ordered_names(ref), is_named=is_text(ref, self._ontology)) for ref in self._ir.dimensions
+        }
+        return [found.get(name, Place(is_named=True)) for name in self.names]
 
     def dimension_test(self, having: DimensionHaving) -> exp.Expr:
         """결과 행의 차원값에 거는 조건. 빈 값은 그 이름을 값으로 본다."""
@@ -814,7 +860,7 @@ class _Table:
         for use in self._rows_from:
             starts = self._rows_of(MetricUse(
                 VALUE, counting(source.concept, self._ontology), {}, use.orders,
-                [*others, started], [*conditions_on(use.filters, elapsed.start)],
+                [*others, started], [item for item in use.filters if self._narrows(item, elapsed.start)],
             ))
             starts = exp.select(*(_output(name) for name in [*(other.ref for other in others), _PERIOD])).from_(
                 starts.subquery("rows"))
@@ -832,6 +878,12 @@ class _Table:
             ).where(exp.Exists(this=seen))
             every = exp.union(every, found, distinct=True)
         return query.with_(_KEYS, as_=every)
+
+    def _narrows(self, condition: Filter, start: str) -> bool:
+        """시작 시점이 있는 고객이나 판매자를 좁히는 조건인지. 주문이나 상품에 건 조건은 아니다."""
+        sources = [self._ontology.dimensions[id_].source for id_ in (start, _STATE_OF[start])]
+        concepts = {source.concept for source in sources if isinstance(source, AttributeRef)}
+        return {node.concept for node in filter_nodes(condition, self._ontology)} <= concepts
 
     def _day_range(self, use: MetricUse, dimension: str) -> exp.Select:
         """시간 차원의 값이 있는 첫 날(`first`)과 마지막 날(`last`). 지표의 기본 조건만 본다."""

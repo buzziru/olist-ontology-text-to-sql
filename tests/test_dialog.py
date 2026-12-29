@@ -5,7 +5,7 @@ from rule_sql import LOADED as ONTOLOGY
 from test_ask import GOOD, Scripted
 
 from text_to_sql.ask import ask
-from text_to_sql.dialog import ROWS_GIVEN, Result, Turn, dialog_messages, resolve
+from text_to_sql.dialog import ROWS_GIVEN, Result, Turn, dialog_messages, resolve, turn_of
 from text_to_sql.ir import IR
 from text_to_sql.response import Answer, Clarification, NewTerm
 from text_to_sql.validate import validate
@@ -39,6 +39,20 @@ def test_long_result_tells_how_many_rows_there_are() -> None:
     assert f"전체 37행 가운데 앞의 {ROWS_GIVEN}행" in sent
     assert "s9\n" in sent
     assert "s10" not in sent
+
+
+def test_next_question_gets_the_rows_in_the_order_of_the_screen() -> None:
+    ir = IR.model_validate({**BY_SELLER, "dimensions": [{"id": "customer_state"}], "totals": "all"})
+    found: list[tuple[object, ...]] = [("RJ", 5), ("AC", 1), ("SP", 9), ("합계", 15)]
+    turn = turn_of("고객 주별 주문 수는?", "글", Answer(kind="answer", ir=ir), lambda _: found, ONTOLOGY)
+    assert turn.result == Result(["customer_state", "order_count"], [("SP", 9), ("RJ", 5), ("AC", 1)], ("합계", (15,)))
+    assert "SP | 9\nRJ | 5\nAC | 1\n합계: 15" in dialog_messages("지시", "둘째", [turn])[-1].content
+
+
+def test_asked_order_is_kept() -> None:
+    ir = IR.model_validate({**BY_SELLER, "order_by": [{"by": "order_count", "direction": "asc"}]})
+    turn = turn_of("적은 판매자부터", "글", Answer(kind="answer", ir=ir), lambda _: [("a", 1), ("b", 2)], ONTOLOGY)
+    assert turn.result == Result(["seller", "order_count"], [("a", 1), ("b", 2)])
 
 
 def test_from_result_gets_the_earlier_ir() -> None:

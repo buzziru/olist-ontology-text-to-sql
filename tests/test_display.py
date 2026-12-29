@@ -95,3 +95,93 @@ def test_rounded_shares_say_that_the_sum_can_differ(case: Noted) -> None:
     metric = {"id": "product_amount", "name": "비율", "calc": case.calc, "display": case.display}
     notes = compile_ir(IR.model_validate({"metrics": [metric], "dimensions": [YEAR], **case.rest}), ONTOLOGY).notes
     assert any("100%와 조금 다를 수 있다" in note for note in notes) == case.is_noted
+
+
+class Ratio(NamedTuple):
+    metric: dict[str, Any]
+    value: float
+    text: str
+
+
+SHARE = {"id": "order_count", "name": "share", "calc": [{"type": "share"}]}
+GROWTH = {"id": "order_count", "name": "growth", "calc": [
+    {"type": "change", "time_dimension": "purchase_date", "shift": 1, "unit": "month", "output": "pct_change"}]}
+
+
+@pytest.mark.parametrize("case", [
+    Ratio({**SHARE, "display": {"decimals": 1}}, 0.4194, "41.9"),
+    Ratio({**GROWTH, "display": {"decimals": 0}}, -0.126, "-13"),
+    Ratio({"id": "late_delivery_rate", "display": {"decimals": 1}}, 0.0811, "8.1"),
+    Ratio({**SHARE, "display": {"unit": "percent", "decimals": 1}}, 0.4194, "41.9"),
+    Ratio({"id": "average_order_value", "display": {"decimals": 1}}, 137.754, "137.8"),
+])
+def test_decimals_of_a_ratio_are_those_of_its_percentage(case: Ratio) -> None:
+    raw = {"metrics": [case.metric], "dimensions": [{"id": "purchase_date", "grain": "month", "name": "month"}]}
+    _, [row] = compile_ir(IR.model_validate(raw), ONTOLOGY).displayed([("2018-01-01", case.value)])
+    assert str(row[1]) == case.text
+
+
+class Totalled(NamedTuple):
+    ir: dict[str, Any]
+    name: str
+
+
+COUNT, TOP = {"id": "order_count"}, {"order_by": [{"by": "order_count", "direction": "desc"}], "limit": {"n": 5}}
+MANY = {"having": [{"metric": "order_count", "op": ">", "value": 100}]}
+
+
+@pytest.mark.parametrize("case", [
+    Totalled({"totals": "all"}, "합계"),
+    Totalled({"totals": "all", **TOP}, "전체"),
+    Totalled({"totals": "all", **MANY}, "전체"),
+    Totalled({"totals": "shown", **TOP}, "합계"),
+    Totalled({"totals": "all", "metrics": [{"id": "average_order_value"}]}, "전체"),
+    Totalled({"totals": "shown", "dimensions": [{"id": "product_category"}]}, "합계"),
+    Totalled({"totals": "shown", "dimensions": [{"id": "product_category"}], **TOP}, "합계"),
+    Totalled({"totals": "all", "dimensions": [{"id": "product_category"}]}, "전체"),
+])
+def test_only_the_sum_of_the_shown_rows_is_called_a_sum(case: Totalled) -> None:
+    ir = IR.model_validate({"metrics": [COUNT], "dimensions": [STATE], **case.ir})
+    assert compile_ir(ir, ONTOLOGY).total_name == case.name
+
+
+ROUNDED = {**SHARE, "display": {"unit": "percent", "decimals": 1}}
+MONTH = {"id": "purchase_date", "grain": "month", "name": "month"}
+
+
+class Rounded(NamedTuple):
+    metric: dict[str, Any]
+    dimensions: list[dict[str, Any]]
+    noted: bool
+
+
+@pytest.mark.parametrize("case", [
+    Rounded(ROUNDED, [STATE], True),
+    Rounded(ROUNDED, [{"id": "product_category"}], False),
+    Rounded({**ROUNDED, "calc": [{"type": "share", "within": ["month"]}]}, [MONTH, STATE], False),
+    Rounded({"id": "repeat_customer_rate", "display": {"unit": "percent", "decimals": 1}}, [STATE], False),
+])
+def test_rounding_is_noted_only_when_the_shares_make_a_whole(case: Rounded) -> None:
+    ir = IR.model_validate({"metrics": [case.metric], "dimensions": case.dimensions})
+    assert any("100%" in note for note in compile_ir(ir, ONTOLOGY).notes) is case.noted
+
+
+class ZeroWithin(NamedTuple):
+    ir: dict[str, Any]
+    places: tuple[int, ...] | None
+
+
+@pytest.mark.parametrize("case", [
+    ZeroWithin({"metrics": [COUNT]}, ()),
+    ZeroWithin({"metrics": [SHARE]}, ()),
+    ZeroWithin({"metrics": [{**SHARE, "calc": [{"type": "share", "within": ["month"]}]}]}, (0,)),
+    ZeroWithin({"metrics": [{"id": "average_order_value"}]}, None),
+    ZeroWithin({"metrics": [{**COUNT, "name": "all", "split_by": {"customer_state": None}}, COUNT]}, None),
+    ZeroWithin({"metrics": [{**COUNT, "name": "all", "split_by": {"month": None}}, COUNT]}, None),
+    ZeroWithin({"metrics": [{**COUNT, "name": "sold", "split_by": {"customer_state": "seller_state"}}]}, ()),
+    ZeroWithin({"metrics": [COUNT], **TOP}, None),
+    ZeroWithin({"metrics": [COUNT], **MANY}, None),
+])
+def test_a_pair_without_rows_is_zero_only_for_counts_and_sums(case: ZeroWithin) -> None:
+    ir = IR.model_validate({"dimensions": [MONTH, STATE], **case.ir})
+    assert compile_ir(ir, ONTOLOGY).zero_within[0] == case.places

@@ -2,16 +2,18 @@
 
 from typing import Literal
 
-from text_to_sql.ir import IR, Calc, Change, DimensionHaving, MetricRef, ResultMetric, RunningTotal, Share
-from text_to_sql.notes import counts_again
+from text_to_sql.adds_up import ADDED
+from text_to_sql.ir import IR, Change, DimensionHaving, MetricRef, ResultMetric, RunningTotal
 from text_to_sql.ontology import Ontology, RatioMetric
-from text_to_sql.values import Aggregation
 
 type Role = Literal["previous", "difference", "running_total"]
 
 
 def role_of(ir: IR, place: int) -> tuple[Role, int] | None:
-    """`place`번째 지표 열이 다른 지표 열의 비교 기간 값, 증감, 누적이면 그 이름과 다른 열의 위치."""
+    """`place`번째 지표 열이 다른 지표 열의 비교 기간 값, 증감, 누적이면 그 이름과 다른 열의 위치.
+
+    보이는 단위가 다른 열끼리는 더하거나 뺄 수 없으므로 잇지 않는다.
+    """
     metrics = ir.shown_metrics
     metric = metrics[place]
     match metric.calc:
@@ -23,27 +25,9 @@ def role_of(ir: IR, place: int) -> tuple[Role, int] | None:
             return None
     plain = _uncalculated(metric)
     for other, candidate in enumerate(metrics):
-        if not candidate.calc and _uncalculated(candidate) == plain:
+        if not candidate.calc and _uncalculated(candidate) == plain and _shown_unit(candidate) == _shown_unit(metric):
             return role, other
     return None
-
-
-_ADDED = (Aggregation.SUM, Aggregation.COUNT, Aggregation.COUNT_DISTINCT)
-
-
-def makes_whole(ir: IR, place: int, ontology: Ontology) -> bool:
-    """`place`번째 지표 열을 모든 행에서 더하면 전체의 값이 되는지 본다."""
-    metric = ir.shown_metrics[place]
-    if ir.having or ir.limit or not isinstance(metric, MetricRef) or metric.each or metric.top:
-        return False
-    if None in metric.split_by.values():
-        return False
-    if not all(_keeps_sum(calc) for calc in metric.calc):
-        return False
-    item = ontology.metrics[metric.id]
-    if isinstance(item, RatioMetric):
-        return False
-    return item.aggregation in _ADDED and not counts_again(metric, ir, ontology)
 
 
 def has_mean(ir: IR, place: int, ontology: Ontology) -> bool:
@@ -58,7 +42,7 @@ def has_mean(ir: IR, place: int, ontology: Ontology) -> bool:
     if None in metric.split_by.values():
         return False
     item = ontology.metrics[metric.id]
-    return not isinstance(item, RatioMetric) and item.aggregation in _ADDED
+    return not isinstance(item, RatioMetric) and item.aggregation in ADDED
 
 
 def is_change(ir: IR, place: int) -> bool:
@@ -77,8 +61,10 @@ def is_signed(ir: IR, place: int) -> bool:
             return False
 
 
-def _keeps_sum(calc: Calc) -> bool:
-    return (isinstance(calc, Share) and not calc.within) or (isinstance(calc, Change) and calc.output == "difference")
+def _shown_unit(metric: ResultMetric) -> str | None:
+    """값을 나눈 배수. 비율은 적지 않아도 %로 보이므로 percent는 적지 않은 것과 같다."""
+    unit = metric.display.unit if metric.display else None
+    return None if unit == "percent" else unit
 
 
 def _uncalculated(metric: ResultMetric) -> ResultMetric:

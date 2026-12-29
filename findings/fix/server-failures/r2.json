@@ -1,0 +1,4 @@
+{"task": "fix/server-failures", "round": 2, "commit": "0fd1a547f603fd53fce494010dcc2016836c03e4", "date": "2026-12-29",
+ "evaluator": "code-evaluator", "rubric": ".claude/rubrics/code.md",
+ "inputs": ["src/text_to_sql/llm_http.py", "tests/test_llm_http.py", "web/CLAUDE.md"],
+ "findings": []}

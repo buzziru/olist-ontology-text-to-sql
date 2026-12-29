@@ -24,6 +24,7 @@ from text_to_sql.aggregate import (
     is_text,
     left_out,
     listed,
+    median,
     named_numbers,
     ordered_names,
     ratio,
@@ -31,6 +32,7 @@ from text_to_sql.aggregate import (
     with_value,
     without_value,
 )
+from text_to_sql.bigquery_sql import bigquery_sql
 from text_to_sql.conditions import conditions_of, measured_title, titles_of
 from text_to_sql.display import display_name, display_value
 from text_to_sql.grouped import grouped_names, grouped_split, with_grouped
@@ -251,7 +253,7 @@ class Compiled:
         return tuple(values[i] for i in self.spread.shares_within or ())
 
     def sql(self, dialect: str = DIALECT) -> str:
-        return self.query.sql(dialect=dialect, pretty=True)
+        return bigquery_sql(self.query) if dialect == "bigquery" else self.query.sql(dialect=dialect, pretty=True)
 
 
 def _without_needless_total(ir: IR, ontology: Ontology) -> IR:
@@ -1181,9 +1183,9 @@ class _Table:
             value = _filled(value)
             outer = [_output(name, "g") for name in names]
             query = _every_period(by_period, use, each, self._ontology)
-        stats = {"avg": exp.Avg, "median": exp.Median, "min": exp.Min, "max": exp.Max}
+        stats = {"avg": exp.Avg, "min": exp.Min, "max": exp.Max}
         query = query.select(*(column.as_(column.name, quoted=True) for column in outer))
-        query = query.select(stats[each.stat](this=value).as_(VALUE, quoted=True))
+        query = query.select((median(value) if each.stat == "median" else stats[each.stat](this=value)).as_(VALUE, quoted=True))
         if marks_rows:
             query = query.select(exp.LogicalOr(this=_output(HAS_ROWS, "p")).as_(HAS_ROWS, quoted=True))
         else:

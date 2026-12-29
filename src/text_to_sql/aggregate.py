@@ -110,6 +110,9 @@ class _Scope:
         self._prefix = "t" if outer is None else f"{outer._prefix}e"
         self._aliases = {node: f"{self._prefix}{i}" for i, node in enumerate([base, *(join.right for join in joins)])}
         self._read = {base}
+        self._values: list[tuple[exp.Expr, exp.Expr]] = []
+        self._again: dict[tuple[str, str], str] = {}
+        self.same_as_outer: dict[exp.Expr, exp.Expr] = {}
 
     def rows(self) -> exp.Select:
         joined: list[tuple[Join, exp.Expr]] = []
@@ -119,7 +122,57 @@ class _Scope:
         query = exp.select().from_(self._source(self.base))
         for join, on in reversed(joined):
             query = query.join(self._source(join.right), on=on, join_type="left")
+        for values, on in self._values:
+            query = query.join(values.copy(), on=on.copy(), join_type="left")
         return query
+
+    def nearer(self, key: exp.Expr, ontology: Ontology) -> exp.Expr:
+        """`key`에 든 바깥 질의의 컬럼을 이 질의에서 읽는 것.
+
+        이 질의와 이은 컬럼이면 그 짝이다. 식별자로 이은 테이블의 컬럼이거나 그것을 옮긴 컬럼이면 그 테이블을 한 번 더
+        읽는다.
+        """
+        wrapped = exp.paren(key.copy())
+        for column in list(wrapped.find_all(exp.Column)):
+            column.replace(self._read_here(column, ontology))
+        return wrapped.this
+
+    def _read_here(self, column: exp.Column, ontology: Ontology) -> exp.Expr:
+        if column in self.same_as_outer or self._outer is None:
+            return self.same_as_outer.get(column, column).copy()
+        node = next((node for node, alias in self._outer._aliases.items() if alias == column.table), None)
+        if node is None:
+            return column.copy()
+        origins = {node.table: column.name} | {
+            table: name for (made, (table, name)), copy in gold_copies().items()
+            if (made, copy) == (node.table, column.name)
+        }
+        for concept in ontology.concepts.values():
+            name = origins.get(concept.identity_table)
+            linked = {key: self.same_as_outer.get(exp.column(key, table=column.table)) for key in concept.identity_columns}
+            if name is None or not all(linked.values()):
+                continue
+            read = (column.table, concept.identity_table)
+            alias = self._again.get(read, f"{self._prefix}o{len(self._again)}")
+            if read not in self._again:
+                self._again[read] = alias
+                on = exp.and_(*(exp.column(key, table=alias).eq(here) for key, here in linked.items()))
+                self._values.append((exp.to_table(concept.identity_table, alias=alias), on))
+            return exp.column(name, table=alias)
+        return column.copy()
+
+    def value_at(self, values: exp.Select, names: list[str], keys: list[exp.Expr]) -> exp.Expr:
+        """`names`로 나눠 집계한 `values`에서 `keys`가 가리키는 값. `rows`에 조인을 더한다.
+
+        행마다 다시 집계하는 하위 질의로 적으면 BigQuery에서 수십 초가 걸리거나 실행되지 않는다.
+        """
+        used = {column.table for key in keys for column in key.find_all(exp.Column)}
+        if self._outer is not None and used.isdisjoint(self._aliases.values()):
+            return self._outer.value_at(values, names, keys)
+        alias = f"{self._prefix}v{len(self._values)}"
+        on = exp.and_(*(exp.column(name, table=alias).eq(key) for name, key in zip(names, keys, strict=True)))
+        self._values.append((values.subquery(alias), on))
+        return exp.column(VALUE, table=alias, quoted=True)
 
     def on(self, join: Join) -> exp.Expr:
         return exp.and_(*(
@@ -173,28 +226,25 @@ def _plan_of(use: MetricUse, ontology: Ontology) -> JoinPlan:
 
 
 def aggregate(
-    use: MetricUse, ontology: Ontology, entity_of: "_Scope | None" = None, renamed: dict[str, list[str]] | None = None,
-    marks_rows: bool = False,
+    use: MetricUse, ontology: Ontology, renamed: dict[str, list[str]] | None = None, marks_rows: bool = False,
 ) -> exp.Select:
     """비율이 아닌 지표나 차원값의 집계 하나를 차원으로 나눠 집계한다. 결과 열은 `use.per`의 식별자, 차원, 값 순서다.
 
-    `entity_of`가 있으면 식별자로 나누지 않고 그 질의의 행이 가리키는 `use.per` 개체 하나의 값을 낸다. `renamed`는
-    다른 차원의 자리에 놓을 차원과, 그 자리의 차원에서 쓰는 빈 값의 이름이다. `marks_rows`이면 값 앞에 `HAS_ROWS` 열을
-    두어 집계한 원본 행이 있는지 적는다. 개체마다 구한 값을 집계하면 값을 구할 원본 행이 있는 개체가 있는지를 본다.
+    `renamed`는 다른 차원의 자리에 놓을 차원과, 그 자리의 차원에서 쓰는 빈 값의 이름이다. `marks_rows`이면 값 앞에
+    `HAS_ROWS` 열을 두어 집계한 원본 행이 있는지 적는다. 개체마다 구한 값을 집계하면 값을 구할 원본 행이 있는 개체가 있는지를 본다.
     """
     pair = next((ref for ref in use.dimensions if isinstance(ref, PairDimension)), use.having_pair)
     on_items = [item for item in use.filters if pair is not None and narrows_pair(item, ontology)]
     in_groups = [item for item in use.filters if isinstance(item, HasGroup) and item.dimension in use.dimensions]
     use = replace(use, filters=[item for item in use.filters if item not in (*on_items, *in_groups)])
     plan = _plan_of(use, ontology)
-    scope = _Scope(plan.base, plan.joins, entity_of)
+    scope = _Scope(plan.base, plan.joins)
     identity = _per_keys(use.per, scope, ontology)
     dimensions = [
         _shown(ref, scope, ontology, (renamed or {}).get(ref.ref)).as_(ref.ref, quoted=True) for ref in use.dimensions
     ]
-    if entity_of is None:
-        ids = [key.as_(name) for key, name in zip(identity, _id_names(use.per, ontology), strict=True)]
-        dimensions = [*ids, *dimensions]
+    ids = [key.as_(name) for key, name in zip(identity, _id_names(use.per, ontology), strict=True)]
+    dimensions = [*ids, *dimensions]
     names = [column.alias for column in dimensions]
     aggregation = aggregation_of(use.metric, ontology)
     if isinstance(use.metric, str):
@@ -215,9 +265,6 @@ def aggregate(
     conditions = [_condition(condition, scope, ontology) for condition in plan.row_filters]
     conditions += [_exists(item, scope, ontology) for item in plan.exists_filters]
     conditions += [exp.not_(_value(item.dimension, scope, ontology).is_(exp.null())) for item in in_groups]
-    if entity_of is not None:
-        outer_identity = _per_keys(use.per, entity_of, ontology)
-        conditions += [key.eq(outer) for key, outer in zip(identity, outer_identity, strict=True)]
     rows = scope.rows()
     for values, on in entities:
         rows = rows.join(values, on=on, join_type="left")
@@ -240,7 +287,8 @@ def aggregate(
         query = rows.select(*dimensions, *marks, collect(value).as_(use.name, quoted=True))
     else:
         marked = [] if entity_row is None else [entity_row.as_(HAS_ROWS, quoted=True)]
-        once = rows.select(*keys, *dimensions, *marked, value.as_(VALUE)).distinct()
+        numbered = [key.as_(f"key{number}") for number, key in enumerate(keys)]
+        once = rows.select(*numbered, *dimensions, *marked, value.as_(VALUE)).distinct()
         row = None if entity_row is None else exp.column(HAS_ROWS, table="once", quoted=True)
         marks = [_has_rows(row)] if marks_rows else []
         query = exp.select(
@@ -544,10 +592,15 @@ _AGGREGATES = {
     Aggregation.COUNT: lambda this: exp.Count(this=this),
     Aggregation.COUNT_DISTINCT: lambda this: exp.Count(this=exp.Distinct(expressions=[this])),
     Aggregation.AVG: lambda this: exp.Avg(this=this),
-    Aggregation.MEDIAN: lambda this: exp.Median(this=this),
+    Aggregation.MEDIAN: lambda this: median(this),
     Aggregation.MIN: lambda this: exp.Min(this=this),
     Aggregation.MAX: lambda this: exp.Max(this=this),
 }
+
+
+def median(value: exp.Expr) -> exp.Expr:
+    """DuckDB는 금액(DECIMAL)의 중앙값에서 셋째 자리를 버리므로 실수로 바꿔 구한다."""
+    return exp.Median(this=exp.cast(value, "double"))
 
 
 def _percentile(value: exp.Expr, at: float) -> exp.Expr:
@@ -948,13 +1001,15 @@ def _matches(ref: DimensionRef, wanted: list[Scalar], scope: _Scope, ontology: O
 def _exists(item: ExistsFilter, outer: _Scope, ontology: Ontology, lenient: bool = False) -> exp.Expr:
     first, *rest = item.joins
     scope = _Scope(first.right, rest, outer)
+    on = scope.on(first)
+    scope.same_as_outer = {pair.this: pair.expression for pair in on.find_all(exp.EQ)}
     lenient = lenient or item.negated
     conditions = [_condition(condition, scope, ontology, lenient) for condition in item.filters]
     conditions += [_exists(nested, scope, ontology, lenient) for nested in item.exists_filters]
-    query = scope.rows().select("1").where(scope.on(first), *conditions)
+    query = scope.rows().select("1").where(on, *conditions)
     test: exp.Expr = exp.Exists(this=query)
     if _accepts_unlinked(item, ontology):
-        linked = scope.rows().select("1").where(scope.on(first))
+        linked = scope.rows().select("1").where(on.copy())
         results = [condition for condition in item.filters if isinstance(condition, ResultFilter)]
         named = [_names_unlinked(result, first, ontology) for result in results]
         test = exp.or_(test, exp.and_(exp.not_(exp.Exists(this=linked)), *named))
@@ -986,34 +1041,17 @@ def _accepts_unlinked(item: ExistsFilter, ontology: Ontology) -> bool:
     )
 
 
-def _value_of_group(condition: MetricFilter, scope: _Scope, ontology: Ontology) -> exp.Expr:
-    """`scope`의 행이 든 차원값에서 집계한 지표값. 이어진 개체가 없는 행은 빈다."""
-    keys = _per_keys(condition.per, scope, ontology)
-    groups = _per_entity(condition, condition.per, ontology).subquery("v")
-    ids = _id_names(condition.per, ontology)
-    same = [exp.column(name, table="v").eq(key) for name, key in zip(ids, keys, strict=True)]
-    value: exp.Expr = exp.select(exp.column(VALUE, table="v", quoted=True)).from_(groups).where(*same).subquery()
+def _entity_value(condition: MetricFilter, scope: _Scope, ontology: Ontology) -> exp.Expr:
+    """`scope`의 행이 가리키는 개체나 차원값에서 집계한 지표값. 집계할 행이 없으면 개수는 0이고 그 밖에는 빈다.
+
+    차원값이면, 이어진 개체가 없어 차원값도 없는 행은 개수도 빈다.
+    """
+    keys = [scope.nearer(key, ontology) for key in _per_keys(condition.per, scope, ontology)]
+    value = scope.value_at(_per_entity(condition, condition.per, ontology), _id_names(condition.per, ontology), keys)
     if not _counts_missing_as_zero(condition, ontology):
         return value
+    counted = exp.Coalesce(this=value, expressions=[exp.Literal.number(0)])
+    if not per_dimensions(condition.per, ontology):
+        return counted
     linked = exp.and_(*(exp.not_(key.is_(exp.null())) for key in keys))
-    return exp.Case(ifs=[exp.If(this=linked, true=exp.Coalesce(this=value, expressions=[exp.Literal.number(0)]))])
-
-
-def _entity_value(condition: MetricFilter, scope: _Scope, ontology: Ontology) -> exp.Expr:
-    """`scope`의 행이 가리키는 개체에서 집계한 지표값. 집계할 행이 없으면 개수는 0이고 그 밖에는 빈다."""
-    if per_dimensions(condition.per, ontology):
-        return _value_of_group(condition, scope, ontology)
-
-    def value(metric: str, params: Params, filters: list[Filter]) -> exp.Expr:
-        item = ontology.metrics[metric]
-        if isinstance(item, RatioMetric):
-            return ratio(value(item.numerator, params, filters), value(item.denominator, params, filters))
-        use = MetricUse(VALUE, metric, params, condition.orders, [], filters, condition.per)
-        return aggregate(use, ontology, scope).subquery()
-
-    result = value(condition.metric, condition.params, condition.filters)
-    operand = condition.minus or condition.divide
-    if operand is None:
-        return result
-    filters = condition.filters if operand.filters is None else operand.filters
-    return _combined(result, value(operand.metric, operand.params, filters), condition.minus)
+    return exp.Case(ifs=[exp.If(this=linked, true=counted)])

@@ -11,7 +11,7 @@ import { scalePoint } from "@tanstack/charts/scales/point";
 import { tooltip } from "@tanstack/charts/tooltip";
 import { Chart } from "@tanstack/react-charts";
 import { Figure } from "./change";
-import { formatNumber, formatTick } from "./format";
+import { formatMean, formatNumber, formatTick } from "./format";
 import { SaveSvg } from "./save-svg";
 import { cn } from "./utils";
 
@@ -274,7 +274,7 @@ export function LineChart(props: ChartProps & { mean?: { label: string; value: n
       aside={
         mean ? (
           <Legend
-            items={[{ label: mean.label, color: MEAN, value: formatNumber(Number(mean.value.toFixed(1)), { unit }) }]}
+            items={[{ label: mean.label, color: MEAN, value: formatMean(mean.value, unit) }]}
           />
         ) : undefined
       }

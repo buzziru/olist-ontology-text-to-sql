@@ -6,7 +6,7 @@ from collections import Counter
 from collections.abc import Iterator, Sequence
 from datetime import date
 from itertools import accumulate, pairwise
-from math import inf, isclose
+from math import isclose
 from typing import Any
 
 from text_to_sql.compiler import NO_DATA
@@ -30,7 +30,6 @@ type Row = list[Cell]
 _ORDERED = {Grain.DAY, Grain.WEEK, Grain.MONTH, Grain.QUARTER, Grain.YEAR}
 _NUMBERED = {Grain.HOUR, Grain.MONTH_OF_YEAR}
 _WEEK = "월화수목금토일"
-_RANGE = re.compile(r"(-?[\d,.]+)\D*? ?(이상|미만)")
 _BEFORE = {
     Grain.DAY: "전일", Grain.WEEK: "전주", Grain.MONTH: "전월", Grain.QUARTER: "전분기", Grain.YEAR: "전년",
 }
@@ -248,8 +247,6 @@ def _heatmap(
     if min(len(ys), len(xs)) < 2 or len(ys) > MAX_HEATMAP[0] or len(xs) > MAX_HEATMAP[1]:
         return None
     found = {(row[0], row[1]): row[2] for row in rows}
-    if one.grain is Grain.MONTH and other.elapsed == "month":
-        found = _observed(found)
     filled = [value for value in found.values() if value is not None]
     if 2 * len(filled) < len(xs) * len(ys):
         return None
@@ -286,21 +283,12 @@ def _values(rows: list[Row], place: int, column: Column) -> list[Cell]:
         return sorted(values, key=lambda value: _WEEK.find(str(value)[:1]) % 8)
     if column.grain in _ORDERED:
         return sorted(values, key=lambda value: (value is None, str(value)))
-    if not column.dimension and any(_RANGE.match(str(value)) for value in values):
-        return sorted(values, key=_low)
+    if column.names:
+        places = {name: place for place, name in enumerate(column.names)}
+        return sorted(values, key=lambda value: places.get(str(value), len(places)))
+    if any(map(_is_numeral, values)) and not _is_named(column, [[value] for value in values]):
+        return sorted(values, key=lambda value: (not _is_numeral(value), float(str(value)) if _is_numeral(value) else 0))
     return values
-
-
-def _low(value: Cell) -> float:
-    """구간(`31 이상 61 미만`)이 시작하는 값. 구간이 아니면 맨 뒤에 놓을 값이다."""
-    found = _RANGE.match(str(value))
-    if found is None:
-        return inf
-    return float(found[1].replace(",", "")) if found[2] == "이상" else -inf
-
-
-def _is_date(value: Cell) -> bool:
-    return re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(value)) is not None
 
 
 def _is_numeral(value: Cell) -> bool:
@@ -311,16 +299,8 @@ def _is_zero(value: Cell) -> bool:
     return _is_numeral(value) and float(str(value)) == 0
 
 
-def _observed(found: dict[tuple[Cell, Cell], Any]) -> dict[tuple[Cell, Cell], Any]:
-    """데이터가 끝난 달보다 뒤인 칸을 비운다. 아직 오지 않은 달의 0은 재방문이 없었다는 뜻이 아니다."""
-    def month(cell: tuple[Cell, Cell]) -> int | None:
-        if cell[0] is None or not _is_numeral(cell[1]):
-            return None
-        first = date.fromisoformat(str(cell[0]))
-        return first.year * 12 + first.month + int(float(str(cell[1])))
-
-    last = max((at for cell, value in found.items() if value and (at := month(cell)) is not None), default=0)
-    return {cell: None if (at := month(cell)) is not None and at > last else value for cell, value in found.items()}
+def _is_date(value: Cell) -> bool:
+    return re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(value)) is not None
 
 
 def _alike(table: Table, time: Column) -> Component | None:

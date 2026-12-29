@@ -184,7 +184,7 @@ def test_weekday_by_hour_is_a_heatmap_in_time_order() -> None:
 def test_cohort_is_shaded_without_its_first_month() -> None:
     table = Table(
         columns=[MONTH, *(Column(title=str(month), kind="metric", is_ratio=True) for month in range(3))],
-        rows=[["2018-06-01", 1.0, 0.004, 0.002], ["2018-07-01", 1.0, 0.003, 0.0], ["2018-08-01", 1.0, 0.0, 0.0]],
+        rows=[["2018-06-01", 1.0, 0.004, 0.002], ["2018-07-01", 1.0, 0.0, None], ["2018-08-01", 1.0, None, None]],
         row_count=3, total=None, across=Across(by=ELAPSED, metric=Column(title="리텐션", kind="metric", is_ratio=True)),
     )
     reply = Answered(dialog=None, ir={}, sql="", table=table, basis=[], conditions=[], notes=[])
@@ -193,8 +193,8 @@ def test_cohort_is_shaded_without_its_first_month() -> None:
         "리텐션 (%)", ["0개월", "1개월", "2개월"], ["2018-06", "2018-07", "2018-08"])
     assert [column["label"] for column in drawn(reply)["DataTable"]["columns"]] == [
         "구매 월", "0개월", "1개월", "2개월"]
-    assert chart["values"] == [[100, 0.4, 0.2], [100, 0.3, None], [100, None, None]]
-    assert (chart["low"], chart["high"], chart["clipped"]) == (0.2, 0.4, True)
+    assert chart["values"] == [[100, 0.4, 0.2], [100, 0, None], [100, None, None]]
+    assert (chart["low"], chart["high"], chart["clipped"]) == (0, 0.4, True)
 
 
 def test_several_metrics_over_time_have_small_trends() -> None:
@@ -444,10 +444,41 @@ def test_first_rank_comes_first() -> None:
 
 
 def test_ranges_go_from_low_to_high() -> None:
-    gap = Column(title="간격", kind="dimension", empty="기록 없음")
+    names = ["31 미만", "31 이상 91 미만", "91 이상 181 미만", "181 이상"]
+    gap = Column(title="간격", kind="dimension", empty="기록 없음", names=names)
     rows: list[list[Cell]] = [["91 이상 181 미만", 4], ["181 이상", 9], [None, 7], ["31 미만", 6], ["31 이상 91 미만", 3]]
     assert [row[0] for row in cells(drawn(answered([gap, ORDERS], rows)))] == [
         "31 미만", "31 이상 91 미만", "91 이상 181 미만", "181 이상", "기록 없음"]
+
+
+class InOrder(NamedTuple):
+    column: Column
+    values: list[Cell]
+
+
+@pytest.mark.parametrize("direction", ["asc", "desc"])
+@pytest.mark.parametrize("case", [
+    InOrder(Column(title="할부 횟수", kind="dimension", dimension="payment_installments"), [2, 9, 10]),
+    InOrder(Column(title="상품 금액 구간", kind="dimension", names=["소액", "중간", "고액"]), ["소액", "중간", "고액"]),
+    InOrder(Column(title="고객마다 센 주문 수", kind="dimension"), [1, 2, 11]),
+])
+def test_wide_table_keeps_the_asked_direction(direction: str, case: InOrder) -> None:
+    asked = case.values if direction == "asc" else case.values[::-1]
+    states: list[Cell] = ["SP", "RJ", "MG", "BA"]
+    rows: list[list[Cell]] = [[value, state, 1] for value in asked for state in states]
+    ir = {"dimensions": [{"id": "one", "name": "one"}, {"id": "customer_state"}],
+          "order_by": [{"by": "one", "direction": direction}]}
+    state = STATE.model_copy(update={"dimension": "customer_state"})
+    parts = drawn(answered([case.column, state, ORDERS], rows, ir=ir))
+    shown = cells(parts)
+    headings = [column["label"] for column in parts["DataTable"]["columns"][1:]]
+    assert [str(value) for value in asked] in ([str(row[0]) for row in shown], headings)
+
+
+def test_named_values_go_in_their_order() -> None:
+    grade = Column(title="등급", kind="dimension", names=["A", "B", "C"])
+    rows: list[list[Cell]] = [["C", 5], ["A", 1], ["B", 3]]
+    assert [row[0] for row in cells(drawn(answered([grade, ORDERS], rows)))] == ["A", "B", "C"]
 
 
 def test_period_without_data_does_not_add_a_group() -> None:

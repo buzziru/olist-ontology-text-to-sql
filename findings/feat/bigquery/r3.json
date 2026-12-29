@@ -1,0 +1,4 @@
+{"task": "feat/bigquery", "round": 3, "commit": "fc7b932594a1ea1497774229734f497f080a06d7", "date": "2026-12-29",
+ "evaluator": "code-evaluator", "rubric": ".claude/rubrics/code.md",
+ "inputs": ["scripts/bigquery_matched.txt", "src/text_to_sql/bigquery_sql.py", "tests/test_bigquery_sql.py"],
+ "findings": []}

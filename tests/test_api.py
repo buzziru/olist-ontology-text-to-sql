@@ -2,7 +2,7 @@ import json
 import re
 from collections.abc import Callable, Iterator, Sequence
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 import duckdb
 import pytest
@@ -87,6 +87,29 @@ def test_values_left_out_are_counted_in_the_notes(con: duckdb.DuckDBPyConnection
         f"조건에 맞는 전체 상품 항목 가운데 {blank:,}개가 여기에 해당한다.")
     [(products,)] = con.execute(f"SELECT count(DISTINCT product_id) {items} AND product_weight_g IS NULL").fetchall()
     assert ask(api)["notes"][-1] == f"주문 수: 제외한 상품 수: {products} (무게 기록 없음)"
+
+
+def in_state(*states: str) -> Json:
+    return {"kind": "dimension", "dimension": {"id": "customer_state"}, "op": "in", "value": list(states)}
+
+
+class TwoColumns(NamedTuple):
+    dimension: Json
+    filters: list[Json]
+
+
+@pytest.mark.parametrize("case", [
+    TwoColumns({"id": "customer_city"}, [in_state("RR")]),
+    TwoColumns({"id": "customer_city"}, [in_state("RR", "AP")]),
+    TwoColumns({"id": "seller_city"}, []),
+    TwoColumns({"pair": "product_category", "name": "짝"}, []),
+], ids=["한 주의 도시", "두 주의 도시", "판매자 도시", "카테고리 짝"])
+def test_one_dimension_with_two_columns_is_shown_as_it_is(con: duckdb.DuckDBPyConnection, case: TwoColumns) -> None:
+    said = ask(client(con, Scripted(*[ir(dimensions=[case.dimension], filters=case.filters)] * 2)))
+    assert said["kind"] == "answer"
+    [table] = [part for part in said["screen"][0]["createSurface"]["components"] if part["component"] == "DataTable"]
+    assert len(table["columns"]) == len(said["table"]["columns"]) == 3
+    assert len(table["rows"]) == said["table"]["row_count"]
 
 
 def test_slow_query_ends_with_a_message(con: duckdb.DuckDBPyConnection, monkeypatch: pytest.MonkeyPatch) -> None:

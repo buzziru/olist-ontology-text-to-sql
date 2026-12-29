@@ -546,18 +546,22 @@ def _chart(component: str, metric: Column, data: list[Component]) -> Component:
 def _wide_tables(table: Table, ir: dict[str, Any]) -> list[Component]:
     """차원 둘로 나눈 결과를 지표마다 가로세로 표로 만든다. 맞지 않으면 비어 있고, 이때는 조회한 모양대로 보인다.
 
+    차원 하나가 열 둘로 나온 결과(도시와 그 주, 카테고리 짝)는 바꾸지 않는다.
     기간은 행에, 경과 기간과 값이 적은 쪽은 열에 둔다. 그래서 열이 너무 많으면 둘을 바꾼다.
     결과의 행을 지표나 개수로 골랐으면 바꾸지 않는다. 빠진 칸이 데이터가 없는 칸처럼 보인다.
     """
     if ir.get("limit") or any("dimension" not in item for item in ir.get("having") or []):
         return []
-    keys = _keys(table)
+    keys, dimensions = _keys(table), ir.get("dimensions") or [{}, {}]
     metrics = range(len(keys), len(table.columns))
-    if len(keys) != 2 or table.across or table.row_count > len(table.rows) or len(metrics) > MAX_WIDE:
+    if len(dimensions) != 2 or len(keys) != 2:
+        return []
+    if table.across or table.row_count > len(table.rows) or len(metrics) > MAX_WIDE:
         return []
     found = {(row[0], row[1]): row for row in table.rows}
     values = [
-        [value for value in _ordered(table.rows, place, key, ir) if value != NO_DATA] for place, key in enumerate(keys)
+        [value for value in _ordered(table.rows, place, key, ref, ir) if value != NO_DATA]
+        for place, (key, ref) in enumerate(zip(keys, dimensions, strict=True))
     ]
     ranks = [(bool(key.elapsed), key.grain not in _ORDERED, -len(own)) for key, own in zip(keys, values, strict=True)]
     side = 0 if ranks[0] > ranks[1] else 1
@@ -592,10 +596,11 @@ def _file(table: Table) -> Component:
     return {"columns": [column["label"] for column in shown["columns"]], "rows": rows}
 
 
-def _ordered(rows: list[Row], place: int, column: Column, ir: dict[str, Any]) -> list[Cell]:
+def _ordered(
+    rows: list[Row], place: int, column: Column, ref: dict[str, Any], ir: dict[str, Any]
+) -> list[Cell]:
     """차원의 값. 시간이나 수처럼 순서가 있는 차원을 질문이 내림차순으로 정했으면 뒤집는다."""
     values = _values(rows, place, column)
-    ref = (ir.get("dimensions") or [{}, {}])[place]
     is_descending = any(
         item["by"] in (ref.get("name"), ref.get("id")) and item.get("direction") == "desc"
         for item in ir.get("order_by") or []

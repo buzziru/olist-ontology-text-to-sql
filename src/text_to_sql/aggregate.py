@@ -275,6 +275,8 @@ def left_out(
     값이 빈 것은 그 값을 가질 개체를 센다. 그런 개체가 이어지지 않은 것은 `use`가 세는 개체를 센다. 한 행에 값이
     여럿 이어지는 차원은 값이 있는 것이 하나도 없는 `use`의 개체를 센다.
     """
+    if isinstance(ref, DimensionRef) and ref.elapsed is not None and ref.name is None:
+        ref = ref.model_copy(update={"name": VALUE})
     if _fans_out(ref, use, ontology):
         return [_without_any(ref, use, ontology)]
     scope, conditions = _narrowed(replace(use, dimensions=[ref]), ontology)

@@ -222,8 +222,24 @@ def test_spread_months_are_zero_until_the_data_ends(con: duckdb.DuckDBPyConnecti
     assert [sum(value is None for value in row) for row in rows] == list(range(12))
 
 
-def test_months_left_out_by_a_condition_stay_out(con: duckdb.DuckDBPyConnection) -> None:
-    later = {"kind": "dimension", "dimension": {"elapsed": months()["elapsed"]}, "op": "between", "value": [1, 3]}
+class Kept(NamedTuple):
+    op: str
+    value: int | list[int] | None
+    months: set[int]
+
+
+@pytest.mark.parametrize("case", [
+    Kept("between", [1, 3], {1, 2, 3}),
+    Kept("in", [1, 2, 5], {1, 2, 5}),
+    Kept("not_in", [0, 2], {1, *range(3, 20)}),
+    Kept("=", 2, {2}),
+    Kept("!=", 0, set(range(1, 20))),
+    Kept("<", 3, {0, 1, 2}),
+    Kept("is_not_null", None, set(range(20))),
+])
+def test_months_left_out_by_a_condition_stay_out(case: Kept, con: duckdb.DuckDBPyConnection) -> None:
+    asked = {} if case.value is None else {"value": case.value}
+    later = {"kind": "dimension", "dimension": {"elapsed": months()["elapsed"]}, "op": case.op} | asked
     small = {"kind": "dimension", "dimension": {"id": "customer_state"}, "op": "=", "value": "RJ"}
     raw = {"metrics": [BUYERS], "dimensions": [COHORT, months()], "filters": [IN_2017, small, later]}
-    assert {month for _, month, _ in run(raw, con) if month is not None} == {1, 2, 3}
+    assert {month for _, month, _ in run(raw, con) if month is not None} == case.months

@@ -796,7 +796,7 @@ class _Table:
         every: exp.Query = exp.select(*map(_output, self.names)).from_(_OBSERVED)
         for use in self._rows_from:
             met = [
-                compare_value(key, item.op, listed(item.value))
+                _is_met(key, item)
                 for item in use.filters
                 if isinstance(item, DimensionFilter) and not item.tests_blank and item.dimension.has_same_value(ref)
             ]
@@ -1233,6 +1233,15 @@ def _joined(
 def _moved_key(name: str, part: _Part) -> exp.Expr:
     key = _output(name, _KEYS)
     return exp.cast(key - part.moved_back[name], "date") if name in part.moved_back else key
+
+
+def _is_met(value: exp.Expr, item: DimensionFilter) -> exp.Expr:
+    """빈 값을 보지 않는 조건에 맞는 값인지."""
+    if item.op is Op.IN:
+        return value.isin(*listed(item.value))
+    if item.op is Op.NOT_IN:
+        return exp.not_(value.isin(*listed(item.value)))
+    return compare_value(value, item.op, listed(item.value))
 
 
 def _moved_rows(alias: str, part: _Part, names: list[str], current: list[str]) -> exp.Select:

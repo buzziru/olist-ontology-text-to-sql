@@ -123,7 +123,6 @@
 
 ### 6단계에서 먼저 확인할 것
 
-- **BigQuery 방언**: 컴파일한 SQL을 BigQuery에서 실행해 고칠 곳을 찾는다. `IS NOT DISTINCT FROM`으로 한 조인이 되는지 먼저 본다.
 - **답을 기다리는 동안의 표시**: BigQuery로 바꾼 뒤 조회 시간을 잰다. 1초를 넘으면 질문을 어떻게 이해했는지(기준과 조건)를 조회 결과보다 먼저 보낸다. DuckDB는 조회가 짧아 나눠 보내지 않는다.
 - **커넥터**: 이 저장소에서 꺼 둔 Vercel 커넥터를 켠다. `.claude/settings.json`의 `permissions.deny`에서 그 줄을 지운다. PC에서는 `.claude/settings.local.json`의 `deniedMcpServers`에서도 지운다.
 

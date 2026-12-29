@@ -31,6 +31,7 @@ from text_to_sql.aggregate import (
     with_value,
     without_value,
 )
+from text_to_sql.bigquery_sql import bigquery_sql
 from text_to_sql.conditions import conditions_of, measured_title, titles_of
 from text_to_sql.display import display_name, display_value
 from text_to_sql.grouped import grouped_names, grouped_split, with_grouped
@@ -251,7 +252,7 @@ class Compiled:
         return tuple(values[i] for i in self.spread.shares_within or ())
 
     def sql(self, dialect: str = DIALECT) -> str:
-        return self.query.sql(dialect=dialect, pretty=True)
+        return bigquery_sql(self.query) if dialect == "bigquery" else self.query.sql(dialect=dialect, pretty=True)
 
 
 def _without_needless_total(ir: IR, ontology: Ontology) -> IR:

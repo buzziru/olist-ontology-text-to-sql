@@ -1,0 +1,111 @@
+"""컴파일러가 만든 질의를 BigQuery에서 같은 값을 내는 SQL로 적는다. DuckDB와 뜻이 다른 식만 바꾼다."""
+
+import re
+
+from sqlglot import ErrorLevel, exp
+
+_SAFE_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+_MONTHS = {"MONTH": 1, "QUARTER": 3, "YEAR": 12}
+_DAYS = {"DAY": 1, "WEEK": 7}
+_PERCENTILE = """CREATE TEMP FUNCTION PERCENTILE_OF(items ARRAY<FLOAT64>, share FLOAT64) AS ((
+  SELECT ordered[SAFE_OFFSET(CAST(FLOOR(place) AS INT64))] * (1 - place + FLOOR(place))
+    + ordered[SAFE_OFFSET(CAST(CEIL(place) AS INT64))] * (place - FLOOR(place))
+  FROM (SELECT ARRAY(SELECT item FROM UNNEST(items) AS item ORDER BY item) AS ordered,
+    share * (ARRAY_LENGTH(items) - 1) AS place)
+));
+"""
+
+
+def bigquery_sql(query: exp.Expr) -> str:
+    """옮길 수 없는 식이 있으면 `sqlglot.errors.UnsupportedError`를 낸다."""
+    query = query.copy()
+    percentiles = list(query.find_all(exp.Median, exp.PercentileCont))
+    for node in percentiles:
+        node.replace(_percentile(node))
+    for node in list(query.find_all(exp.Avg)):
+        _divide_sum(node)
+    for node in list(query.find_all(exp.Div)):
+        node.set("this", _float(node.this))
+    for node in list(query.find_all(exp.Distinct)):
+        for item in list(node.find_all(exp.Tuple)):
+            item.replace(_as_text(item.copy()))
+    for node in list(query.find_all(exp.NullSafeEQ)):
+        node.replace(exp.EQ(this=_as_text(node.this), expression=_as_text(node.expression)))
+    for node in list(query.find_all(exp.GenerateSeries)):
+        start, end, step = (node.args[key] for key in ("start", "end", "step"))
+        node.replace(exp.GenerateDateArray(start=start, end=end, step=step))
+    for node in list(query.find_all(exp.DateDiff)):
+        if node.text("unit").upper() == "WEEK":
+            node.set("unit", exp.var("ISOWEEK"))
+    for node in list(query.find_all(exp.Window)):
+        _order_window(node)
+    _rename(query)
+    written = query.sql(dialect="bigquery", pretty=True, unsupported_level=ErrorLevel.RAISE)
+    return _PERCENTILE + written if percentiles else written
+
+
+def _float(value: exp.Expr) -> exp.Expr:
+    """NUMERIC의 나눗셈은 소수 9자리에서 잘린다."""
+    return exp.cast(value.copy(), "double")
+
+
+def _divide_sum(average: exp.Avg) -> None:
+    """BigQuery의 `AVG`는 끝자리가 어긋나, 평균이 4.5인 것을 4.5 이상에서 빠뜨린다. 합을 개수로 나눈다."""
+    window = average.parent if isinstance(average.parent, exp.Window) else None
+    total, count = (function(this=average.this.copy()) for function in (exp.Sum, exp.Count))
+    if window is not None:
+        total, count = (exp.Window(**{**window.copy().args, "this": part}) for part in (total, count))
+    zero = exp.Literal.number(0)
+    (window or average).replace(exp.paren(exp.Div(this=total, expression=exp.Nullif(this=count, expression=zero))))
+
+
+def _as_text(value: exp.Expr) -> exp.Expr:
+    """값이 같으면 같은 글. 빈 값도 글이 된다.
+
+    BigQuery는 STRUCT의 가짓수를 세지 못한다. `IS NOT DISTINCT FROM`은 EXISTS 안에서 쓰지 못하고, 조인에서는 느리다.
+    """
+    return exp.func("TO_JSON_STRING", value.copy())
+
+
+def _percentile(node: exp.Expr) -> exp.Expr:
+    """BigQuery의 `PERCENTILE_CONT`는 창 함수뿐이고 집계로 쓸 수 없어, 값을 배열로 모아 임시 함수로 센다."""
+    at = node.expression if isinstance(node, exp.PercentileCont) else exp.Literal.number(0.5)
+    items = exp.IgnoreNulls(this=exp.ArrayAgg(this=_float(node.this)))
+    return exp.func("PERCENTILE_OF", items, at.copy())
+
+
+def _order_window(window: exp.Window) -> None:
+    """BigQuery의 창은 오름차순에서 빈 값을 앞에 두고, 뒤에 두라고 적을 수 없다. 기간의 범위도 수로만 적는다."""
+    order, spec = window.args.get("order"), window.args.get("spec")
+    if order is None:
+        return
+    if spec is not None and spec.args.get("kind") == "RANGE":
+        [by] = order.expressions
+        by.set("nulls_first", True)
+        if isinstance(start := spec.args["start"], exp.Interval):
+            unit, count = start.text("unit").upper(), int(start.name)
+            by.set("this", _months(by.this) if unit in _MONTHS else exp.func("UNIX_DATE", by.this.copy()))
+            spec.set("start", exp.Literal.number(count * (_MONTHS | _DAYS)[unit]))
+        return
+    ordered: list[exp.Expr] = []
+    for by in order.expressions:
+        if not by.args.get("desc") and not by.args.get("nulls_first"):
+            ordered.append(exp.Ordered(this=exp.paren(by.this.copy()).is_(exp.null()), nulls_first=True))
+            by.set("nulls_first", True)
+        ordered.append(by)
+    order.set("expressions", ordered)
+
+
+def _months(day: exp.Expr) -> exp.Expr:
+    year, month = (exp.Extract(this=exp.var(part), expression=day.copy()) for part in ("YEAR", "MONTH"))
+    return year * exp.Literal.number(12) + month
+
+
+def _rename(query: exp.Expr) -> None:
+    """BigQuery가 이름에 받지 않는 글자가 있거나 대소문자만 다른 이름을 바꾼다."""
+    spelled: dict[str, str] = {}
+    renamed: dict[str, str] = {}
+    for node in query.find_all(exp.Identifier):
+        name = node.name
+        if not _SAFE_NAME.fullmatch(name) or spelled.setdefault(name.lower(), name) != name:
+            node.set("this", renamed.setdefault(name, f"__name{len(renamed)}"))

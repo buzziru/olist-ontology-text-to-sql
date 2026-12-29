@@ -3,12 +3,12 @@
   "question": "2017년 월별 주문 수는?",
   "reply": {
    "kind": "answer",
-   "dialog": "W3sicXVlc3Rpb24iOiIyMDE364WEIOyblOuzhCDso7zrrLgg7IiY64qUPyIsInRleHQiOiJgYGBqc29uXG57XG4gIFwia2luZFwiOiBcImFuc3dlclwiLFxuICBcImlyXCI6IHtcbiAgICBcIm1ldHJpY3NcIjogW1xuICAgICAge1xuICAgICAgICBcImlkXCI6IFwib3JkZXJfY291bnRcIlxuICAgICAgfVxuICAgIF0sXG4gICAgXCJkaW1lbnNpb25zXCI6IFtcbiAgICAgIHtcbiAgICAgICAgXCJpZFwiOiBcInB1cmNoYXNlX2RhdGVcIixcbiAgICAgICAgXCJncmFpblwiOiBcIm1vbnRoXCJcbiAgICAgIH1cbiAgICBdLFxuICAgIFwiZmlsdGVyc1wiOiBbXG4gICAgICB7XG4gICAgICAgIFwia2luZFwiOiBcInRpbWVfcmFuZ2VcIixcbiAgICAgICAgXCJkaW1lbnNpb25cIjogXCJwdXJjaGFzZV9kYXRlXCIsXG4gICAgICAgIFwic3RhcnRcIjogXCIyMDE3LTAxLTAxXCIsXG4gICAgICAgIFwiZW5kXCI6IFwiMjAxOC0wMS0wMVwiXG4gICAgICB9XG4gICAgXVxuICB9XG59XG5gYGAifV0=.b31b5400c10e574f98250e7f0df0f3baa73143b95c7e214090995bfa93535e5c",
+   "dialog": "W3sicXVlc3Rpb24iOiIyMDE364WEIOyblOuzhCDso7zrrLgg7IiY64qUPyIsInRleHQiOiJgYGBqc29uXG57XG4gIFwia2luZFwiOiBcImFuc3dlclwiLFxuICBcImlyXCI6IHtcbiAgICBcIm1ldHJpY3NcIjogW1xuICAgICAge1xuICAgICAgICBcImlkXCI6IFwib3JkZXJfY291bnRcIlxuICAgICAgfVxuICAgIF0sXG4gICAgXCJkaW1lbnNpb25zXCI6IFtcbiAgICAgIHtcbiAgICAgICAgXCJpZFwiOiBcInB1cmNoYXNlX2RhdGVcIixcbiAgICAgICAgXCJncmFpblwiOiBcIm1vbnRoXCJcbiAgICAgIH1cbiAgICBdLFxuICAgIFwiZmlsdGVyc1wiOiBbXG4gICAgICB7XG4gICAgICAgIFwia2luZFwiOiBcInRpbWVfcmFuZ2VcIixcbiAgICAgICAgXCJkaW1lbnNpb25cIjogXCJwdXJjaGFzZV9kYXRlXCIsXG4gICAgICAgIFwic3RhcnRcIjogXCIyMDE3LTAxLTAxXCIsXG4gICAgICAgIFwiZW5kXCI6IFwiMjAxOC0wMS0wMVwiXG4gICAgICB9XG4gICAgXVxuICB9XG59XG5gYGAifV0=.df975563619b0c63014c881fceb5d2372dd5cec7f0d52e85d38dcce98899f574",
    "screen": [
     {
      "version": "1.0",
      "createSurface": {
-      "surfaceId": "answer_52a73e7afe434de2b5c333d00b201d23",
+      "surfaceId": "answer_b6375cdfde284d51a09090b8d41966fe",
       "catalogId": "https://github.com/buzziru/olist-ontology-text-to-sql/web/catalog/v1",
       "components": [
        {
@@ -201,12 +201,12 @@
   "question": "2017년 상품 매출 상위 10개 상품 카테고리는?",
   "reply": {
    "kind": "answer",
-   "dialog": "W3sicXVlc3Rpb24iOiIyMDE364WEIOyDge2SiCDrp6Tstpwg7IOB7JyEIDEw6rCcIOyDge2SiCDsubTthYzqs6DrpqzripQ_IiwidGV4dCI6ImBgYGpzb25cbntcbiAgXCJraW5kXCI6IFwiYW5zd2VyXCIsXG4gIFwiaXJcIjoge1xuICAgIFwibWV0cmljc1wiOiBbXG4gICAgICB7XG4gICAgICAgIFwiaWRcIjogXCJwcm9kdWN0X2Ftb3VudFwiXG4gICAgICB9XG4gICAgXSxcbiAgICBcImRpbWVuc2lvbnNcIjogW1xuICAgICAge1xuICAgICAgICBcImlkXCI6IFwicHJvZHVjdF9jYXRlZ29yeVwiXG4gICAgICB9XG4gICAgXSxcbiAgICBcImZpbHRlcnNcIjogW1xuICAgICAge1xuICAgICAgICBcImtpbmRcIjogXCJ0aW1lX3JhbmdlXCIsXG4gICAgICAgIFwiZGltZW5zaW9uXCI6IFwicHVyY2hhc2VfZGF0ZVwiLFxuICAgICAgICBcInN0YXJ0XCI6IFwiMjAxNy0wMS0wMVwiLFxuICAgICAgICBcImVuZFwiOiBcIjIwMTgtMDEtMDFcIlxuICAgICAgfVxuICAgIF0sXG4gICAgXCJvcmRlcl9ieVwiOiBbXG4gICAgICB7XG4gICAgICAgIFwiYnlcIjogXCJwcm9kdWN0X2Ftb3VudFwiLFxuICAgICAgICBcImRpcmVjdGlvblwiOiBcImRlc2NcIlxuICAgICAgfVxuICAgIF0sXG4gICAgXCJsaW1pdFwiOiB7XG4gICAgICBcIm5cIjogMTBcbiAgICB9XG4gIH1cbn1cbmBgYCJ9XQ==.c001e46650dafe577a3ca42faa011e21757c8146381f9fa4be5d4a00f92eec5f",
+   "dialog": "W3sicXVlc3Rpb24iOiIyMDE364WEIOyDge2SiCDrp6Tstpwg7IOB7JyEIDEw6rCcIOyDge2SiCDsubTthYzqs6DrpqzripQ_IiwidGV4dCI6ImBgYGpzb25cbntcbiAgXCJraW5kXCI6IFwiYW5zd2VyXCIsXG4gIFwiaXJcIjoge1xuICAgIFwibWV0cmljc1wiOiBbXG4gICAgICB7IFwiaWRcIjogXCJwcm9kdWN0X2Ftb3VudFwiIH1cbiAgICBdLFxuICAgIFwiZGltZW5zaW9uc1wiOiBbXG4gICAgICB7IFwiaWRcIjogXCJwcm9kdWN0X2NhdGVnb3J5XCIgfVxuICAgIF0sXG4gICAgXCJmaWx0ZXJzXCI6IFtcbiAgICAgIHtcbiAgICAgICAgXCJraW5kXCI6IFwidGltZV9yYW5nZVwiLFxuICAgICAgICBcImRpbWVuc2lvblwiOiBcInB1cmNoYXNlX2RhdGVcIixcbiAgICAgICAgXCJzdGFydFwiOiBcIjIwMTctMDEtMDFcIixcbiAgICAgICAgXCJlbmRcIjogXCIyMDE4LTAxLTAxXCJcbiAgICAgIH1cbiAgICBdLFxuICAgIFwib3JkZXJfYnlcIjogW1xuICAgICAgeyBcImJ5XCI6IFwicHJvZHVjdF9hbW91bnRcIiwgXCJkaXJlY3Rpb25cIjogXCJkZXNjXCIgfVxuICAgIF0sXG4gICAgXCJsaW1pdFwiOiB7IFwiblwiOiAxMCB9XG4gIH1cbn1cbmBgYCJ9XQ==.0386cdf22ef1f585a798a5d08bd1d249072030e948ab36c89469accafa5b8674",
    "screen": [
     {
      "version": "1.0",
      "createSurface": {
-      "surfaceId": "answer_c842723e55144012b92c07e413c979f9",
+      "surfaceId": "answer_2861b51d61144c74becb56f9c62f2e0b",
       "catalogId": "https://github.com/buzziru/olist-ontology-text-to-sql/web/catalog/v1",
       "components": [
        {
@@ -380,12 +380,12 @@
   "question": "2017년 상반기 대비 2018년 상반기 상품 매출 증감을 카테고리별로 보여줘",
   "reply": {
    "kind": "answer",
-   "dialog": "W3sicXVlc3Rpb24iOiIyMDE364WEIOyDgeuwmOq4sCDrjIDruYQgMjAxOOuFhCDsg4HrsJjquLAg7IOB7ZKIIOunpOy2nCDspp3qsJDsnYQg7Lm07YWM6rOg66as67OE66GcIOuztOyXrOykmCIsInRleHQiOiJgYGBqc29uXG57XG4gIFwia2luZFwiOiBcImFuc3dlclwiLFxuICBcImlyXCI6IHtcbiAgICBcIm1ldHJpY3NcIjogW1xuICAgICAge1xuICAgICAgICBcImlkXCI6IFwicHJvZHVjdF9hbW91bnRcIixcbiAgICAgICAgXCJmaWx0ZXJzXCI6IFtcbiAgICAgICAgICB7XG4gICAgICAgICAgICBcImtpbmRcIjogXCJ0aW1lX3JhbmdlXCIsXG4gICAgICAgICAgICBcImRpbWVuc2lvblwiOiBcInB1cmNoYXNlX2RhdGVcIixcbiAgICAgICAgICAgIFwic3RhcnRcIjogXCIyMDE4LTAxLTAxXCIsXG4gICAgICAgICAgICBcImVuZFwiOiBcIjIwMTgtMDctMDFcIlxuICAgICAgICAgIH1cbiAgICAgICAgXSxcbiAgICAgICAgXCJjYWxjXCI6IFtcbiAgICAgICAgICB7XG4gICAgICAgICAgICBcInR5cGVcIjogXCJjaGFuZ2VcIixcbiAgICAgICAgICAgIFwidGltZV9kaW1lbnNpb25cIjogXCJwdXJjaGFzZV9kYXRlXCIsXG4gICAgICAgICAgICBcInNoaWZ0XCI6IDEsXG4gICAgICAgICAgICBcInVuaXRcIjogXCJ5ZWFyXCIsXG4gICAgICAgICAgICBcIm91dHB1dFwiOiBcImRpZmZlcmVuY2VcIlxuICAgICAgICAgIH1cbiAgICAgICAgXSxcbiAgICAgICAgXCJuYW1lXCI6IFwi7IOB7ZKIIOunpOy2nCDspp3qsJAoMjAxOCDsg4HrsJjquLAg64yA67mEIDIwMTcg7IOB67CY6riwKVwiXG4gICAgICB9XG4gICAgXSxcbiAgICBcImRpbWVuc2lvbnNcIjogW1xuICAgICAge1xuICAgICAgICBcImlkXCI6IFwicHJvZHVjdF9jYXRlZ29yeVwiXG4gICAgICB9XG4gICAgXVxuICB9XG59XG5gYGAifV0=.84b9742d4f18ed0405d0394dbe285f1fb1de51ff7e2ed9fe24e868dbfa3ef7a9",
+   "dialog": "W3sicXVlc3Rpb24iOiIyMDE364WEIOyDgeuwmOq4sCDrjIDruYQgMjAxOOuFhCDsg4HrsJjquLAg7IOB7ZKIIOunpOy2nCDspp3qsJDsnYQg7Lm07YWM6rOg66as67OE66GcIOuztOyXrOykmCIsInRleHQiOiJgYGBqc29uXG57XG4gIFwia2luZFwiOiBcImFuc3dlclwiLFxuICBcImlyXCI6IHtcbiAgICBcIm1ldHJpY3NcIjogW1xuICAgICAge1xuICAgICAgICBcImlkXCI6IFwicHJvZHVjdF9hbW91bnRcIixcbiAgICAgICAgXCJuYW1lXCI6IFwi7IOB7ZKIIOunpOy2nCDspp3qsJBcIixcbiAgICAgICAgXCJmaWx0ZXJzXCI6IFtcbiAgICAgICAgICB7XG4gICAgICAgICAgICBcImtpbmRcIjogXCJ0aW1lX3JhbmdlXCIsXG4gICAgICAgICAgICBcImRpbWVuc2lvblwiOiBcInB1cmNoYXNlX2RhdGVcIixcbiAgICAgICAgICAgIFwic3RhcnRcIjogXCIyMDE4LTAxLTAxXCIsXG4gICAgICAgICAgICBcImVuZFwiOiBcIjIwMTgtMDctMDFcIlxuICAgICAgICAgIH1cbiAgICAgICAgXSxcbiAgICAgICAgXCJjYWxjXCI6IFtcbiAgICAgICAgICB7XG4gICAgICAgICAgICBcInR5cGVcIjogXCJjaGFuZ2VcIixcbiAgICAgICAgICAgIFwidGltZV9kaW1lbnNpb25cIjogXCJwdXJjaGFzZV9kYXRlXCIsXG4gICAgICAgICAgICBcInNoaWZ0XCI6IDEsXG4gICAgICAgICAgICBcInVuaXRcIjogXCJ5ZWFyXCIsXG4gICAgICAgICAgICBcIm91dHB1dFwiOiBcImRpZmZlcmVuY2VcIlxuICAgICAgICAgIH1cbiAgICAgICAgXVxuICAgICAgfVxuICAgIF0sXG4gICAgXCJkaW1lbnNpb25zXCI6IFtcbiAgICAgIHtcbiAgICAgICAgXCJpZFwiOiBcInByb2R1Y3RfY2F0ZWdvcnlcIlxuICAgICAgfVxuICAgIF1cbiAgfVxufVxuYGBgIn1d.eff0e7d0e6e83f56530f02675edc54522f2e2fef2e88b2fcfa8826c11b5d570b",
    "screen": [
     {
      "version": "1.0",
      "createSurface": {
-      "surfaceId": "answer_d57dd3b2b982434e8fdb7db4358c4315",
+      "surfaceId": "answer_8f0878f7861a4e4b9efe99332ed5687a",
       "catalogId": "https://github.com/buzziru/olist-ontology-text-to-sql/web/catalog/v1",
       "components": [
        {
@@ -405,13 +405,13 @@
          "배송 완료 주문"
         ],
         "conditions": [
-         "상품 매출 증감(2018 상반기 대비 2017 상반기)에만: 구매 시점: 2018-01-01부터 2018-06-30까지"
+         "상품 매출 증감에만: 구매 시점: 2018-01-01부터 2018-06-30까지"
         ]
        },
        {
         "id": "part_1",
         "component": "Waterfall",
-        "title": "상품 매출 증감(2018 상반기 대비 2017 상반기) (헤알)",
+        "title": "상품 매출 증감 (헤알)",
         "unit": "헤알",
         "steps": [
          {
@@ -474,7 +474,7 @@
          },
          {
           "key": "c1",
-          "label": "상품 매출 증감(2018 상반기 대비 2017 상반기) (헤알)",
+          "label": "상품 매출 증감 (헤알)",
           "format": "number",
           "tones": {}
          }
@@ -797,13 +797,13 @@
         "id": "sql",
         "component": "CodeBlock",
         "language": "SQL",
-        "code": "WITH a0 AS (\n  SELECT\n    CASE\n      WHEN t1.product_category_name_english IS NULL\n      THEN '카테고리 없음'\n      ELSE t1.product_category_name_english\n    END AS \"product_category\",\n    SUM(t0.price) AS \"__value\"\n  FROM gold.fact_order_items AS t0\n  LEFT JOIN gold.dim_products AS t1\n    ON t0.product_id = t1.product_id\n  WHERE\n    t0.order_status = 'delivered'\n    AND (\n      t0.purchased_at >= CAST('2018-01-01' AS DATE)\n      AND t0.purchased_at < CAST('2018-07-01' AS DATE)\n    )\n  GROUP BY\n    1\n), a1 AS (\n  SELECT\n    CASE\n      WHEN t1.product_category_name_english IS NULL\n      THEN '카테고리 없음'\n      ELSE t1.product_category_name_english\n    END AS \"product_category\",\n    SUM(t0.price) AS \"__value\"\n  FROM gold.fact_order_items AS t0\n  LEFT JOIN gold.dim_products AS t1\n    ON t0.product_id = t1.product_id\n  WHERE\n    t0.order_status = 'delivered'\n    AND (\n      t0.purchased_at >= CAST('2017-01-01' AS DATE)\n      AND t0.purchased_at < CAST('2017-07-01' AS DATE)\n    )\n  GROUP BY\n    1\n), keys AS (\n  SELECT\n    \"product_category\"\n  FROM a0\n  UNION\n  SELECT\n    \"product_category\"\n  FROM a1\n)\nSELECT\n  \"keys\".\"product_category\",\n  (\n    COALESCE(\"a0\".\"__value\", 0)\n  ) - (\n    COALESCE(\"a1\".\"__value\", 0)\n  ) AS \"상품 매출 증감(2018 상반기 대비 2017 상반기)\"\nFROM keys\nLEFT JOIN a0\n  ON \"keys\".\"product_category\" IS NOT DISTINCT FROM \"a0\".\"product_category\"\nLEFT JOIN a1\n  ON \"keys\".\"product_category\" IS NOT DISTINCT FROM \"a1\".\"product_category\""
+        "code": "WITH a0 AS (\n  SELECT\n    CASE\n      WHEN t1.product_category_name_english IS NULL\n      THEN '카테고리 없음'\n      ELSE t1.product_category_name_english\n    END AS \"product_category\",\n    SUM(t0.price) AS \"__value\"\n  FROM gold.fact_order_items AS t0\n  LEFT JOIN gold.dim_products AS t1\n    ON t0.product_id = t1.product_id\n  WHERE\n    t0.order_status = 'delivered'\n    AND (\n      t0.purchased_at >= CAST('2018-01-01' AS DATE)\n      AND t0.purchased_at < CAST('2018-07-01' AS DATE)\n    )\n  GROUP BY\n    1\n), a1 AS (\n  SELECT\n    CASE\n      WHEN t1.product_category_name_english IS NULL\n      THEN '카테고리 없음'\n      ELSE t1.product_category_name_english\n    END AS \"product_category\",\n    SUM(t0.price) AS \"__value\"\n  FROM gold.fact_order_items AS t0\n  LEFT JOIN gold.dim_products AS t1\n    ON t0.product_id = t1.product_id\n  WHERE\n    t0.order_status = 'delivered'\n    AND (\n      t0.purchased_at >= CAST('2017-01-01' AS DATE)\n      AND t0.purchased_at < CAST('2017-07-01' AS DATE)\n    )\n  GROUP BY\n    1\n), keys AS (\n  SELECT\n    \"product_category\"\n  FROM a0\n  UNION\n  SELECT\n    \"product_category\"\n  FROM a1\n)\nSELECT\n  \"keys\".\"product_category\",\n  (\n    COALESCE(\"a0\".\"__value\", 0)\n  ) - (\n    COALESCE(\"a1\".\"__value\", 0)\n  ) AS \"상품 매출 증감\"\nFROM keys\nLEFT JOIN a0\n  ON \"keys\".\"product_category\" IS NOT DISTINCT FROM \"a0\".\"product_category\"\nLEFT JOIN a1\n  ON \"keys\".\"product_category\" IS NOT DISTINCT FROM \"a1\".\"product_category\""
        },
        {
         "id": "ir",
         "component": "CodeBlock",
         "language": "JSON",
-        "code": "{\n  \"metrics\": [\n    {\n      \"filters\": [\n        {\n          \"kind\": \"time_range\",\n          \"dimension\": \"purchase_date\",\n          \"start\": \"2018-01-01\",\n          \"end\": \"2018-07-01\"\n        }\n      ],\n      \"id\": \"product_amount\",\n      \"calc\": [\n        {\n          \"type\": \"change\",\n          \"time_dimension\": \"purchase_date\",\n          \"shift\": 1,\n          \"unit\": \"year\",\n          \"output\": \"difference\"\n        }\n      ],\n      \"name\": \"상품 매출 증감(2018 상반기 대비 2017 상반기)\"\n    }\n  ],\n  \"dimensions\": [\n    {\n      \"id\": \"product_category\"\n    }\n  ]\n}"
+        "code": "{\n  \"metrics\": [\n    {\n      \"filters\": [\n        {\n          \"kind\": \"time_range\",\n          \"dimension\": \"purchase_date\",\n          \"start\": \"2018-01-01\",\n          \"end\": \"2018-07-01\"\n        }\n      ],\n      \"id\": \"product_amount\",\n      \"calc\": [\n        {\n          \"type\": \"change\",\n          \"time_dimension\": \"purchase_date\",\n          \"shift\": 1,\n          \"unit\": \"year\",\n          \"output\": \"difference\"\n        }\n      ],\n      \"name\": \"상품 매출 증감\"\n    }\n  ],\n  \"dimensions\": [\n    {\n      \"id\": \"product_category\"\n    }\n  ]\n}"
        }
       ],
       "dataModel": {}
@@ -816,12 +816,12 @@
   "question": "배송이 늦은 주문과 제때 도착한 주문의 평균 리뷰 점수를 비교해줘",
   "reply": {
    "kind": "answer",
-   "dialog": "W3sicXVlc3Rpb24iOiLrsLDshqHsnbQg64qm7J2AIOyjvOusuOqzvCDsoJzrlYwg64-E7LCp7ZWcIOyjvOusuOydmCDtj4nqt6Ag66as67ewIOygkOyImOulvCDruYTqtZDtlbTspJgiLCJ0ZXh0IjoiYGBganNvblxue1xuICBcImtpbmRcIjogXCJhbnN3ZXJcIixcbiAgXCJpclwiOiB7XG4gICAgXCJtZXRyaWNzXCI6IFtcbiAgICAgIHsgXCJpZFwiOiBcImF2ZXJhZ2VfcmV2aWV3X3Njb3JlXCIgfVxuICAgIF0sXG4gICAgXCJkaW1lbnNpb25zXCI6IFtcbiAgICAgIHsgXCJpZFwiOiBcImxhdGVfZGVsaXZlcnlfc3RhdHVzXCIgfVxuICAgIF0sXG4gICAgXCJmaWx0ZXJzXCI6IFtcbiAgICAgIHtcbiAgICAgICAgXCJraW5kXCI6IFwiZGltZW5zaW9uXCIsXG4gICAgICAgIFwiZGltZW5zaW9uXCI6IHsgXCJpZFwiOiBcImxhdGVfZGVsaXZlcnlfc3RhdHVzXCIgfSxcbiAgICAgICAgXCJvcFwiOiBcImlzX25vdF9udWxsXCJcbiAgICAgIH1cbiAgICBdXG4gIH1cbn1cbmBgYCJ9XQ==.0c36b5a7eac384ba22873b15286058eb8684a28240e08c766e652caefd07f5ef",
+   "dialog": "W3sicXVlc3Rpb24iOiLrsLDshqHsnbQg64qm7J2AIOyjvOusuOqzvCDsoJzrlYwg64-E7LCp7ZWcIOyjvOusuOydmCDtj4nqt6Ag66as67ewIOygkOyImOulvCDruYTqtZDtlbTspJgiLCJ0ZXh0IjoiYGBganNvblxue1xuICBcImtpbmRcIjogXCJhbnN3ZXJcIixcbiAgXCJpclwiOiB7XG4gICAgXCJtZXRyaWNzXCI6IFtcbiAgICAgIHtcbiAgICAgICAgXCJpZFwiOiBcImF2ZXJhZ2VfcmV2aWV3X3Njb3JlXCJcbiAgICAgIH1cbiAgICBdLFxuICAgIFwiZGltZW5zaW9uc1wiOiBbXG4gICAgICB7XG4gICAgICAgIFwiaWRcIjogXCJsYXRlX2RlbGl2ZXJ5X3N0YXR1c1wiXG4gICAgICB9XG4gICAgXSxcbiAgICBcImZpbHRlcnNcIjogW1xuICAgICAge1xuICAgICAgICBcImtpbmRcIjogXCJkaW1lbnNpb25cIixcbiAgICAgICAgXCJkaW1lbnNpb25cIjoge1xuICAgICAgICAgIFwiaWRcIjogXCJsYXRlX2RlbGl2ZXJ5X3N0YXR1c1wiXG4gICAgICAgIH0sXG4gICAgICAgIFwib3BcIjogXCJpc19ub3RfbnVsbFwiXG4gICAgICB9XG4gICAgXVxuICB9XG59XG5gYGAifV0=.2609944ae9dd8ba6dfc17c3030ea887acce065ad5e9a0c8a5e39772c2336be46",
    "screen": [
     {
      "version": "1.0",
      "createSurface": {
-      "surfaceId": "answer_4278534aee734bd8973a4241e641b0f3",
+      "surfaceId": "answer_f309ed2245304f58a68d663d74926015",
       "catalogId": "https://github.com/buzziru/olist-ontology-text-to-sql/web/catalog/v1",
       "components": [
        {
@@ -853,7 +853,7 @@
         "data": [
          {
           "x": "정시 도착",
-          "y": 4.290589164793965
+          "y": 4.290589164793966
          },
          {
           "x": "지연",
@@ -888,7 +888,7 @@
         "rows": [
          {
           "c0": "정시 도착",
-          "c1": 4.290589164793965
+          "c1": 4.290589164793966
          },
          {
           "c0": "지연",
@@ -941,12 +941,12 @@
   "question": "결제 수단별 월별 주문 수는?",
   "reply": {
    "kind": "answer",
-   "dialog": "W3sicXVlc3Rpb24iOiLqsrDsoJwg7IiY64uo67OEIOyblOuzhCDso7zrrLgg7IiY64qUPyIsInRleHQiOiJgYGBqc29uXG57XG4gIFwia2luZFwiOiBcImFuc3dlclwiLFxuICBcImlyXCI6IHtcbiAgICBcIm1ldHJpY3NcIjogW1xuICAgICAge1xuICAgICAgICBcImlkXCI6IFwib3JkZXJfY291bnRcIlxuICAgICAgfVxuICAgIF0sXG4gICAgXCJkaW1lbnNpb25zXCI6IFtcbiAgICAgIHtcbiAgICAgICAgXCJpZFwiOiBcInBheW1lbnRfdHlwZVwiXG4gICAgICB9LFxuICAgICAge1xuICAgICAgICBcImlkXCI6IFwicHVyY2hhc2VfZGF0ZVwiLFxuICAgICAgICBcImdyYWluXCI6IFwibW9udGhcIlxuICAgICAgfVxuICAgIF0sXG4gICAgXCJmaWx0ZXJzXCI6IFtdLFxuICAgIFwiaGF2aW5nXCI6IFtdLFxuICAgIFwib3JkZXJfYnlcIjogW10sXG4gICAgXCJsaW1pdFwiOiBudWxsLFxuICAgIFwidG90YWxzXCI6IG51bGwsXG4gICAgXCJzcHJlYWRcIjogbnVsbFxuICB9XG59XG5gYGAifV0=.c1d1de7415c694b5476b4ef40f07f57af3d000fe5393e9d541f4450dc8581cc9",
+   "dialog": "W3sicXVlc3Rpb24iOiLqsrDsoJwg7IiY64uo67OEIOyblOuzhCDso7zrrLgg7IiY64qUPyIsInRleHQiOiJgYGBqc29uXG57XG4gIFwia2luZFwiOiBcImFuc3dlclwiLFxuICBcImlyXCI6IHtcbiAgICBcIm1ldHJpY3NcIjogW1xuICAgICAgeyBcImlkXCI6IFwib3JkZXJfY291bnRcIiB9XG4gICAgXSxcbiAgICBcImRpbWVuc2lvbnNcIjogW1xuICAgICAgeyBcImlkXCI6IFwicHVyY2hhc2VfZGF0ZVwiLCBcImdyYWluXCI6IFwibW9udGhcIiB9LFxuICAgICAgeyBcImlkXCI6IFwicGF5bWVudF90eXBlXCIgfVxuICAgIF0sXG4gICAgXCJmaWx0ZXJzXCI6IFtdXG4gIH1cbn1cbmBgYCJ9XQ==.2fde30195f627c9aab062f3896714afa1e84b495775e093d81dba095ae9f71a8",
    "screen": [
     {
      "version": "1.0",
      "createSurface": {
-      "surfaceId": "answer_a32dcc4e40014443b9a837c928724b80",
+      "surfaceId": "answer_b0995b3dab134a3f9c310ac862035ccc",
       "catalogId": "https://github.com/buzziru/olist-ontology-text-to-sql/web/catalog/v1",
       "components": [
        {
@@ -1584,445 +1584,445 @@
         "whole": null,
         "file": {
          "columns": [
-          "결제 수단",
           "구매 월",
+          "결제 수단",
           "주문 수 (건)"
          ],
          "rows": [
           [
-           "credit_card",
+           "2016-09",
+           "결제 기록 없음",
+           1
+          ],
+          [
            "2016-10",
+           "credit_card",
            208
           ],
           [
-           "credit_card",
-           "2016-12",
-           1
-          ],
-          [
-           "credit_card",
-           "2017-01",
-           541
-          ],
-          [
-           "credit_card",
-           "2017-02",
-           1249
-          ],
-          [
-           "credit_card",
-           "2017-03",
-           1901
-          ],
-          [
-           "credit_card",
-           "2017-04",
-           1761
-          ],
-          [
-           "credit_card",
-           "2017-05",
-           2714
-          ],
-          [
-           "credit_card",
-           "2017-06",
-           2362
-          ],
-          [
-           "credit_card",
-           "2017-07",
-           2960
-          ],
-          [
-           "credit_card",
-           "2017-08",
-           3174
-          ],
-          [
-           "credit_card",
-           "2017-09",
-           3175
-          ],
-          [
-           "credit_card",
-           "2017-10",
-           3402
-          ],
-          [
-           "credit_card",
-           "2017-11",
-           5686
-          ],
-          [
-           "credit_card",
-           "2017-12",
-           4232
-          ],
-          [
-           "credit_card",
-           "2018-01",
-           5360
-          ],
-          [
-           "credit_card",
-           "2018-02",
-           5096
-          ],
-          [
-           "credit_card",
-           "2018-03",
-           5509
-          ],
-          [
-           "credit_card",
-           "2018-04",
-           5327
-          ],
-          [
-           "credit_card",
-           "2018-05",
-           5376
-          ],
-          [
-           "credit_card",
-           "2018-06",
-           4743
-          ],
-          [
-           "credit_card",
-           "2018-07",
-           4644
-          ],
-          [
-           "credit_card",
-           "2018-08",
-           4883
-          ],
-          [
-           "boleto",
            "2016-10",
+           "boleto",
            51
           ],
           [
-           "boleto",
-           "2017-01",
-           188
-          ],
-          [
-           "boleto",
-           "2017-02",
-           371
-          ],
-          [
-           "boleto",
-           "2017-03",
-           565
-          ],
-          [
-           "boleto",
-           "2017-04",
-           474
-          ],
-          [
-           "boleto",
-           "2017-05",
-           740
-          ],
-          [
-           "boleto",
-           "2017-06",
-           689
-          ],
-          [
-           "boleto",
-           "2017-07",
-           811
-          ],
-          [
-           "boleto",
-           "2017-08",
-           902
-          ],
-          [
-           "boleto",
-           "2017-09",
-           868
-          ],
-          [
-           "boleto",
-           "2017-10",
-           955
-          ],
-          [
-           "boleto",
-           "2017-11",
-           1445
-          ],
-          [
-           "boleto",
-           "2017-12",
-           1134
-          ],
-          [
-           "boleto",
-           "2018-01",
-           1473
-          ],
-          [
-           "boleto",
-           "2018-02",
-           1294
-          ],
-          [
-           "boleto",
-           "2018-03",
-           1316
-          ],
-          [
-           "boleto",
-           "2018-04",
-           1265
-          ],
-          [
-           "boleto",
-           "2018-05",
-           1242
-          ],
-          [
-           "boleto",
-           "2018-06",
-           1089
-          ],
-          [
-           "boleto",
-           "2018-07",
-           1200
-          ],
-          [
-           "boleto",
-           "2018-08",
-           1119
-          ],
-          [
-           "voucher",
            "2016-10",
+           "voucher",
            9
           ],
           [
-           "voucher",
-           "2017-01",
-           32
-          ],
-          [
-           "voucher",
-           "2017-02",
-           63
-          ],
-          [
-           "voucher",
-           "2017-03",
-           120
-          ],
-          [
-           "voucher",
-           "2017-04",
-           107
-          ],
-          [
-           "voucher",
-           "2017-05",
-           168
-          ],
-          [
-           "voucher",
-           "2017-06",
-           140
-          ],
-          [
-           "voucher",
-           "2017-07",
-           193
-          ],
-          [
-           "voucher",
-           "2017-08",
-           189
-          ],
-          [
-           "voucher",
-           "2017-09",
-           171
-          ],
-          [
-           "voucher",
-           "2017-10",
-           196
-          ],
-          [
-           "voucher",
-           "2017-11",
-           257
-          ],
-          [
-           "voucher",
-           "2017-12",
-           214
-          ],
-          [
-           "voucher",
-           "2018-01",
-           292
-          ],
-          [
-           "voucher",
-           "2018-02",
-           214
-          ],
-          [
-           "voucher",
-           "2018-03",
-           264
-          ],
-          [
-           "voucher",
-           "2018-04",
-           235
-          ],
-          [
-           "voucher",
-           "2018-05",
-           199
-          ],
-          [
-           "voucher",
-           "2018-06",
-           228
-          ],
-          [
-           "voucher",
-           "2018-07",
-           209
-          ],
-          [
-           "voucher",
-           "2018-08",
-           179
-          ],
-          [
-           "debit_card",
            "2016-10",
+           "debit_card",
            2
           ],
           [
-           "debit_card",
-           "2017-01",
-           9
+           "2016-11",
+           "(데이터 없음)",
+           0
           ],
           [
-           "debit_card",
-           "2017-02",
-           13
-          ],
-          [
-           "debit_card",
-           "2017-03",
-           30
-          ],
-          [
-           "debit_card",
-           "2017-04",
-           25
-          ],
-          [
-           "debit_card",
-           "2017-05",
-           29
-          ],
-          [
-           "debit_card",
-           "2017-06",
-           26
-          ],
-          [
-           "debit_card",
-           "2017-07",
-           20
-          ],
-          [
-           "debit_card",
-           "2017-08",
-           33
-          ],
-          [
-           "debit_card",
-           "2017-09",
-           43
-          ],
-          [
-           "debit_card",
-           "2017-10",
-           51
-          ],
-          [
-           "debit_card",
-           "2017-11",
-           65
-          ],
-          [
-           "debit_card",
-           "2017-12",
-           62
-          ],
-          [
-           "debit_card",
-           "2018-01",
-           109
-          ],
-          [
-           "debit_card",
-           "2018-02",
-           68
-          ],
-          [
-           "debit_card",
-           "2018-03",
-           74
-          ],
-          [
-           "debit_card",
-           "2018-04",
-           94
-          ],
-          [
-           "debit_card",
-           "2018-05",
-           49
-          ],
-          [
-           "debit_card",
-           "2018-06",
-           179
-          ],
-          [
-           "debit_card",
-           "2018-07",
-           234
-          ],
-          [
-           "debit_card",
-           "2018-08",
-           270
-          ],
-          [
-           "결제 기록 없음",
-           "2016-09",
+           "2016-12",
+           "credit_card",
            1
           ],
           [
-           "(데이터 없음)",
-           "2016-11",
-           0
+           "2017-01",
+           "credit_card",
+           541
+          ],
+          [
+           "2017-01",
+           "boleto",
+           188
+          ],
+          [
+           "2017-01",
+           "voucher",
+           32
+          ],
+          [
+           "2017-01",
+           "debit_card",
+           9
+          ],
+          [
+           "2017-02",
+           "credit_card",
+           1249
+          ],
+          [
+           "2017-02",
+           "boleto",
+           371
+          ],
+          [
+           "2017-02",
+           "voucher",
+           63
+          ],
+          [
+           "2017-02",
+           "debit_card",
+           13
+          ],
+          [
+           "2017-03",
+           "credit_card",
+           1901
+          ],
+          [
+           "2017-03",
+           "boleto",
+           565
+          ],
+          [
+           "2017-03",
+           "voucher",
+           120
+          ],
+          [
+           "2017-03",
+           "debit_card",
+           30
+          ],
+          [
+           "2017-04",
+           "credit_card",
+           1761
+          ],
+          [
+           "2017-04",
+           "boleto",
+           474
+          ],
+          [
+           "2017-04",
+           "voucher",
+           107
+          ],
+          [
+           "2017-04",
+           "debit_card",
+           25
+          ],
+          [
+           "2017-05",
+           "credit_card",
+           2714
+          ],
+          [
+           "2017-05",
+           "boleto",
+           740
+          ],
+          [
+           "2017-05",
+           "voucher",
+           168
+          ],
+          [
+           "2017-05",
+           "debit_card",
+           29
+          ],
+          [
+           "2017-06",
+           "credit_card",
+           2362
+          ],
+          [
+           "2017-06",
+           "boleto",
+           689
+          ],
+          [
+           "2017-06",
+           "voucher",
+           140
+          ],
+          [
+           "2017-06",
+           "debit_card",
+           26
+          ],
+          [
+           "2017-07",
+           "credit_card",
+           2960
+          ],
+          [
+           "2017-07",
+           "boleto",
+           811
+          ],
+          [
+           "2017-07",
+           "voucher",
+           193
+          ],
+          [
+           "2017-07",
+           "debit_card",
+           20
+          ],
+          [
+           "2017-08",
+           "credit_card",
+           3174
+          ],
+          [
+           "2017-08",
+           "boleto",
+           902
+          ],
+          [
+           "2017-08",
+           "voucher",
+           189
+          ],
+          [
+           "2017-08",
+           "debit_card",
+           33
+          ],
+          [
+           "2017-09",
+           "credit_card",
+           3175
+          ],
+          [
+           "2017-09",
+           "boleto",
+           868
+          ],
+          [
+           "2017-09",
+           "voucher",
+           171
+          ],
+          [
+           "2017-09",
+           "debit_card",
+           43
+          ],
+          [
+           "2017-10",
+           "credit_card",
+           3402
+          ],
+          [
+           "2017-10",
+           "boleto",
+           955
+          ],
+          [
+           "2017-10",
+           "voucher",
+           196
+          ],
+          [
+           "2017-10",
+           "debit_card",
+           51
+          ],
+          [
+           "2017-11",
+           "credit_card",
+           5686
+          ],
+          [
+           "2017-11",
+           "boleto",
+           1445
+          ],
+          [
+           "2017-11",
+           "voucher",
+           257
+          ],
+          [
+           "2017-11",
+           "debit_card",
+           65
+          ],
+          [
+           "2017-12",
+           "credit_card",
+           4232
+          ],
+          [
+           "2017-12",
+           "boleto",
+           1134
+          ],
+          [
+           "2017-12",
+           "voucher",
+           214
+          ],
+          [
+           "2017-12",
+           "debit_card",
+           62
+          ],
+          [
+           "2018-01",
+           "credit_card",
+           5360
+          ],
+          [
+           "2018-01",
+           "boleto",
+           1473
+          ],
+          [
+           "2018-01",
+           "voucher",
+           292
+          ],
+          [
+           "2018-01",
+           "debit_card",
+           109
+          ],
+          [
+           "2018-02",
+           "credit_card",
+           5096
+          ],
+          [
+           "2018-02",
+           "boleto",
+           1294
+          ],
+          [
+           "2018-02",
+           "voucher",
+           214
+          ],
+          [
+           "2018-02",
+           "debit_card",
+           68
+          ],
+          [
+           "2018-03",
+           "credit_card",
+           5509
+          ],
+          [
+           "2018-03",
+           "boleto",
+           1316
+          ],
+          [
+           "2018-03",
+           "voucher",
+           264
+          ],
+          [
+           "2018-03",
+           "debit_card",
+           74
+          ],
+          [
+           "2018-04",
+           "credit_card",
+           5327
+          ],
+          [
+           "2018-04",
+           "boleto",
+           1265
+          ],
+          [
+           "2018-04",
+           "voucher",
+           235
+          ],
+          [
+           "2018-04",
+           "debit_card",
+           94
+          ],
+          [
+           "2018-05",
+           "credit_card",
+           5376
+          ],
+          [
+           "2018-05",
+           "boleto",
+           1242
+          ],
+          [
+           "2018-05",
+           "voucher",
+           199
+          ],
+          [
+           "2018-05",
+           "debit_card",
+           49
+          ],
+          [
+           "2018-06",
+           "credit_card",
+           4743
+          ],
+          [
+           "2018-06",
+           "boleto",
+           1089
+          ],
+          [
+           "2018-06",
+           "voucher",
+           228
+          ],
+          [
+           "2018-06",
+           "debit_card",
+           179
+          ],
+          [
+           "2018-07",
+           "credit_card",
+           4644
+          ],
+          [
+           "2018-07",
+           "boleto",
+           1200
+          ],
+          [
+           "2018-07",
+           "voucher",
+           209
+          ],
+          [
+           "2018-07",
+           "debit_card",
+           234
+          ],
+          [
+           "2018-08",
+           "credit_card",
+           4883
+          ],
+          [
+           "2018-08",
+           "boleto",
+           1119
+          ],
+          [
+           "2018-08",
+           "voucher",
+           179
+          ],
+          [
+           "2018-08",
+           "debit_card",
+           270
           ]
          ]
         },
@@ -2035,31 +2035,31 @@
          },
          {
           "key": "c1",
-          "label": "credit_card",
+          "label": "결제 기록 없음",
           "format": "number",
           "tones": {}
          },
          {
           "key": "c2",
-          "label": "boleto",
+          "label": "credit_card",
           "format": "number",
           "tones": {}
          },
          {
           "key": "c3",
-          "label": "voucher",
+          "label": "boleto",
           "format": "number",
           "tones": {}
          },
          {
           "key": "c4",
-          "label": "debit_card",
+          "label": "voucher",
           "format": "number",
           "tones": {}
          },
          {
           "key": "c5",
-          "label": "결제 기록 없음",
+          "label": "debit_card",
           "format": "number",
           "tones": {}
          }
@@ -2067,19 +2067,19 @@
         "rows": [
          {
           "c0": "2016-09",
-          "c1": null,
+          "c1": 1,
           "c2": null,
           "c3": null,
           "c4": null,
-          "c5": 1
+          "c5": null
          },
          {
           "c0": "2016-10",
-          "c1": 208,
-          "c2": 51,
-          "c3": 9,
-          "c4": 2,
-          "c5": null
+          "c1": null,
+          "c2": 208,
+          "c3": 51,
+          "c4": 9,
+          "c5": 2
          },
          {
           "c0": "2016-11",
@@ -2091,171 +2091,171 @@
          },
          {
           "c0": "2016-12",
-          "c1": 1,
-          "c2": null,
+          "c1": null,
+          "c2": 1,
           "c3": null,
           "c4": null,
           "c5": null
          },
          {
           "c0": "2017-01",
-          "c1": 541,
-          "c2": 188,
-          "c3": 32,
-          "c4": 9,
-          "c5": null
+          "c1": null,
+          "c2": 541,
+          "c3": 188,
+          "c4": 32,
+          "c5": 9
          },
          {
           "c0": "2017-02",
-          "c1": 1249,
-          "c2": 371,
-          "c3": 63,
-          "c4": 13,
-          "c5": null
+          "c1": null,
+          "c2": 1249,
+          "c3": 371,
+          "c4": 63,
+          "c5": 13
          },
          {
           "c0": "2017-03",
-          "c1": 1901,
-          "c2": 565,
-          "c3": 120,
-          "c4": 30,
-          "c5": null
+          "c1": null,
+          "c2": 1901,
+          "c3": 565,
+          "c4": 120,
+          "c5": 30
          },
          {
           "c0": "2017-04",
-          "c1": 1761,
-          "c2": 474,
-          "c3": 107,
-          "c4": 25,
-          "c5": null
+          "c1": null,
+          "c2": 1761,
+          "c3": 474,
+          "c4": 107,
+          "c5": 25
          },
          {
           "c0": "2017-05",
-          "c1": 2714,
-          "c2": 740,
-          "c3": 168,
-          "c4": 29,
-          "c5": null
+          "c1": null,
+          "c2": 2714,
+          "c3": 740,
+          "c4": 168,
+          "c5": 29
          },
          {
           "c0": "2017-06",
-          "c1": 2362,
-          "c2": 689,
-          "c3": 140,
-          "c4": 26,
-          "c5": null
+          "c1": null,
+          "c2": 2362,
+          "c3": 689,
+          "c4": 140,
+          "c5": 26
          },
          {
           "c0": "2017-07",
-          "c1": 2960,
-          "c2": 811,
-          "c3": 193,
-          "c4": 20,
-          "c5": null
+          "c1": null,
+          "c2": 2960,
+          "c3": 811,
+          "c4": 193,
+          "c5": 20
          },
          {
           "c0": "2017-08",
-          "c1": 3174,
-          "c2": 902,
-          "c3": 189,
-          "c4": 33,
-          "c5": null
+          "c1": null,
+          "c2": 3174,
+          "c3": 902,
+          "c4": 189,
+          "c5": 33
          },
          {
           "c0": "2017-09",
-          "c1": 3175,
-          "c2": 868,
-          "c3": 171,
-          "c4": 43,
-          "c5": null
+          "c1": null,
+          "c2": 3175,
+          "c3": 868,
+          "c4": 171,
+          "c5": 43
          },
          {
           "c0": "2017-10",
-          "c1": 3402,
-          "c2": 955,
-          "c3": 196,
-          "c4": 51,
-          "c5": null
+          "c1": null,
+          "c2": 3402,
+          "c3": 955,
+          "c4": 196,
+          "c5": 51
          },
          {
           "c0": "2017-11",
-          "c1": 5686,
-          "c2": 1445,
-          "c3": 257,
-          "c4": 65,
-          "c5": null
+          "c1": null,
+          "c2": 5686,
+          "c3": 1445,
+          "c4": 257,
+          "c5": 65
          },
          {
           "c0": "2017-12",
-          "c1": 4232,
-          "c2": 1134,
-          "c3": 214,
-          "c4": 62,
-          "c5": null
+          "c1": null,
+          "c2": 4232,
+          "c3": 1134,
+          "c4": 214,
+          "c5": 62
          },
          {
           "c0": "2018-01",
-          "c1": 5360,
-          "c2": 1473,
-          "c3": 292,
-          "c4": 109,
-          "c5": null
+          "c1": null,
+          "c2": 5360,
+          "c3": 1473,
+          "c4": 292,
+          "c5": 109
          },
          {
           "c0": "2018-02",
-          "c1": 5096,
-          "c2": 1294,
-          "c3": 214,
-          "c4": 68,
-          "c5": null
+          "c1": null,
+          "c2": 5096,
+          "c3": 1294,
+          "c4": 214,
+          "c5": 68
          },
          {
           "c0": "2018-03",
-          "c1": 5509,
-          "c2": 1316,
-          "c3": 264,
-          "c4": 74,
-          "c5": null
+          "c1": null,
+          "c2": 5509,
+          "c3": 1316,
+          "c4": 264,
+          "c5": 74
          },
          {
           "c0": "2018-04",
-          "c1": 5327,
-          "c2": 1265,
-          "c3": 235,
-          "c4": 94,
-          "c5": null
+          "c1": null,
+          "c2": 5327,
+          "c3": 1265,
+          "c4": 235,
+          "c5": 94
          },
          {
           "c0": "2018-05",
-          "c1": 5376,
-          "c2": 1242,
-          "c3": 199,
-          "c4": 49,
-          "c5": null
+          "c1": null,
+          "c2": 5376,
+          "c3": 1242,
+          "c4": 199,
+          "c5": 49
          },
          {
           "c0": "2018-06",
-          "c1": 4743,
-          "c2": 1089,
-          "c3": 228,
-          "c4": 179,
-          "c5": null
+          "c1": null,
+          "c2": 4743,
+          "c3": 1089,
+          "c4": 228,
+          "c5": 179
          },
          {
           "c0": "2018-07",
-          "c1": 4644,
-          "c2": 1200,
-          "c3": 209,
-          "c4": 234,
-          "c5": null
+          "c1": null,
+          "c2": 4644,
+          "c3": 1200,
+          "c4": 209,
+          "c5": 234
          },
          {
           "c0": "2018-08",
-          "c1": 4883,
-          "c2": 1119,
-          "c3": 179,
-          "c4": 270,
-          "c5": null
+          "c1": null,
+          "c2": 4883,
+          "c3": 1119,
+          "c4": 179,
+          "c5": 270
          }
         ],
         "total": null
@@ -2285,13 +2285,13 @@
         "id": "sql",
         "component": "CodeBlock",
         "language": "SQL",
-        "code": "WITH a0 AS (\n  SELECT\n    CASE WHEN t1.order_id IS NULL THEN '결제 기록 없음' ELSE t1.payment_type END AS \"payment_type\",\n    CAST(DATE_TRUNC('MONTH', t0.purchased_at) AS DATE) AS \"purchase_date\",\n    COUNT(DISTINCT t0.order_id) AS \"__value\"\n  FROM gold.fact_orders AS t0\n  LEFT JOIN gold.fact_payments AS t1\n    ON t0.order_id = t1.order_id\n  WHERE\n    t0.order_status = 'delivered'\n  GROUP BY\n    1,\n    2\n), shown AS (\n  SELECT\n    \"payment_type\",\n    \"purchase_date\"\n  FROM a0\n), keys AS (\n  SELECT\n    \"payment_type\",\n    \"purchase_date\",\n    FALSE AS \"__is_empty\"\n  FROM shown\n  UNION ALL\n  SELECT\n    '(데이터 없음)' AS \"payment_type\",\n    \"purchase_date\" AS \"purchase_date\",\n    TRUE AS \"__is_empty\"\n  FROM (\n    SELECT\n      CAST(DATE_TRUNC('MONTH', t0.purchased_at) AS DATE) AS \"purchase_date\"\n    FROM (\n      SELECT\n        UNNEST(GENERATE_SERIES(first, last, INTERVAL '1' DAY)) AS purchased_at\n      FROM (\n        SELECT\n          MIN(\"purchase_date\") AS first,\n          MAX(\"purchase_date\") AS last\n        FROM shown\n      ) AS bounds\n    ) AS t0\n    EXCEPT\n    SELECT\n      \"purchase_date\"\n    FROM shown\n  ) AS empty_periods\n)\nSELECT\n  \"keys\".\"payment_type\",\n  \"keys\".\"purchase_date\",\n  COALESCE(\"a0\".\"__value\", 0) AS \"order_count\"\nFROM keys\nLEFT JOIN a0\n  ON \"keys\".\"payment_type\" IS NOT DISTINCT FROM \"a0\".\"payment_type\"\n  AND \"keys\".\"purchase_date\" IS NOT DISTINCT FROM \"a0\".\"purchase_date\""
+        "code": "WITH a0 AS (\n  SELECT\n    CAST(DATE_TRUNC('MONTH', t0.purchased_at) AS DATE) AS \"purchase_date\",\n    CASE WHEN t1.order_id IS NULL THEN '결제 기록 없음' ELSE t1.payment_type END AS \"payment_type\",\n    COUNT(DISTINCT t0.order_id) AS \"__value\"\n  FROM gold.fact_orders AS t0\n  LEFT JOIN gold.fact_payments AS t1\n    ON t0.order_id = t1.order_id\n  WHERE\n    t0.order_status = 'delivered'\n  GROUP BY\n    1,\n    2\n), shown AS (\n  SELECT\n    \"purchase_date\",\n    \"payment_type\"\n  FROM a0\n), keys AS (\n  SELECT\n    \"purchase_date\",\n    \"payment_type\",\n    FALSE AS \"__is_empty\"\n  FROM shown\n  UNION ALL\n  SELECT\n    \"purchase_date\" AS \"purchase_date\",\n    '(데이터 없음)' AS \"payment_type\",\n    TRUE AS \"__is_empty\"\n  FROM (\n    SELECT\n      CAST(DATE_TRUNC('MONTH', t0.purchased_at) AS DATE) AS \"purchase_date\"\n    FROM (\n      SELECT\n        UNNEST(GENERATE_SERIES(first, last, INTERVAL '1' DAY)) AS purchased_at\n      FROM (\n        SELECT\n          MIN(\"purchase_date\") AS first,\n          MAX(\"purchase_date\") AS last\n        FROM shown\n      ) AS bounds\n    ) AS t0\n    EXCEPT\n    SELECT\n      \"purchase_date\"\n    FROM shown\n  ) AS empty_periods\n)\nSELECT\n  \"keys\".\"purchase_date\",\n  \"keys\".\"payment_type\",\n  COALESCE(\"a0\".\"__value\", 0) AS \"order_count\"\nFROM keys\nLEFT JOIN a0\n  ON \"keys\".\"purchase_date\" IS NOT DISTINCT FROM \"a0\".\"purchase_date\"\n  AND \"keys\".\"payment_type\" IS NOT DISTINCT FROM \"a0\".\"payment_type\""
        },
        {
         "id": "ir",
         "component": "CodeBlock",
         "language": "JSON",
-        "code": "{\n  \"metrics\": [\n    {\n      \"id\": \"order_count\"\n    }\n  ],\n  \"dimensions\": [\n    {\n      \"id\": \"payment_type\"\n    },\n    {\n      \"id\": \"purchase_date\",\n      \"grain\": \"month\"\n    }\n  ]\n}"
+        "code": "{\n  \"metrics\": [\n    {\n      \"id\": \"order_count\"\n    }\n  ],\n  \"dimensions\": [\n    {\n      \"id\": \"purchase_date\",\n      \"grain\": \"month\"\n    },\n    {\n      \"id\": \"payment_type\"\n    }\n  ]\n}"
        }
       ],
       "dataModel": {}
@@ -2304,12 +2304,12 @@
   "question": "단골 고객은 몇 명이야?",
   "reply": {
    "kind": "clarify",
-   "dialog": "W3sicXVlc3Rpb24iOiLri6jqs6gg6rOg6rCd7J2AIOuqhyDrqoXsnbTslbw_IiwidGV4dCI6ImBgYGpzb25cbntcbiAgXCJraW5kXCI6IFwiY2xhcmlmeVwiLFxuICBcInRlcm1zXCI6IFtcbiAgICB7XG4gICAgICBcInNvdXJjZVwiOiBcImdsb3NzYXJ5XCIsXG4gICAgICBcInRlcm1cIjogXCLri6jqs6hcIlxuICAgIH1cbiAgXVxufVxuYGBgIn1d.8d60a85ad985442ccdd01fb194ebfb04c7bb51cf6c96ce48ed7f83f946cb61c1",
+   "dialog": "W3sicXVlc3Rpb24iOiLri6jqs6gg6rOg6rCd7J2AIOuqhyDrqoXsnbTslbw_IiwidGV4dCI6ImBgYGpzb25cbntcbiAgXCJraW5kXCI6IFwiY2xhcmlmeVwiLFxuICBcInRlcm1zXCI6IFtcbiAgICB7XG4gICAgICBcInNvdXJjZVwiOiBcImdsb3NzYXJ5XCIsXG4gICAgICBcInRlcm1cIjogXCLri6jqs6hcIlxuICAgIH1cbiAgXVxufVxuYGBgIn1d.a4e19ca735366481ba2fe66d328e2135eac934904279fd13f76560ce6bf0bfea",
    "screen": [
     {
      "version": "1.0",
      "createSurface": {
-      "surfaceId": "answer_a90bec5900be4b7e8227af67f833845e",
+      "surfaceId": "answer_3c938ed269fa42cbb93c5e4a5f101281",
       "catalogId": "https://github.com/buzziru/olist-ontology-text-to-sql/web/catalog/v1",
       "components": [
        {

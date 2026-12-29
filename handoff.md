@@ -126,7 +126,9 @@ PR 92 "답과 화면", PR 93 "서버" 병합됨(2026-12-29). 소유자가 할 �
 
 ### 4. BigQuery 연동
 
-제안함(승인 전): PR 1은 데이터를 올리고 BigQuery용 SQL의 결과를 DuckDB와 비교, PR 2는 서버 전환. GitHub Actions에서 키 없이 돌린다. 하루 조회량 상한은 실제 조회량을 잰 뒤 정한다.
+PR 1은 데이터를 올리고 BigQuery용 SQL의 결과를 DuckDB와 비교, PR 2는 서버 전환. 하루 조회량 상한은 실제 조회량을 잰 뒤 정한다.
+사용자 결정(2026-12-29): GitHub Actions 대신 서비스 계정 키를 Doppler(`text-to-sql`/`dev`, 이름 `BIGQUERY_KEY`)에 두고 이 세션에서 돌린다. 계정은 `bigquery-worker`, 역할은 `roles/bigquery.user`(자기가 만든 dataset만 다룸). 소유자에게 만드는 명령을 줬고 저장했다는 답을 기다린다.
+키가 저장되면: 세션 환경에 `bigquery.googleapis.com`, `oauth2.googleapis.com` 허용을 요청(update_environment), `scripts/with_llm_keys.sh`처럼 키를 명령에만 넘기는 방법을 만들고, 연결을 확인한 뒤 기준을 적고 시작한다. 계정 만들기는 `deploy/setup.sh`에도 넣는다.
 
 
 아래 배포 계획의 PR 4. 답을 단계로 나눠 보내기는 `docs/plan.md`의 '6단계에서 먼저 확인할 것'에 있다.

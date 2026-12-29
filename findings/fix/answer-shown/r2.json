@@ -1,0 +1,6 @@
+{"task": "fix/answer-shown", "round": 2, "commit": "5971a033285ea7e6533f5e42dc0305e5345e5b49", "date": "2026-12-29",
+ "evaluator": "code-evaluator", "rubric": ".claude/rubrics/code.md",
+ "inputs": ["src/text_to_sql/compiler.py", "src/text_to_sql/roles.py", "src/text_to_sql/screen.py", "src/text_to_sql/values.py", "tests/test_display.py", "tests/test_roles.py", "tests/test_screen.py", "web/src/a2ui-kit/README.md"],
+ "findings": [
+  {"id": "F1", "item": "new", "severity": "should", "file": "src/text_to_sql/service.py", "line": 53, "summary": "Column의 docstring은 zero_within 위치의 차원값이 같은 행이 하나도 없을 때만 빈 값이라고 적는데, 이번 수정으로 _missing은 그런 행이 있어도 값이 모두 비었으면(주문이 없는 2016-11의 월별 비중) 빈 값을 내므로 설명이 바뀐 동작과 어긋난다."}
+ ]}

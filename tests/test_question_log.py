@@ -102,7 +102,7 @@ class Breakable(NamedTuple):
 
 
 @pytest.mark.parametrize(
-    "place", [Breakable(service_module, "_table"), Breakable(screen_module, "_answer")], ids=lambda place: place.name)
+    "place", [Breakable(service_module, "table_of"), Breakable(screen_module, "_answer")], ids=lambda place: place.name)
 def test_question_that_breaks_the_code_is_told_and_kept(
     con: duckdb.DuckDBPyConnection, monkeypatch: pytest.MonkeyPatch, place: Breakable
 ) -> None:

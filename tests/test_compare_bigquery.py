@@ -22,6 +22,11 @@ def test_rows_of_one_value_may_change_places() -> None:
     assert difference([("a", 1.0), ("b", 1.0 + 1e-12)], [("b", 1.0), ("a", 1.0)]) is None
 
 
+@pytest.mark.parametrize("rows", [[("a", 1), ("b", 2)], [("a", Decimal(1)), ("b", Decimal(2))]], ids=["int", "decimal"])
+def test_other_order_of_counts_and_amounts(rows: list[Row]) -> None:
+    assert difference(rows, rows[::-1]) is not None
+
+
 @pytest.mark.parametrize(
     "there",
     [

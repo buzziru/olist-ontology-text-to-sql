@@ -21,12 +21,15 @@ from eval_rows import gold_ir
 from google.api_core.exceptions import GoogleAPICallError
 from google.cloud import bigquery
 from neighbors import neighbors
+from sqlglot import exp
 from sqlglot.errors import UnsupportedError
 
+from text_to_sql.aggregate import DIALECT
+from text_to_sql.bigquery_sql import bigquery_sql
 from text_to_sql.compiler import Compiled, compile_ir
 from text_to_sql.config import DB_PATH
 from text_to_sql.ontology import Ontology, load_ontology
-from text_to_sql.service import MAX_SECONDS, _table
+from text_to_sql.service import MAX_SECONDS, table_of
 from text_to_sql.upload import client_from_environment
 from text_to_sql.validate import Problems, validate
 
@@ -50,7 +53,7 @@ def difference(here: Sequence[Row], there: Sequence[Row]) -> str | None:
     for n, (left, right) in enumerate(zip(here, there, strict=True)):
         if len(left) != len(right) or not all(map(_same, left, right)):
             moved = sorted(map(_key, here)) == sorted(map(_key, there))
-            if moved and all(_same(a, b) for a, b in zip(left, right, strict=True) if isinstance(a, float)):
+            if moved and all(_same(a, b) for a, b in zip(left, right, strict=True) if isinstance(a, int | float | Decimal)):
                 continue
             return f"{n}행{' (순서만 다름)' if moved else ''} {left} / {right}"
     return None
@@ -70,21 +73,30 @@ def _key(row: Row) -> str:
     return repr([float(f"{value:.9g}") if isinstance(value, int | float | Decimal) else _plain(value) for value in row])
 
 
-def compare(client: bigquery.Client, name: str, compiled: Compiled, here: Sequence[Row]) -> Compared:
+def counts_beside(compiled: Compiled) -> list[exp.Expr]:
+    """결과와 함께 알리는, 빠진 대상과 빈 값의 수를 세는 질의."""
+    return [item.query for item in (*compiled.left_out, *compiled.without_values)]
+
+
+def compare(client: bigquery.Client, name: str, compiled: Compiled, here: Sequence[Row], beside: Row) -> Compared:
     started = time.monotonic()
     try:
         job = client.query(compiled.sql("bigquery"), job_config=bigquery.QueryJobConfig(use_query_cache=False))
         there = compiled.shown([row.values() for row in job.result()])[1]
+        seconds = time.monotonic() - started
+        jobs = [client.query(bigquery_sql(query)) for query in counts_beside(compiled)]
+        found = tuple(row.values() for each in jobs for row in each.result())
     except (GoogleAPICallError, UnsupportedError) as error:
         return Compared(name, f"오류 {error}")
-    return Compared(name, difference(here, there), job.total_bytes_billed or 0, time.monotonic() - started)
+    problem = difference(here, there) or (None if found == beside else f"함께 알리는 수 {beside} / {found}")
+    return Compared(name, problem, sum(each.total_bytes_billed or 0 for each in (job, *jobs)), seconds)
 
 
 def neighbors_of(named: Named, con: duckdb.DuckDBPyConnection, ontology: Ontology) -> Iterator[Named]:
     name, raw, before = named
     ir = gold_ir(raw, before, ontology)
     compiled = compile_ir(ir, ontology)
-    table = _table(compiled, con.execute(compiled.sql()).fetchall(), ir, ontology)
+    table = table_of(compiled, con.execute(compiled.sql()).fetchall(), ir, ontology)
     for number, each in enumerate(neighbors(raw, table, ontology)):
         yield f"{name} 이웃 {number} ({each.kind}, {each.changed})", each.ir, before
 
@@ -112,7 +124,9 @@ def main() -> None:
         for name, raw, before in asked:
             compiled = compile_ir(gold_ir(raw, before, ontology), ontology)
             here = compiled.shown(con.execute(compiled.sql()).fetchall())[1]
-            waiting.append(pool.submit(compare, client, name, compiled, here))
+            beside = tuple(
+                row for query in counts_beside(compiled) for row in con.execute(query.sql(dialect=DIALECT)).fetchall())
+            waiting.append(pool.submit(compare, client, name, compiled, here, beside))
         found = [item.result() for item in waiting]
     for item in found:
         if item.problem:

@@ -227,7 +227,7 @@ class Service:
         match response:
             case Answer():
                 compiled = compile_ir(response.ir, self.ontology)
-                table = _table(compiled, self._run(compiled.sql()), response.ir, self.ontology)
+                table = table_of(compiled, self._run(compiled.sql()), response.ir, self.ontology)
                 cut = f"결과가 {table.row_count:,}행이라 앞의 {MAX_ROWS:,}행만 보인다."
                 return Answered(
                     dialog=dialog,
@@ -267,7 +267,7 @@ class Service:
                 yield TermToClarify(term=item.term, question=item.question, options=item.options)
 
 
-def _table(compiled: Compiled, found: Sequence[tuple[object, ...]], ir: IR, ontology: Ontology) -> Table:
+def table_of(compiled: Compiled, found: Sequence[tuple[object, ...]], ir: IR, ontology: Ontology) -> Table:
     names, _ = compiled.shown(found)
     titles, rows = compiled.displayed(found)
     keys = len(names) - len(compiled.column_displays(len(names)))

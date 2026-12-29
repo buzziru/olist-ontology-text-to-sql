@@ -1,11 +1,11 @@
 """컴파일한 질의를 BigQuery의 SQL로 적기. 실행한 결과는 `scripts/compare_bigquery.py`가 DuckDB와 견준다."""
 
 from collections.abc import Iterator
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 import pytest
 import sqlglot
-from compare_bigquery import is_answered
+from compare_bigquery import counts_beside, is_answered
 from compiled_snapshot import irs
 from eval_rows import gold_ir
 from rule_sql import LOADED
@@ -15,6 +15,7 @@ from sqlglot.optimizer.scope import traverse_scope
 
 from text_to_sql.bigquery_sql import bigquery_sql
 from text_to_sql.compiler import Compiled, compile_ir
+from text_to_sql.ir import IR
 
 
 @pytest.fixture(scope="module")
@@ -28,18 +29,21 @@ def compiled() -> dict[str, Compiled]:
 def test_every_answer_is_written_for_bigquery(compiled: dict[str, Compiled]) -> None:
     assert compiled
     for each in compiled.values():
-        sqlglot.parse(each.sql("bigquery"), dialect="bigquery")
+        for written in (each.sql("bigquery"), *map(bigquery_sql, counts_beside(each))):
+            sqlglot.parse(written, dialect="bigquery")
 
 
 def rerun_for_each_row(query: exp.Expr) -> Iterator[str]:
     """바깥 행마다 값을 다시 구하는 하위 질의.
 
-    이어진 행이 있는지만 보는 `EXISTS`와, 앞뒤 구매 하나를 찾는 식(`neighbor_purchase`)은 뺀다.
+    이어진 행이 있는지만 보는 `EXISTS`는 조인의 조건에 바깥 컬럼이 있을 때만 낸다. 앞뒤 구매 하나를 찾는
+    식(`neighbor_purchase`)은 뺀다.
     """
     for scope in traverse_scope(query):
         outside = [column for column in scope.external_columns if column.table and column.table not in scope.sources]
-        is_lookup = isinstance(scope.expression.parent, exp.Exists) or "neighbor_purchase" in scope.sources
-        if outside and not is_lookup:
+        if isinstance(scope.expression.parent, exp.Exists):
+            outside = [column for column in outside if isinstance(column.find_ancestor(exp.Join, exp.Select), exp.Join)]
+        if outside and "neighbor_purchase" not in scope.sources:
             yield scope.expression.sql()
 
 
@@ -47,9 +51,30 @@ def test_no_value_is_aggregated_again_for_each_row(compiled: dict[str, Compiled]
     assert not [name for name, each in compiled.items() if any(rerun_for_each_row(each.query))]
 
 
-def test_a_value_aggregated_for_each_row_is_found() -> None:
-    query = sqlglot.parse_one("SELECT a FROM t WHERE (SELECT SUM(b) FROM u WHERE u.a = t.a) > 1")
-    assert any(rerun_for_each_row(query))
+class Condition(NamedTuple):
+    sql: str
+    is_found: bool
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        pytest.param(Condition("(SELECT SUM(b) FROM u WHERE u.a = t.a) > 1", True), id="value"),
+        pytest.param(
+            Condition("EXISTS (SELECT 1 FROM u LEFT JOIN v ON v.a = t.a WHERE u.a = t.a)", True), id="join_in_exists"),
+        pytest.param(
+            Condition("EXISTS (SELECT 1 FROM u LEFT JOIN v ON v.a = u.a WHERE u.a = t.a)", False), id="exists"),
+    ],
+)
+def test_a_value_aggregated_for_each_row_is_found(case: Condition) -> None:
+    assert any(rerun_for_each_row(sqlglot.parse_one(f"SELECT a FROM t WHERE {case.sql}"))) == case.is_found
+
+
+def test_a_key_copied_into_the_outer_table_is_read_inside() -> None:
+    often: dict[str, Any] = {
+        "kind": "metric", "metric": "order_count", "per": ["customer", "product"], "op": ">=", "value": 3}
+    ir = {"metrics": [{"id": "payment_amount"}], "dimensions": [{"id": "payment_type"}], "filters": [often]}
+    assert not any(rerun_for_each_row(compile_ir(IR.model_validate(ir), LOADED).query))
 
 
 class Written(NamedTuple):
@@ -61,15 +86,16 @@ class Written(NamedTuple):
     "case",
     [
         pytest.param(
-            Written("SELECT a / b FROM t", "SELECT CAST(a AS FLOAT64) / b FROM t"), id="numeric_division"),
+            Written("SELECT a / b, a / 3 FROM t", "SELECT CAST(a AS FLOAT64) / NULLIF(b, 0), CAST(a AS FLOAT64) / 3 FROM t"),
+            id="numeric_division"),
         pytest.param(
-            Written("SELECT AVG(a) FROM t", "SELECT (CAST(SUM(a) AS FLOAT64) / NULLIF(COUNT(a), 0)) FROM t"),
+            Written("SELECT AVG(a) FROM t", "SELECT CAST(CAST(SUM(a) AS BIGNUMERIC) / NULLIF(COUNT(a), 0) AS FLOAT64) FROM t"),
             id="average"),
         pytest.param(
             Written(
                 "SELECT AVG(a) OVER (PARTITION BY b) FROM t",
-                "SELECT (CAST(SUM(a) OVER (PARTITION BY b) AS FLOAT64) "
-                "/ NULLIF(COUNT(a) OVER (PARTITION BY b), 0)) FROM t"),
+                "SELECT CAST(CAST(SUM(a) OVER (PARTITION BY b) AS BIGNUMERIC) "
+                "/ NULLIF(COUNT(a) OVER (PARTITION BY b), 0) AS FLOAT64) FROM t"),
             id="average_in_window"),
         pytest.param(
             Written("SELECT COUNT(DISTINCT (a, b)) FROM t", "SELECT COUNT(DISTINCT TO_JSON_STRING((a, b))) FROM t"),
@@ -102,8 +128,11 @@ class Written(NamedTuple):
         pytest.param(
             Written(
                 'SELECT "매출" AS "Sales" FROM (SELECT 1 AS "매출", 2 AS sales)',
-                "SELECT `__name0` AS `Sales` FROM (SELECT 1 AS `__name0`, 2 AS __name1)"),
+                "SELECT `__name1` AS `__name0` FROM (SELECT 1 AS `__name1`, 2 AS sales)"),
             id="names"),
+        pytest.param(
+            Written('SELECT SUM(price) AS "Price" FROM t', "SELECT SUM(price) AS `__name0` FROM t"),
+            id="name_like_a_column"),
     ],
 )
 def test_expressions_that_mean_something_else(case: Written) -> None:

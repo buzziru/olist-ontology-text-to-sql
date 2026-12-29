@@ -22,10 +22,12 @@ def bigquery_sql(query: exp.Expr) -> str:
     percentiles = list(query.find_all(exp.Median, exp.PercentileCont))
     for node in percentiles:
         node.replace(_percentile(node))
-    for node in list(query.find_all(exp.Avg)):
-        _divide_sum(node)
     for node in list(query.find_all(exp.Div)):
         node.set("this", _float(node.this))
+        if not isinstance(node.expression, exp.Literal | exp.Nullif):
+            node.set("expression", exp.Nullif(this=node.expression.copy(), expression=exp.Literal.number(0)))
+    for node in list(query.find_all(exp.Avg)):
+        _divide_sum(node)
     for node in list(query.find_all(exp.Distinct)):
         for item in list(node.find_all(exp.Tuple)):
             item.replace(_as_text(item.copy()))
@@ -50,13 +52,17 @@ def _float(value: exp.Expr) -> exp.Expr:
 
 
 def _divide_sum(average: exp.Avg) -> None:
-    """BigQuery의 `AVG`는 끝자리가 어긋나, 평균이 4.5인 것을 4.5 이상에서 빠뜨린다. 합을 개수로 나눈다."""
+    """BigQuery의 `AVG`는 끝자리가 어긋나, 평균이 4.5인 것을 4.5 이상에서 빠뜨린다. 합을 개수로 나눈다.
+
+    금액의 합을 FLOAT64로 바꿔 나눠도 99.90 셋의 평균이 99.9에 못 미치므로, 십진수로 나눈 뒤에 바꾼다.
+    """
     window = average.parent if isinstance(average.parent, exp.Window) else None
     total, count = (function(this=average.this.copy()) for function in (exp.Sum, exp.Count))
     if window is not None:
         total, count = (exp.Window(**{**window.copy().args, "this": part}) for part in (total, count))
     zero = exp.Literal.number(0)
-    (window or average).replace(exp.paren(exp.Div(this=total, expression=exp.Nullif(this=count, expression=zero))))
+    exact = exp.cast(total, exp.DataType.Type.BIGDECIMAL)
+    (window or average).replace(_float(exp.Div(this=exact, expression=exp.Nullif(this=count, expression=zero))))
 
 
 def _as_text(value: exp.Expr) -> exp.Expr:
@@ -102,10 +108,13 @@ def _months(day: exp.Expr) -> exp.Expr:
 
 
 def _rename(query: exp.Expr) -> None:
-    """BigQuery가 이름에 받지 않는 글자가 있거나 대소문자만 다른 이름을 바꾼다."""
-    spelled: dict[str, str] = {}
+    """BigQuery가 이름에 받지 않는 글자가 있거나 대소문자만 다른 이름을 바꾼다. DB의 컬럼은 소문자라 그대로 남는다."""
+    nodes = list(query.find_all(exp.Identifier))
+    kept: dict[str, str] = {}
+    for name in sorted({node.name for node in nodes}, key=lambda name: (name != name.lower(), name)):
+        kept.setdefault(name.lower(), name)
     renamed: dict[str, str] = {}
-    for node in query.find_all(exp.Identifier):
+    for node in nodes:
         name = node.name
-        if not _SAFE_NAME.fullmatch(name) or spelled.setdefault(name.lower(), name) != name:
+        if not _SAFE_NAME.fullmatch(name) or kept[name.lower()] != name:
             node.set("this", renamed.setdefault(name, f"__name{len(renamed)}"))

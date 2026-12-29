@@ -2301,6 +2301,139 @@
   }
  },
  {
+  "question": "결제 수단별 결제 금액은?",
+  "reply": {
+   "kind": "answer",
+   "dialog": "W3sicXVlc3Rpb24iOiLqsrDsoJwg7IiY64uo67OEIOqysOygnCDquIjslaHsnYA_IiwidGV4dCI6ImBgYGpzb25cbntcbiAgXCJraW5kXCI6IFwiYW5zd2VyXCIsXG4gIFwiaXJcIjoge1xuICAgIFwibWV0cmljc1wiOiBbXG4gICAgICB7XG4gICAgICAgIFwiaWRcIjogXCJwYXltZW50X2Ftb3VudFwiXG4gICAgICB9XG4gICAgXSxcbiAgICBcImRpbWVuc2lvbnNcIjogW1xuICAgICAge1xuICAgICAgICBcImlkXCI6IFwicGF5bWVudF90eXBlXCJcbiAgICAgIH1cbiAgICBdLFxuICAgIFwiZmlsdGVyc1wiOiBbXSxcbiAgICBcImhhdmluZ1wiOiBbXSxcbiAgICBcIm9yZGVyX2J5XCI6IFtdLFxuICAgIFwibGltaXRcIjogbnVsbCxcbiAgICBcInRvdGFsc1wiOiBudWxsLFxuICAgIFwic3ByZWFkXCI6IG51bGxcbiAgfVxufVxuYGBgIn1d.ced17c8ea16a0c621342965ce57c615238a084c8941f516445e7c4fc616e2533",
+   "screen": [
+    {
+     "version": "1.0",
+     "createSurface": {
+      "surfaceId": "answer_a5c5f237ce654e2382c1edfcb41e99b0",
+      "catalogId": "https://github.com/buzziru/olist-ontology-text-to-sql/web/catalog/v1",
+      "components": [
+       {
+        "id": "root",
+        "component": "Stack",
+        "children": [
+         "part_0",
+         "part_1",
+         "part_2",
+         "part_3"
+        ]
+       },
+       {
+        "id": "part_0",
+        "component": "Scope",
+        "basis": [
+         "배송 완료 주문"
+        ],
+        "conditions": []
+       },
+       {
+        "id": "part_1",
+        "component": "Donut",
+        "title": "결제 금액 (헤알)",
+        "unit": "헤알",
+        "slices": [
+         {
+          "label": "credit_card",
+          "value": 12101094.88,
+          "rest": false
+         },
+         {
+          "label": "boleto",
+          "value": 2769932.58,
+          "rest": false
+         },
+         {
+          "label": "voucher",
+          "value": 343013.19,
+          "rest": false
+         },
+         {
+          "label": "debit_card",
+          "value": 208421.12,
+          "rest": false
+         }
+        ],
+        "total": 15422461.770000001
+       },
+       {
+        "id": "part_2",
+        "component": "DataTable",
+        "title": "",
+        "saveAs": "조회 결과",
+        "whole": null,
+        "file": null,
+        "columns": [
+         {
+          "key": "c0",
+          "label": "결제 수단",
+          "format": "text",
+          "tones": {}
+         },
+         {
+          "key": "c1",
+          "label": "결제 금액 (헤알)",
+          "format": "number",
+          "tones": {}
+         }
+        ],
+        "rows": [
+         {
+          "c0": "credit_card",
+          "c1": 12101094.88
+         },
+         {
+          "c0": "boleto",
+          "c1": 2769932.58
+         },
+         {
+          "c0": "voucher",
+          "c1": 343013.19
+         },
+         {
+          "c0": "debit_card",
+          "c1": 208421.12
+         }
+        ],
+        "total": null
+       },
+       {
+        "id": "part_3",
+        "component": "Accordion",
+        "items": [
+         {
+          "title": "실행한 SQL",
+          "child": "sql"
+         },
+         {
+          "title": "LLM이 고른 조회 내용(IR)",
+          "child": "ir"
+         }
+        ]
+       },
+       {
+        "id": "sql",
+        "component": "CodeBlock",
+        "language": "SQL",
+        "code": "SELECT\n  t0.payment_type AS \"payment_type\",\n  SUM(t0.payment_value) AS \"payment_amount\"\nFROM gold.fact_payments AS t0\nWHERE\n  t0.order_status = 'delivered'\nGROUP BY\n  1"
+       },
+       {
+        "id": "ir",
+        "component": "CodeBlock",
+        "language": "JSON",
+        "code": "{\n  \"metrics\": [\n    {\n      \"id\": \"payment_amount\"\n    }\n  ],\n  \"dimensions\": [\n    {\n      \"id\": \"payment_type\"\n    }\n  ]\n}"
+       }
+      ],
+      "dataModel": {}
+     }
+    }
+   ]
+  }
+ },
+ {
   "question": "단골 고객은 몇 명이야?",
   "reply": {
    "kind": "clarify",

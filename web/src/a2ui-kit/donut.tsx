@@ -1,7 +1,7 @@
 'use client';
 
 import {useState} from 'react';
-import {formatNumber} from './format';
+import {formatNumber, formatWithin} from './format';
 import {SaveSvg} from './save-svg';
 
 type Slice = {label: string; value: number; rest: boolean};
@@ -9,6 +9,8 @@ type Slice = {label: string; value: number; rest: boolean};
 const RADIUS = 62;
 const WIDTH = 24;
 const GAP = 2;
+/** 고리 안쪽에 들어가는 글자 수. */
+const HOLE = 10;
 const ROUND = 2 * Math.PI * RADIUS;
 
 /** 0보다 크지만 반올림하면 0이 되는 몫은 `0.1% 미만`으로 적는다. */
@@ -54,7 +56,7 @@ export function Donut({title, unit, slices, total}: {title: string; unit: string
             {name.length > 14 ? `${name.slice(0, 13)}…` : name}
           </text>
           <text x={80} y={92} textAnchor="middle" fill="var(--ink)" fontSize={14} fontWeight={600}>
-            {formatNumber(shown?.value, {unit})}
+            {shown ? formatWithin(HOLE, shown.value, unit) : null}
           </text>
         </svg>
         <table className="min-w-0 text-[13px]">

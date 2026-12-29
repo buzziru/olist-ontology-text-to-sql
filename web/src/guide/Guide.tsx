@@ -1,6 +1,7 @@
 import {useState} from 'react';
 import {formatNumber} from '@/a2ui-kit/format';
 import guide from './guide.json';
+import {Tables} from './Tables';
 
 type Item = {name: string; meaning: string; questions: string[]};
 
@@ -8,7 +9,7 @@ const FIRST = 4;
 
 /** `scripts/save_guide.py`가 뽑아 둔 지표와 기준. 서버가 꺼져 있어도 보인다. */
 export function Guide({onQuestion}: {onQuestion: (question: string) => void}) {
-  const {size, cards} = guide;
+  const {size, cards, cannot, tables} = guide;
   return (
     <section className="guide">
       <h1>물어볼 수 있는 것</h1>
@@ -25,6 +26,16 @@ export function Guide({onQuestion}: {onQuestion: (question: string) => void}) {
           <Topic key={card.title} {...card} onQuestion={onQuestion} />
         ))}
       </div>
+      <h2 className="part">답하지 못하는 것</h2>
+      <ul className="cannot">
+        {cannot.map(line => (
+          <li key={line}>{line}</li>
+        ))}
+      </ul>
+      <details className="tables">
+        <summary>데이터가 담긴 테이블 {tables.length}개와 관계</summary>
+        <Tables tables={tables} />
+      </details>
     </section>
   );
 }

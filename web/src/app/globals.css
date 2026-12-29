@@ -431,6 +431,68 @@ button svg {
   background: var(--hover);
 }
 
+.guide .part {
+  margin: 36px 0 8px;
+  font-size: 17px;
+  font-weight: 650;
+}
+
+.cannot {
+  padding-left: 18px;
+  color: var(--ink-2);
+  list-style: disc;
+}
+
+.cannot li {
+  padding: 2px 0;
+}
+
+.tables {
+  margin-top: 28px;
+}
+
+.tables summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.diagram {
+  margin-top: 16px;
+  overflow-x: auto;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+.diagram svg {
+  width: 100%;
+  min-width: 640px;
+}
+
+.diagram rect {
+  fill: var(--side);
+  stroke: var(--rule);
+}
+
+.diagram path {
+  fill: none;
+  stroke: var(--ink-3);
+}
+
+.diagram text {
+  fill: var(--ink-2);
+  font-size: 12px;
+}
+
+.diagram .table-name {
+  fill: var(--ink);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.diagram p {
+  margin-top: 10px;
+}
+
 .thread {
   flex: 1;
   width: min(760px, 100% - 40px);

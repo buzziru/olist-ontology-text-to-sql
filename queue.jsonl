@@ -1097,3 +1097,4 @@
 {"kind":"round","date":"2026-12-29","at":"2026-12-29T11:33:00.272Z","task":"fix/server-failures","n":2,"counts":[0,0]}
 {"kind":"pr","date":"2026-12-29","at":"2026-12-29T11:33:28.137Z","task":"fix/server-failures","harness":false}
 {"kind":"round","date":"2026-12-29","at":"2026-12-29T12:17:15.042Z","task":"feat/bigquery","n":1,"counts":[5,4]}
+{"kind":"round","date":"2026-12-29","at":"2026-12-29T12:39:14.186Z","task":"feat/bigquery","n":2,"counts":[1,2]}

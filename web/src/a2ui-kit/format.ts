@@ -12,5 +12,11 @@ export function formatNumber(value: unknown, {fixed = false, unit = ''} = {}): s
 
 export const formatTick = (value: number): string => (Math.abs(value) >= 1000 ? COMPACT : NUMBER).format(value);
 
+/** 단위까지 적어 `room` 글자를 넘으면 만, 억으로 줄여 적는다. */
+export function formatWithin(room: number, value: number, unit: string): string {
+  const full = formatNumber(value, {unit});
+  return full.length <= room ? full : `${formatTick(value)}${unit}`;
+}
+
 export const hasFraction = (values: readonly unknown[]): boolean =>
   values.some(value => typeof value === 'number' && !Number.isInteger(value));

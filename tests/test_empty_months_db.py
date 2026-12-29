@@ -284,9 +284,9 @@ class Reached(NamedTuple):
     months: list[int]
 
 
-def since_first(unit: str, op: str, value: int | list[int]) -> Item:
-    elapsed = months()["elapsed"] | {"unit": unit}
-    return {"kind": "dimension", "dimension": {"elapsed": elapsed}, "op": op, "value": value}
+def since_first(unit: str, op: str, value: int | list[int], *, is_backwards: bool = False) -> Item:
+    start, end = ("purchase_date", "first_purchase_date") if is_backwards else ("first_purchase_date", "purchase_date")
+    return {"kind": "dimension", "dimension": {"elapsed": {"start": start, "end": end, "unit": unit}}, "op": op, "value": value}
 
 
 @pytest.mark.parametrize("case", [
@@ -297,6 +297,8 @@ def since_first(unit: str, op: str, value: int | list[int]) -> Item:
              "op": "in", "value": ["2018-01-01", "2018-03-01"]}, [12, 14]),
     Reached({"kind": "dimension", "dimension": {"id": "purchase_date", "grain": "year"},
              "op": "=", "value": "2018-01-01"}, [*range(12, 20)]),
+    Reached(since_first("day", ">=", -90, is_backwards=True), [*range(5)]),
+    Reached(since_first("hour", ">=", -72, is_backwards=True), [0]),
 ])
 def test_only_months_the_condition_can_reach_are_filled(case: Reached, con: duckdb.DuckDBPyConnection) -> None:
     january = between("2017-01-01", "2017-02-01")

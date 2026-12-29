@@ -7,6 +7,7 @@
 - PR 85(공개 화면 연결, 표 겹침, 예시 답, 계획 문서)까지 병합됐다(`main`은 `b048ef1`). 서버와 Vercel에 배포됐다. 열린 PR과 작업 브랜치는 없다.
 - 서버의 공개 주소는 `https://demo-api-845319709726.us-central1.run.app`이다. `main`에서만 배포된다. 꺼진 상태의 첫 응답은 3.6초와 3.9초였다.
 - 웹 화면은 <https://olist-ontology.vercel.app>에 공개됐다. 서버가 이 주소의 요청을 받는 것까지 확인했고, 공개 화면에서 자유 질문은 아직 보내지 않았다(아래 1의 4). Vercel의 PR 미리보기 주소에서는 자유 질문이 되지 않는다.
+- Vercel은 PR이 있는 브랜치만 미리보기를 만들게 했다(Ignored Build Step, 사용자가 설정). `web/`이 없는 `records` 브랜치의 배포가 실패하던 것을 막으려는 것이다.
 - Google Cloud 프로젝트 id는 `olist-ontology`, 데모의 Claude 키는 개발에 쓰는 키와 같은 것(둘 다 사용자 결정).
 - 저장소 이름은 `buzziru/olist-ontology-text-to-sql`이지만 이 클라우드 세션의 `gh api`는 `buzziru/text-to-sql`을 쓴다.
 

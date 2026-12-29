@@ -1,0 +1,13 @@
+{"task": "feat/empty-months", "round": 1, "commit": "6d2d5496d013e8c177a27b7bef85324e19203353", "date": "2026-12-29",
+ "evaluator": "code-evaluator", "rubric": ".claude/rubrics/code.md",
+ "inputs": ["eval/costs.csv", "eval/runs/dev-claude-haiku-5-5-85b53ad-medium-ir-x1.jsonl", "ontology/glossary.yaml", "src/text_to_sql/aggregate.py", "src/text_to_sql/api.py", "src/text_to_sql/compiler.py", "src/text_to_sql/conditions.py", "src/text_to_sql/periods.py", "src/text_to_sql/screen.py", "src/text_to_sql/service.py", "tests/test_api.py", "tests/test_conditions.py", "tests/test_empty_months_db.py", "tests/test_screen.py", "tests/unchanged.py", "web/src/a2ui-kit/README.md", "web/src/a2ui-kit/charts.tsx", "web/src/a2ui-kit/format.test.ts", "web/src/a2ui-kit/format.ts"],
+ "findings": [
+  {"id": "F1", "item": "new", "severity": "must", "file": "src/text_to_sql/compiler.py", "line": 798, "summary": "경과 기간 조건의 단위가 결과 차원의 단위와 다르면(차원은 month, 조건은 full_month < 6이나 day <= 90) 채울 달을 거르지 않아, 조건이 뺀 달이 구매 0으로 나온다."},
+  {"id": "F2", "item": "new", "severity": "must", "file": "src/text_to_sql/compiler.py", "line": 809, "summary": "끝 시점에 건 조건이 이어지지 않는 달을 고르면(purchase_date를 month로 묶어 in [2018-01-01, 2018-03-01]) 첫 달과 마지막 달만 보므로, 그 사이의 조건 밖 달이 0으로 나온다."},
+  {"id": "F3", "item": "new", "severity": "must", "file": "src/text_to_sql/compiler.py", "line": 1241, "summary": "이어 묻기의 from_result가 앞 결과의 경과 개월 열을 가리키면 ResultFilter의 value가 None이라 _is_met이 빈 목록의 IN ()을 만들어, 질의가 멈추거나 채울 달이 모두 빠진다."},
+  {"id": "F4", "item": "new", "severity": "should", "file": ".github/workflows/deploy.yml", "line": 46, "summary": "정규식 가운데의 [a-z0-9-]+가 하이픈까지 받아, 이름이 olist-ontology-로 시작하는 다른 프로젝트의 주소와 olist-ontology-x-ig-pr.vercel.app 같은 주소도 허용하고, 테스트에 이 경우가 없다."},
+  {"id": "F5", "item": "new", "severity": "should", "file": "src/text_to_sql/compiler.py", "line": 803, "summary": "경과 개월 하나로만 나누면 구매가 있던 첫 달과 마지막 달 사이만 채우므로, 같은 코호트 하나를 물어도 앞뒤의 구매 없는 달이 빠져 코호트와 함께 나눈 결과와 행이 다르다."},
+  {"id": "F6", "item": "new", "severity": "should", "file": "src/text_to_sql/compiler.py", "line": 810, "summary": "시작 기간이 분기나 연이고 구매 시점에 기간을 걸면 시작 기간의 첫 달로만 도달 여부를 재므로, 그 기간의 뒤쪽 달에 시작한 고객에게 있을 수 있는 경과 개월이 비었을 때 0으로 채워지지 않는다."},
+  {"id": "F7", "item": "new", "severity": "should", "file": "src/text_to_sql/conditions.py", "line": 264, "summary": "IR과 지표에 같은 시간 차원의 범위가 함께 걸리면 실제로 비교한 기간은 겹치는 부분인데, 화면에는 옮긴 두 범위를 쉼표로 이어 적어 어느 기간과 비교했는지 드러나지 않는다."},
+  {"id": "F8", "item": "R4", "severity": "should", "file": "ontology/glossary.yaml", "line": 44, "summary": "코호트 설명의 예시 '180일 내 재구매율'이 개발용 문항 D47의 표현과 수치 그대로라, 문장과 예시에 평가셋 문항의 표현과 수치를 쓰지 않는다는 ontology/CLAUDE.md의 규칙과 어긋난다."}
+ ]}

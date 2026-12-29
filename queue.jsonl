@@ -1073,3 +1073,5 @@
 {"kind":"round","date":"2026-12-29","at":"2026-12-29T06:06:18.095Z","task":"feat/data-guide","n":1,"counts":[0,4]}
 {"kind":"round","date":"2026-12-29","at":"2026-12-29T06:08:23.810Z","task":"feat/data-guide","n":2,"counts":[0,0]}
 {"kind":"pr","date":"2026-12-29","at":"2026-12-29T06:08:37.815Z","task":"feat/data-guide","harness":false}
+{"kind":"round","date":"2026-12-29","at":"2026-12-29T07:32:43.421Z","task":"feat/empty-months","n":1,"counts":[3,5]}
+{"kind":"round","date":"2026-12-29","at":"2026-12-29T07:33:01.575Z","task":"feat/empty-months","n":1,"counts":[3,5]}

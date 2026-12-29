@@ -8,12 +8,12 @@ from pydantic import Field
 
 Params = dict[str, Annotated[int, Field(strict=True)]]
 Scalar = str | int | float | bool
+NO_DATA = "(데이터 없음)"
 
 
 def is_number(value: object) -> TypeGuard[int | float]:
     """참·거짓은 수로 보지 않는다."""
     return isinstance(value, (int, float)) and not isinstance(value, bool)
-
 
 class Op(StrEnum):
     EQ = "="

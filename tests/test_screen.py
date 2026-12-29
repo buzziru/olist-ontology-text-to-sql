@@ -6,7 +6,6 @@ import duckdb
 import pytest
 from rule_sql import LOADED
 
-from text_to_sql.compiler import NO_DATA
 from text_to_sql.config import DB_PATH
 from text_to_sql.ontology import CategoryDimension
 from text_to_sql.screen import MAX_BARS, MAX_HEATMAP, MAX_STEPS, MAX_TRENDS, TONES, messages
@@ -22,7 +21,7 @@ from text_to_sql.service import (
     Table,
     TermToClarify,
 )
-from text_to_sql.values import Grain
+from text_to_sql.values import NO_DATA, Grain
 
 STATE = Column(title="고객 주(State)", kind="dimension", empty="주 없음")
 MONTH = Column(title="구매 월", kind="dimension", grain=Grain.MONTH)
@@ -67,7 +66,7 @@ def test_one_number_is_a_figure() -> None:
 
 
 def test_periods_are_a_line_in_time_order() -> None:
-    parts = drawn(answered([MONTH, ORDERS], [["2017-02-01", 2], ["2017-01-01", 1], [None, None]]))
+    parts = drawn(answered([MONTH, ORDERS], [["2017-01-01", 1], ["2017-02-01", 2], [None, None]]))
     assert parts["LineChart"]["data"] == [{"x": "2017-01", "y": 1}, {"x": "2017-02", "y": 2}]
     assert cells(parts) == [["2017-01", 1], ["2017-02", 2], ["값 없음", None]]
     assert [column["label"] for column in parts["DataTable"]["columns"]] == ["구매 월", "주문 수 (건)"]
@@ -166,12 +165,6 @@ def test_every_value_with_a_badge_has_a_tone() -> None:
     late = LOADED.dimensions["late_delivery_status"]
     assert isinstance(late, CategoryDimension) and late.labels
     assert TONES["late_delivery_status"].keys() == set(late.labels.values())
-
-
-def test_categories_without_an_asked_order_are_largest_first() -> None:
-    parts = drawn(answered([STATUS, ORDERS], [["canceled", 1], ["delivered", 9]]))
-    assert cells(parts) == [["delivered", 9], ["canceled", 1]]
-    assert [point["x"] for point in parts["BarChart"]["data"]] == ["delivered", "canceled"]
 
 
 def test_weekday_by_hour_is_a_heatmap_in_time_order() -> None:
@@ -337,8 +330,8 @@ def tables(reaction: Reaction) -> list[dict[str, Any]]:
 PAYMENT = Column(title="결제 수단", kind="dimension", dimension="payment.type")
 PAID = Column(title="결제 금액(단위: 헤알)", kind="metric")
 BY_PAYMENT: list[list[Cell]] = [
+    ["credit_card", "2017-01-01", 8], ["credit_card", "2017-02-01", 9],
     ["boleto", "2017-01-01", 3], ["boleto", "2017-02-01", 4],
-    ["credit_card", "2017-02-01", 9], ["credit_card", "2017-01-01", 8],
     ["voucher", "2017-02-01", 1],
 ]
 
@@ -348,6 +341,33 @@ def test_months_go_down_and_categories_across() -> None:
     assert [column["label"] for column in table["columns"]] == ["구매 월", "credit_card", "boleto", "voucher"]
     assert [list(row.values()) for row in table["rows"]] == [["2017-01", 8, 3, None], ["2017-02", 9, 4, 1]]
     assert (table["title"], table["whole"], table["total"]) == ("주문 수 (건) · 결제 수단별", 25, None)
+
+
+class Absent(NamedTuple):
+    zero_within: tuple[int, ...] | None
+    shown: Cell
+
+
+@pytest.mark.parametrize("case", [Absent(None, None), Absent((), 0), Absent((0,), 0), Absent((1,), 0)])
+def test_a_missing_pair_is_zero_only_when_the_metric_counts_or_sums(case: Absent) -> None:
+    metric = ORDERS.model_copy(update={"zero_within": case.zero_within})
+    [table] = tables(answered([PAYMENT, MONTH, metric], BY_PAYMENT))
+    assert list(table["rows"][0].values()) == ["2017-01", 8, 3, case.shown]
+
+
+def test_a_missing_pair_is_the_same_in_the_picture_and_the_table() -> None:
+    states = [STATE.model_copy(update={"title": title}) for title in ("고객 주", "판매자 주")]
+    rows: list[list[Cell]] = [["SP", "SP", 5], ["SP", "RJ", 2], ["RJ", "SP", 3]]
+    parts = drawn(answered([*states, ORDERS.model_copy(update={"zero_within": ()})], rows))
+    assert sorted(value for row in parts["Heatmap"]["values"] for value in row) == [0, 2, 3, 5]
+    assert sorted(value for row in cells(parts) for value in row[1:] if isinstance(value, int)) == [0, 2, 3, 5]
+
+
+def test_a_total_that_is_not_the_sum_of_the_rows_has_another_name() -> None:
+    reaction = answered([PAYMENT, MONTH, ORDERS], BY_PAYMENT, total=[None, None, 20])
+    table = reaction.table.model_copy(update={"total_name": "전체"})
+    [wide] = tables(reaction.model_copy(update={"table": table}))
+    assert (wide["whole"], wide["wholeName"]) == (20, "전체")
 
 
 def test_each_metric_has_its_own_wide_table() -> None:
@@ -437,20 +457,6 @@ def test_chosen_rows_stay_long_because_blanks_would_look_like_no_data(chosen: di
     assert len(table["columns"]) == 3
 
 
-def test_first_rank_comes_first() -> None:
-    rank = Column(title="순위(단위: 위)", kind="metric")
-    state = STATE.model_copy(update={"dimension": "customer_state"})
-    assert cells(drawn(answered([state, rank], [["RJ", 2], ["MG", 3], ["SP", 1]]))) == [["SP", 1], ["RJ", 2], ["MG", 3]]
-
-
-def test_ranges_go_from_low_to_high() -> None:
-    names = ["31 미만", "31 이상 91 미만", "91 이상 181 미만", "181 이상"]
-    gap = Column(title="간격", kind="dimension", empty="기록 없음", names=names)
-    rows: list[list[Cell]] = [["91 이상 181 미만", 4], ["181 이상", 9], [None, 7], ["31 미만", 6], ["31 이상 91 미만", 3]]
-    assert [row[0] for row in cells(drawn(answered([gap, ORDERS], rows)))] == [
-        "31 미만", "31 이상 91 미만", "91 이상 181 미만", "181 이상", "기록 없음"]
-
-
 class InOrder(NamedTuple):
     column: Column
     values: list[Cell]
@@ -473,12 +479,6 @@ def test_wide_table_keeps_the_asked_direction(direction: str, case: InOrder) -> 
     shown = cells(parts)
     headings = [column["label"] for column in parts["DataTable"]["columns"][1:]]
     assert [str(value) for value in asked] in ([str(row[0]) for row in shown], headings)
-
-
-def test_named_values_go_in_their_order() -> None:
-    grade = Column(title="등급", kind="dimension", names=["A", "B", "C"])
-    rows: list[list[Cell]] = [["C", 5], ["A", 1], ["B", 3]]
-    assert [row[0] for row in cells(drawn(answered([grade, ORDERS], rows)))] == ["A", "B", "C"]
 
 
 def test_period_without_data_does_not_add_a_group() -> None:

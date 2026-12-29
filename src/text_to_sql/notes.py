@@ -3,6 +3,7 @@
 import re
 from datetime import date, timedelta
 
+from text_to_sql.adds_up import counts_again, makes_whole
 from text_to_sql.copies import gold_copies
 from text_to_sql.ir import (
     IR,
@@ -18,17 +19,15 @@ from text_to_sql.ir import (
     MetricFilter,
     MetricUse,
     OrderScope,
-    PairDimension,
     PeriodUnit,
-    ResultMetric,
     RunningTotal,
     SegmentFilter,
     Share,
     TimeRangeFilter,
     ValueAggregate,
 )
-from text_to_sql.joins import JoinPlan, dimension_nodes, in_one_order, plan_joins, row_concept, value_dimensions
-from text_to_sql.ontology import AS_OF_DATE, Ontology, RatioMetric, RuleRef, TimeDimension, label_of
+from text_to_sql.joins import JoinPlan, in_one_order, plan_joins, row_concept, value_dimensions
+from text_to_sql.ontology import AS_OF_DATE, Ontology, RuleRef, TimeDimension, label_of
 from text_to_sql.periods import Period, common, is_in, moved_back, periods_of, time_bounds, week_start
 from text_to_sql.validate import looks_beyond_delivered, picks_status, referenced_ids
 from text_to_sql.values import Grain
@@ -116,25 +115,8 @@ def notes_of(ir: IR, titles: dict[str, str], ontology: Ontology) -> list[str]:
     return [
         *_overlap_notes(ir, titles, ontology),
         *(note for notes in kinds for note in notes(ir, ontology)),
-        *_rounded_share_notes(ir),
+        *_rounded_share_notes(ir, ontology),
     ]
-
-
-def counts_again(metric: ResultMetric, ir: IR, ontology: Ontology) -> bool:
-    """한 대상을 결과의 여러 행에서 셀 수 있어, 행마다의 값을 더하면 전체보다 클 수 있는지 본다."""
-    if isinstance(metric, ValueAggregate):
-        counted = {ref.id for ref in value_dimensions(metric, ontology)}
-        rows = metric.split(ir.dimensions)
-        return metric.aggregate == "count_distinct" and any(
-            not isinstance(ref, DimensionRef) or ref.id not in counted for ref in rows
-        )
-    item = ontology.metrics[metric.id]
-    if isinstance(item, RatioMetric):
-        return False
-    if item.aggregation.counts_items and any(isinstance(ref, PairDimension) for ref in ir.dimensions):
-        return True
-    nodes = [node for ref in metric.split(ir.dimensions) for node in dimension_nodes(ref, ontology)]
-    return any(ontology.counts_again(item, node.concept) for node in nodes)
 
 
 def _overlap_notes(ir: IR, titles: dict[str, str], ontology: Ontology) -> list[str]:
@@ -149,15 +131,14 @@ def _overlap_notes(ir: IR, titles: dict[str, str], ontology: Ontology) -> list[s
     return [f"{name}: 한 대상을 여러 행에서 셀 수 있어, 행의 합이 전체보다 클 수 있다." for name in names]
 
 
-def _rounded_share_notes(ir: IR) -> list[str]:
-    """모든 행의 비중을 반올림해 보일 때의 안내. 행을 골라 내면 합이 원래 100%가 아니므로 붙이지 않는다."""
+def _rounded_share_notes(ir: IR, ontology: Ontology) -> list[str]:
+    """행마다의 비중을 더하면 100%인 열을 반올림해 보일 때의 안내."""
     rounds = any(
         metric.calc and isinstance(metric.calc[-1], Share) and metric.display and metric.display.rounds_to is not None
-        for metric in ir.shown_metrics
+        and makes_whole(ir, place, ontology)
+        for place, metric in enumerate(ir.shown_metrics)
     )
-    if not rounds or not ir.dimensions or ir.having or ir.limit:
-        return []
-    return ["비중을 반올림해, 더하면 100%와 조금 다를 수 있다."]
+    return ["비중을 반올림해, 더하면 100%와 조금 다를 수 있다."] if rounds and ir.dimensions else []
 
 
 def _judged_only_notes(ir: IR, ontology: Ontology) -> list[str]:

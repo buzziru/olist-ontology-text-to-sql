@@ -2535,7 +2535,7 @@ def test_share_is_blank_when_its_denominator_is_zero() -> None:
         "dimensions": [STATE, {"id": "payment_type"}], "spread": {"dimension": "payment_type"},
     })
     _, rows = result.shown([("A", "x", None, 1), ("B", "x", 0.4, 1), ("B", "y", 0.6, 2)])
-    assert rows == [("A", None, None), ("B", 0.4, 0.6)]
+    assert rows == [("B", 0.4, 0.6), ("A", None, None)]
 
 
 class SameDayCase(NamedTuple):

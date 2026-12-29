@@ -12,6 +12,7 @@ from typing import Any, Literal
 import duckdb
 from pydantic import BaseModel, Field
 
+from text_to_sql.adds_up import makes_whole
 from text_to_sql.aggregate import DIALECT, ordered_names
 from text_to_sql.ask import Reply, ask
 from text_to_sql.catalog import dimension_values, system_prompt
@@ -25,7 +26,7 @@ from text_to_sql.llm import LLM, InvalidResponse, StoppedEarly, parse
 from text_to_sql.llm_http import APIFailed
 from text_to_sql.ontology import Ontology
 from text_to_sql.response import RESPONSE, Answer, Clarification, GlossaryTerm, Rejection, Response, response_problems
-from text_to_sql.roles import Role, has_mean, is_change, is_signed, makes_whole, role_of
+from text_to_sql.roles import Role, has_mean, is_change, is_signed, role_of
 from text_to_sql.signed import InvalidDialog, Said, read_signed, sign
 from text_to_sql.values import Grain
 
@@ -49,6 +50,8 @@ class Column(BaseModel):
     비교 기간 값, 증감, 누적이라는 뜻이다. `of`는 `columns`에서의 위치다. `makes_whole`이면 모든 행을 더한 값이 전체의
     값이고, `is_change`면 그 값이 비교 기간보다 늘거나 준 양이다. `is_signed`는
     증감률까지 넣어, 부호가 늘고 준 것을 나타낸다는 뜻이다. `has_mean`이면 행끼리 평균한 값도 뜻이 있다.
+    `zero_within`이 있으면 결과에 없는 차원 조합의 값은 0이다. 다만 여기 적힌 위치의 차원값이 같은 행이 하나도 없으면
+    비중의 분모가 없어 빈 값이다.
     """
 
     title: str
@@ -66,6 +69,7 @@ class Column(BaseModel):
     is_change: bool = False
     is_signed: bool = False
     has_mean: bool = False
+    zero_within: tuple[int, ...] | None = None
 
 
 class Across(BaseModel):
@@ -76,12 +80,14 @@ class Across(BaseModel):
 
 
 class Table(BaseModel):
-    """`rows`는 앞의 `MAX_ROWS`행이고 `row_count`는 자르기 전의 행 수다. 합계는 `total`에 따로 둔다."""
+    """`rows`는 앞의 `MAX_ROWS`행이고 `row_count`는 자르기 전의 행 수다. 합계는 `total`에 따로 두고
+    그 이름이 `total_name`이다."""
 
     columns: list[Column]
     rows: list[list[Cell]]
     row_count: int
     total: list[Cell] | None
+    total_name: str = "합계"
     across: Across | None = None
 
 
@@ -259,7 +265,8 @@ def _table(compiled: Compiled, found: Sequence[tuple[object, ...]], ir: IR, onto
     cells = [[_cell(value) for value in row] for row in rows]
     total = cells.pop() if compiled.has_total and cells else None
     return Table(
-        columns=[*dimensions, *metrics], rows=cells[:MAX_ROWS], row_count=len(cells), total=total, across=across,
+        columns=[*dimensions, *metrics], rows=cells[:MAX_ROWS], row_count=len(cells), total=total,
+        total_name=compiled.total_name, across=across,
     )
 
 
@@ -288,6 +295,7 @@ def _metric(place: int, compiled: Compiled, ir: IR, ontology: Ontology) -> Colum
         is_change=is_change(ir, place),
         is_signed=is_signed(ir, place),
         has_mean=has_mean(ir, place, ontology),
+        zero_within=compiled.zero_within[place],
     )
     related = role_of(ir, place)
     if related is not None:

@@ -30,6 +30,10 @@ class Unit:
     def is_ratio(self) -> bool:
         return self == RATIO
 
+    @property
+    def is_rank(self) -> bool:
+        return self == _RANK
+
     def shown_with(self, prefix: str) -> str:
         """열 이름에 붙일 말. `prefix`는 천, 만 같은 배수다. 비율은 단위가 없다."""
         return " ".join(part for part in (prefix, "" if self.is_ratio else self.name) if part)

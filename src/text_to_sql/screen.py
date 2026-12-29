@@ -11,7 +11,7 @@ from itertools import accumulate, pairwise
 from math import isclose
 from typing import Any
 
-from text_to_sql.compiler import NO_DATA
+from text_to_sql.row_order import is_numeral
 from text_to_sql.service import (
     NOT_RUN,
     Across,
@@ -25,7 +25,7 @@ from text_to_sql.service import (
     Rejected,
     Table,
 )
-from text_to_sql.values import Grain
+from text_to_sql.values import NO_DATA, Grain
 
 _log = logging.getLogger(__name__)
 CATALOG = "https://github.com/buzziru/olist-ontology-text-to-sql/web/catalog/v1"
@@ -102,10 +102,7 @@ def _parts(reaction: Reaction) -> Iterator[Component]:
 
 def _answer(reply: Answered) -> Iterator[Component]:
     table = _in_percent(reply.table)
-    is_ordered = bool(reply.ir.get("order_by") or reply.ir.get("limit"))
     table = _with_empty_periods_named(table)
-    if not is_ordered and table.row_count == len(table.rows):
-        table = _sorted(table)
     yield {"component": "Scope", "basis": reply.basis, "conditions": reply.conditions}
     if table.rows:
         yield from _picture(table)
@@ -246,6 +243,7 @@ def _crossed(one: Column, other: Column, metric: Column, rows: list[Row]) -> Ite
         return
     if (one.grain in _ORDERED) != (other.grain in _ORDERED) and not (one.elapsed or other.elapsed):
         time, group = (0, 1) if one.grain in _ORDERED else (1, 0)
+        rows = _with_zeros(metric, rows)
         keys = (one, other)
         lines: dict[str, list[tuple[Cell, Any]]] = {}
         for row in _in_time(rows, time, keys[time].empty):
@@ -253,7 +251,7 @@ def _crossed(one: Column, other: Column, metric: Column, rows: list[Row]) -> Ite
         if len(lines.keys() - {NO_DATA}) <= MAX_LINES:
             yield from _line(metric, keys[time], lines)
             return
-    heatmap = _heatmap(one, other, metric, [*rows])
+    heatmap = _heatmap(one, other, metric, rows) and _heatmap(one, other, metric, _with_zeros(metric, rows))
     if heatmap is not None:
         yield heatmap
 
@@ -303,13 +301,13 @@ def _heatmap(
 def _is_named(key: Column, rows: Sequence[Row]) -> bool:
     """값에 정해진 순서가 없는 범주인지 본다. 기간, 구간, 수(할부 횟수)는 순서가 있다."""
     ordered = key.grain or key.elapsed or not key.dimension
-    return not ordered and not all(row[0] in (None, NO_DATA) or _is_numeral(row[0]) for row in rows)
+    return not ordered and not all(row[0] in (None, NO_DATA) or is_numeral(row[0]) for row in rows)
 
 
 def _values(rows: list[Row], place: int, column: Column) -> list[Cell]:
     values = list(dict.fromkeys(row[place] for row in rows))
     if column.elapsed or column.grain in _NUMBERED:
-        return sorted(values, key=lambda value: (not _is_numeral(value), float(str(value)) if _is_numeral(value) else 0))
+        return sorted(values, key=lambda value: (not is_numeral(value), float(str(value)) if is_numeral(value) else 0))
     if column.grain is Grain.DAY_OF_WEEK:
         return sorted(values, key=lambda value: _WEEK.find(str(value)[:1]) % 8)
     if column.grain in _ORDERED:
@@ -317,17 +315,13 @@ def _values(rows: list[Row], place: int, column: Column) -> list[Cell]:
     if column.names:
         places = {name: place for place, name in enumerate(column.names)}
         return sorted(values, key=lambda value: places.get(str(value), len(places)))
-    if any(map(_is_numeral, values)) and not _is_named(column, [[value] for value in values]):
-        return sorted(values, key=lambda value: (not _is_numeral(value), float(str(value)) if _is_numeral(value) else 0))
+    if any(map(is_numeral, values)) and not _is_named(column, [[value] for value in values]):
+        return sorted(values, key=lambda value: (not is_numeral(value), float(str(value)) if is_numeral(value) else 0))
     return values
 
 
-def _is_numeral(value: Cell) -> bool:
-    return re.fullmatch(r"-?\d+(\.\d+)?", str(value)) is not None
-
-
 def _is_zero(value: Cell) -> bool:
-    return _is_numeral(value) and float(str(value)) == 0
+    return is_numeral(value) and float(str(value)) == 0
 
 
 def _is_date(value: Cell) -> bool:
@@ -549,6 +543,24 @@ def _chart(component: str, metric: Column, data: list[Component]) -> Component:
     return {"component": component, "title": _headed(metric), "unit": _named(metric)[1], "data": data}
 
 
+def _missing(metric: Column, rows: list[Row], pair: tuple[Cell, Cell]) -> int | None:
+    """차원 둘로 나눈 결과에 없는 조합의 값. 개수나 합이면 0이다."""
+    within = metric.zero_within
+    if within is None or not any(all(row[place] == pair[place] for place in within) for row in rows):
+        return None
+    return 0
+
+
+def _with_zeros(metric: Column, rows: list[Row]) -> list[Row]:
+    """`rows`는 차원 둘과 `metric`이다. 결과에 없는 조합의 값이 0이면 그 행도 넣는다."""
+    if metric.zero_within is None:
+        return rows
+    ones, others = (dict.fromkeys(row[place] for row in rows if row[place] != NO_DATA) for place in (0, 1))
+    found = {(row[0], row[1]) for row in rows}
+    pairs = ((one, other) for one in ones for other in others if (one, other) not in found)
+    return [*rows, *([*pair, _missing(metric, rows, pair)] for pair in pairs)]
+
+
 def _wide_tables(table: Table, ir: dict[str, Any]) -> list[Component]:
     """차원 둘로 나눈 결과를 지표마다 가로세로 표로 만든다. 맞지 않으면 비어 있고, 이때는 조회한 모양대로 보인다.
 
@@ -577,15 +589,16 @@ def _wide_tables(table: Table, ir: dict[str, Any]) -> list[Component]:
         return []
 
     def cell(y: Cell, x: Cell, place: int) -> Cell:
-        row = found.get((x, y) if side == 0 else (y, x))
-        return row[place] if row else None
+        pair = (x, y) if side == 0 else (y, x)
+        row = found.get(pair)
+        return row[place] if row else _missing(table.columns[place], table.rows, pair)
 
     headings = [Column(title=_label(x, keys[side]), kind="metric") for x in across]
     return [
         _shown_table(Table(
             columns=[keys[1 - side], *headings],
             rows=[[y, *(cell(y, x, place) for x in across)] for y in down],
-            row_count=len(down), total=None,
+            row_count=len(down), total=None, total_name=table.total_name,
             across=Across(by=Column(title=keys[side].title, kind="dimension"), metric=table.columns[place]),
         ), total=table.total[place] if table.total else None, file=_file(table))
         for place in metrics
@@ -612,6 +625,12 @@ def _ordered(rows: list[Row], place: int, column: Column, ir: dict[str, Any]) ->
     return [*(value for value in reversed(values) if value is not None), *(value for value in values if value is None)]
 
 
+def _total_name(table: Table) -> str:
+    """앞부분만 보이는 표의 합계는 보이는 행의 합이 아니다."""
+    is_cut = table.row_count > len(table.rows)
+    return "전체 합계" if is_cut and table.total_name == "합계" else table.total_name
+
+
 def _shown_table(table: Table, total: Cell = None, file: Component | None = None) -> Component:
     """`total`은 열로 펼친 표에서 행이 아니라 제목 옆에 보이는 전체 값이다. `file`은 조회 결과와 모양이 다른 표에서
     내려받을 조회 결과다.
@@ -622,12 +641,13 @@ def _shown_table(table: Table, total: Cell = None, file: Component | None = None
     sums = _labelled(table.total, table.columns, total=True) if table.total else None
     if sums:
         names = [f"c{place}" for place in range(len(_keys(table)))]
-        sums |= dict.fromkeys(names) | dict.fromkeys(names[:1], "전체 합계" if is_cut else "합계")
+        sums |= dict.fromkeys(names) | dict.fromkeys(names[:1], _total_name(table))
     return {
         "component": "DataTable",
         "title": title,
         "saveAs": (title if title and not file else "조회 결과") + (f"(앞 {len(table.rows):,}행)" if is_cut else ""),
         "whole": total,
+        **({"wholeName": table.total_name} if total is not None and table.total_name != "합계" else {}),
         "file": file,
         "columns": [
             {
@@ -643,35 +663,6 @@ def _shown_table(table: Table, total: Cell = None, file: Component | None = None
     }
 
 
-def _sorted(table: Table) -> Table:
-    """질문이 순서를 정하지 않은 결과. 기간, 요일, 시간대, 수는 작은 것부터, 범주는 첫 지표를 더한 값이 큰 것부터 놓는다.
-    구간도 작은 것부터 놓고, 순위는 1위부터 놓는다.
-    """
-    keys = _keys(table)
-    if len(keys) == len(table.columns) or not _is_number(table.rows, len(keys)):
-        return table
-    is_rank = _named(table.columns[len(keys)])[1] == "위"
-    orders = [
-        {value: rank for rank, value in enumerate(_ranked(table.rows, place, column, len(keys), is_rank=is_rank))}
-        for place, column in enumerate(keys)
-    ]
-    rows = sorted(table.rows, key=lambda row: [order[value] for order, value in zip(orders, row, strict=False)])
-    return table.model_copy(update={"rows": rows})
-
-
-def _ranked(rows: list[list[Cell]], place: int, column: Column, metric: int, *, is_rank: bool) -> list[Cell]:
-    values = _values(rows, place, column)
-    if not column.dimension or column.grain or column.elapsed:
-        return values
-    if not _is_named(column, [[value] for value in values]):
-        return sorted(values, key=lambda value: (not _is_numeral(value), float(str(value)) if _is_numeral(value) else 0))
-    sums: dict[Cell, float] = {}
-    for row in rows:
-        sums[row[place]] = sums.get(row[place], 0) + float(row[metric] or 0)
-    known = {row[place] for row in rows if row[metric] is not None}
-    return sorted(values, key=lambda value: (value not in known, sums[value] if is_rank else -sums[value]))
-
-
 def _labelled(row: Row, columns: Sequence[Column], *, total: bool = False) -> dict[str, Cell]:
     return {
         f"c{place}": value if column.kind == "metric" or (total and value is None) else _label(value, column)
@@ -683,7 +674,7 @@ def _label(value: Cell, column: Column) -> str:
     if value is None:
         return column.empty or "값 없음"
     text = str(value)
-    if column.elapsed and _is_numeral(value):
+    if column.elapsed and is_numeral(value):
         return f"{float(text):g}{_ELAPSED[column.elapsed]}"
     if not _is_date(value):
         return text

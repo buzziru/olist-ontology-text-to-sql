@@ -128,7 +128,16 @@ PR 92 "답과 화면", PR 93 "서버" 병합됨(2026-12-29). 소유자가 할 �
 
 PR 1은 데이터를 올리고 BigQuery용 SQL의 결과를 DuckDB와 비교, PR 2는 서버 전환. 하루 조회량 상한은 실제 조회량을 잰 뒤 정한다.
 사용자 결정(2026-12-29): GitHub Actions 대신 서비스 계정 키를 Doppler(`text-to-sql`/`dev`, 이름 `BIGQUERY_KEY`)에 두고 이 세션에서 돌린다. 계정은 `bigquery-worker`, 역할은 `roles/bigquery.user`(자기가 만든 dataset만 다룸). 소유자에게 만드는 명령을 줬고 저장했다는 답을 기다린다.
-키가 저장되면: 세션 환경에 `bigquery.googleapis.com`, `oauth2.googleapis.com` 허용을 요청(update_environment), `scripts/with_llm_keys.sh`처럼 키를 명령에만 넘기는 방법을 만들고, 연결을 확인한 뒤 기준을 적고 시작한다. 계정 만들기는 `deploy/setup.sh`에도 넣는다.
+키 저장과 연결 확인함(계정 이름은 `olist-bigquery-worker`, 위치 us-central1). 세션 환경에 두 주소를 허용함.
+
+지금 작업: PR 1 "데이터와 SQL", 브랜치 `feat/bigquery`. LLM은 부르지 않는다. 기준과 시험할 입력:
+1. 명령 하나로 bronze, silver, gold를 BigQuery에 올린다. 다시 돌리면 바꿔 싣는다. 입력: 모든 테이블의 행 수, gold 테이블의 값이 DuckDB와 같음(시각은 시간대 없는 DATETIME, 금액은 소수 오차 없는 NUMERIC).
+2. 컴파일러가 BigQuery SQL을 만들고, sqlglot의 변환 경고는 오류로 다룬다. 입력: 평가 문항의 정답 IR 모두, 이웃 질문.
+3. 같은 IR의 결과가 두 DB에서 같다. 행의 순서까지 본다. 실수는 끝자리 오차만 허용한다. 입력: 평가 문항의 정답 IR 모두, 이웃 질문. 특히 백분위, 주 단위 시작, 0으로 나누기, 빈 값의 정렬, `RANGE INTERVAL` 창, 경과 개월, 비중의 합계 행.
+4. DuckDB의 SQL과 결과는 바뀌지 않는다.
+5. 키는 `BIGQUERY_KEY`로 명령에만 넘기고 출력하지 않는다. 키가 없으면 BigQuery 비교는 돌지 않고 로컬 검사는 그대로다.
+한 번 비교할 때의 조회량과 걸린 시간을 재서 보고하고 하루 상한의 값을 제안한다.
+빼는 것: 서버 전환, 서버 계정의 권한, 테이블과 이미지의 버전 대조(PR 2). 백분위를 근삿값으로 바꿔야 하면 사용자에게 묻는다.
 
 
 아래 배포 계획의 PR 4. 답을 단계로 나눠 보내기는 `docs/plan.md`의 '6단계에서 먼저 확인할 것'에 있다.

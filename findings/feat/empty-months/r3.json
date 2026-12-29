@@ -1,0 +1,6 @@
+{"task": "feat/empty-months", "round": 3, "commit": "f171a98abdc8d4d1c0f5d531c0acd42b11d442e8", "date": "2026-12-29",
+ "evaluator": "code-evaluator", "rubric": ".claude/rubrics/code.md",
+ "inputs": ["src/text_to_sql/aggregate.py", "src/text_to_sql/compiler.py", "src/text_to_sql/conditions.py", "tests/test_conditions.py", "tests/test_empty_months_db.py"],
+ "findings": [
+  {"id": "F1", "item": "new", "severity": "must", "file": "src/text_to_sql/compiler.py", "line": 1267, "summary": "결과의 경과 기간과 시작·끝이 다른 경과 기간 조건(구매부터 배송까지 7일 이하)이나 이웃한 구매의 조건이 하나만 있어도 날짜로 가릴 수 없다고 보아, 채워야 할 첫 구매 월과 경과 개월의 표에서 구매가 없던 달이 0이 아니라 빠진 행이나 빈칸으로 나온다."}
+ ]}

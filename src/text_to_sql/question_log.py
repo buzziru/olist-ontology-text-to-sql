@@ -17,7 +17,8 @@ _SECONDS_TO_WAIT = 3
 class Entry(BaseModel):
     """질문 하나의 기록. `commit`의 코드로 `before`와 `response`를 다시 읽으면 그때의 답이 나온다.
 
-    `response`는 LLM이 적은 그대로의 글이고, 받지 못했으면 비어 있다. `problems`는 그 글이 검증에 걸린 까닭이다.
+    `response`는 LLM이 적은 글의 JSON이고, 받지 못했으면 비어 있다. JSON 앞뒤의 글에는 LLM이 받은 앞 결과의 값이
+    있을 수 있어 남기지 않는다. `problems`는 그 글이 검증에 걸린 까닭이다.
     """
 
     at: datetime
@@ -36,10 +37,16 @@ def entry_of(question: str, handled: Handled, at: datetime, seconds: float, comm
     last = reply.attempts[-1] if reply else None
     accepted = reply.raw if reply else ""
     return Entry(
-        at=at, commit=commit, seconds=round(seconds, 1), question=question, before=handled.before,
+        at=at, commit=commit, seconds=round(seconds, 1), question=question,
+        before=[Said(question=said.question, text=_json_in(said.text)) for said in handled.before],
         kind=reaction.kind, cause=reaction.cause if isinstance(reaction, Failed) else None,
-        response=accepted or (last.raw if last else ""), problems=last.problems if last and not accepted else [],
+        response=_json_in(accepted or (last.raw if last else "")), problems=last.problems if last and not accepted else [],
     )
+
+
+def _json_in(text: str) -> str:
+    """`llm.parse`가 읽는 부분."""
+    return text[text.find("{"):text.rfind("}") + 1] if "{" in text else ""
 
 
 class QuestionLog(Protocol):

@@ -30,9 +30,8 @@ from text_to_sql.limits import DAILY_LIMIT, VISITOR_LIMIT, Counter, FirestoreCou
 from text_to_sql.llm import HAIKU, connect
 from text_to_sql.ontology import load_ontology
 from text_to_sql.question_log import FirestoreLog, MemoryLog, QuestionLog, entry_of
-from text_to_sql.screen import messages
-from text_to_sql.service import Failed, Handled, Service
-from text_to_sql.signed import InvalidDialog
+from text_to_sql.screen import drawn
+from text_to_sql.service import Failed, Service
 
 _log = logging.getLogger(__name__)
 _KOREA = timezone(timedelta(hours=9))
@@ -40,7 +39,6 @@ _REFUSED = {
     "visitor": f"한 사람이 하루에 물을 수 있는 {VISITOR_LIMIT}번을 모두 썼습니다. 예시 질문은 계속 볼 수 있습니다.",
     "daily": f"오늘 받을 수 있는 질문 {DAILY_LIMIT}개를 모두 받았습니다. 예시 질문은 계속 볼 수 있습니다.",
 }
-_BROKEN_DIALOG = "앞 대화를 이어갈 수 없습니다. 새로 물어봐 주세요."
 
 
 class Asked(BaseModel):
@@ -71,20 +69,15 @@ def create_app(
             raise HTTPException(429, _REFUSED[refusal])
         at, started = datetime.now(UTC), time.monotonic()
 
-        def keep(handled: Handled) -> None:
-            try:
-                log.keep(entry_of(asked.question, handled, at, time.monotonic() - started, commit))
-            except Exception:
-                _log.exception("질문을 저장하지 못함")
-
+        handled, screen = drawn(service.react(asked.question, asked.dialog), f"answer_{uuid4().hex}")
         try:
-            handled = service.react(asked.question, asked.dialog)
-        except InvalidDialog as error:
-            keep(Handled(Failed(cause="dialog", message=_BROKEN_DIALOG), []))
-            raise HTTPException(400, _BROKEN_DIALOG) from error
-        keep(handled)
+            log.keep(entry_of(asked.question, handled, at, time.monotonic() - started, commit))
+        except Exception:
+            _log.exception("질문을 저장하지 못함")
         reaction = handled.reaction
-        return {**reaction.model_dump(mode="json"), "screen": messages(reaction, f"answer_{uuid4().hex}")}
+        if isinstance(reaction, Failed) and reaction.cause == "dialog":
+            raise HTTPException(400, reaction.message)
+        return {**reaction.model_dump(mode="json"), "screen": screen}
 
     return app
 

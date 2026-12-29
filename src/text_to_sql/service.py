@@ -31,7 +31,7 @@ from text_to_sql.values import Grain
 MAX_TURNS = 5
 MAX_ROWS = 1000
 MAX_SECONDS = 10
-_NOT_RUN = "이 질문은 조회하지 못했습니다. 다르게 물어봐 주세요."
+NOT_RUN = "이 질문은 조회하지 못했습니다. 다르게 물어봐 주세요."
 
 type Cell = str | int | float | bool | None
 
@@ -151,14 +151,15 @@ class Service:
         self._system = system_prompt(self.ontology, dimension_values(self.con, self.ontology))
 
     def react(self, question: str, dialog: str | None) -> Handled:
-        """`dialog`는 앞 답에 든 것이다. 서버가 준 것이 아니면 `InvalidDialog`를 낸다."""
-        before = read_signed(dialog, self.key) if dialog else []
+        """`dialog`는 앞 답에 든 것이다."""
+        before: list[Said] = []
         reply: Reply[Response] | None = None
 
         def failed(cause: Cause, message: str) -> Handled:
             return Handled(Failed(cause=cause, message=message), before, reply)
 
         try:
+            before = read_signed(dialog, self.key) if dialog else []
             reply = ask(question, self._system, self.llm, self.ontology, self._turns(before))
             if reply.response is None:
                 return failed("no_ir", "질문을 조회로 옮기지 못했습니다. 다르게 물어봐 주세요.")
@@ -166,7 +167,7 @@ class Service:
             token = sign(said, self.key) if len(said) < MAX_TURNS else None
             return Handled(self._shown(reply, reply.response, token), before, reply)
         except InvalidDialog:
-            raise
+            return failed("dialog", "앞 대화를 이어갈 수 없습니다. 새로 물어봐 주세요.")
         except (StoppedEarly, APIFailed):
             _log.exception("LLM의 답을 받지 못함")
             return failed("llm", "지금은 답을 받지 못했습니다. 잠시 뒤에 다시 물어봐 주세요.")
@@ -175,10 +176,10 @@ class Service:
                 "slow", f"조회가 {MAX_SECONDS}초 안에 끝나지 않아 멈췄습니다. 기간이나 조건을 좁혀 물어봐 주세요.")
         except duckdb.Error:
             _log.exception("SQL을 실행하지 못함")
-            return failed("sql", _NOT_RUN)
+            return failed("sql", NOT_RUN)
         except Exception:
             _log.exception("답을 만들다가 코드가 멈춤")
-            return failed("bug", _NOT_RUN)
+            return failed("bug", NOT_RUN)
 
     def _turns(self, said: Sequence[Said]) -> list[Turn]:
         turns: list[Turn] = []

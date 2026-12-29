@@ -15,6 +15,7 @@ from collections import Counter
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
 import duckdb
 from pydantic import TypeAdapter
@@ -49,11 +50,11 @@ type Again = tuple[Handled, list[dict[str, Any]]]
 
 
 def replay(entry: Entry, service: Service, llm: Replayed) -> Again | None:
-    """저장한 응답으로 다시 만든 답과 화면. LLM의 응답이 없으면 없다."""
+    """저장한 응답으로 다시 만든 답과 화면. 저장한 JSON이 없으면 없다."""
     if not entry.response:
         return None
     llm.text = entry.response
-    return drawn(service.react(entry.question, sign(entry.before, _KEY) if entry.before else None), "again")
+    return drawn(service.react(entry.question, sign(entry.before, _KEY) if entry.before else None), f"asked_{uuid4().hex}")
 
 
 def show(entry: Entry, again: Again | None) -> None:
@@ -67,7 +68,7 @@ def show(entry: Entry, again: Again | None) -> None:
     for problem in entry.problems:
         print(f"걸린 것: {problem}")
     if again is None:
-        print("다시 만들기: LLM의 응답이 없다")
+        print("다시 만들기: 저장한 JSON이 없다")
         return
     handled, screen = again
     match handled.reaction:

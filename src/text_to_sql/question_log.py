@@ -17,7 +17,7 @@ _SECONDS_TO_WAIT = 3
 class Entry(BaseModel):
     """질문 하나의 기록. `commit`의 코드로 `before`와 `response`를 다시 읽으면 그때의 답이 나온다.
 
-    `response`는 LLM이 적은 글의 JSON이고, 받지 못했으면 비어 있다. JSON 앞뒤의 글에는 LLM이 받은 앞 결과의 값이
+    `response`는 LLM이 적은 글의 JSON이고, 응답을 받지 못했거나 JSON이 없었으면 비어 있다. JSON 앞뒤의 글에는 LLM이 받은 앞 결과의 값이
     있을 수 있어 남기지 않는다. `problems`는 그 글이 검증에 걸린 까닭이다.
     """
 

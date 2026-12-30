@@ -451,6 +451,77 @@ export function PairedBars({ title, subtitle, unit, series, base, data }: Series
   );
 }
 
+type PartRow = { x: string; whole: number | null; part: number | null; ratio: number | null };
+
+/** The part drawn over the whole, with their ratio (%) in a panel of its own. `series` names the whole, the part and the ratio. */
+export function PartBars({ title, subtitle, unit, series, data }: Omit<SeriesProps, "data"> & { data: PartRow[] }) {
+  const colors = useMemo(() => [STEP.part.color, paletteAt(0), paletteAt(1)], []);
+  const [ref, width] = useWidth();
+  const isNarrow = width > 0 && width < 520;
+  const [amounts, ratios] = useMemo(() => {
+    const y = scaleBand<string>().domain(data.map((d) => d.x)).padding(0.3);
+    const base = { svgAnimation: true, theme: THEME } as const;
+    const hint = {
+      use: tooltip,
+      content: (points: readonly { datum: PartRow }[]) => {
+        const own = points[0]?.datum;
+        return {
+          title: own?.x ?? "",
+          rows: own
+            ? [
+                { label: series[0], value: formatNumber(own.whole, { unit }), color: colors[0] },
+                { label: series[1], value: formatNumber(own.part, { unit }), color: colors[1] },
+                { label: series[2], value: formatNumber(own.ratio, { unit: "%" }), color: colors[2] },
+              ]
+            : [],
+        };
+      },
+    };
+    const bar = { y: "x", key: (r: PartRow) => r.x, radius: { end: 3 } } as const;
+    return [
+      defineChart({
+        ...base,
+        marks: [
+          barX(data, { ...bar, x: "whole", fill: colors[0], maxThickness: 20 }),
+          barX(data, { ...bar, x: "part", fill: colors[1], maxThickness: 10 }),
+        ],
+        scales: {
+          x: { scale: scaleLinear, nice: true, grid: GRID, axis: VALUE_AXIS },
+          y: { scale: y, axis: NAME_AXIS },
+        },
+        tooltip: hint,
+      }),
+      defineChart({
+        ...base,
+        marks: [barX(data, { ...bar, x: "ratio", fill: colors[2], maxThickness: 20 })],
+        scales: {
+          x: {
+            scale: scaleLinear,
+            nice: true,
+            grid: GRID,
+            axis: { ...VALUE_AXIS, ticks: { ...VALUE_AXIS.ticks, format: (v: number) => `${v}%` } },
+          },
+          y: { scale: y, axis: isNarrow ? NAME_AXIS : { ...NAME_AXIS, ticks: { size: 0, padding: 0, format: () => "" } } },
+        },
+        tooltip: hint,
+      }),
+    ];
+  }, [data, series, colors, unit, isNarrow]);
+  const height = data.length * 32 + 40;
+  return (
+    <ChartFrame title={title} subtitle={subtitle} legend={series.map((label, i) => ({ label, color: colors[i] }))}>
+      <div ref={ref} className={cn("grid gap-3", !isNarrow && "grid-cols-[minmax(0,5fr)_minmax(0,2fr)]")}>
+        <Plot>
+          <Chart definition={amounts} height={height} ariaLabel={`${series[0]}, ${series[1]}`} />
+        </Plot>
+        <Plot>
+          <Chart definition={ratios} height={height} ariaLabel={series[2]} />
+        </Plot>
+      </div>
+    </ChartFrame>
+  );
+}
+
 /** The parts of each category as shares of their sum. */
 export function StackedBars({ title, subtitle, unit, series, data }: SeriesProps) {
   const definition = useMemo(() => {
@@ -699,9 +770,7 @@ const STEP = {
 
 const shortened = (label: string) => (label.length > 18 ? `${label.slice(0, 17)}…` : label);
 
-/** Whether the labels fit side by side, how many columns apart they fit, and whether the columns are too narrow for
- * full-size values. */
-function useColumns(labels: string[]) {
+function useWidth() {
   const ref = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   useEffect(() => {
@@ -710,6 +779,13 @@ function useColumns(labels: string[]) {
     observer.observe(ref.current);
     return () => observer.disconnect();
   }, []);
+  return [ref, width] as const;
+}
+
+/** Whether the labels fit side by side, how many columns apart they fit, and whether the columns are too narrow for
+ * full-size values. */
+function useColumns(labels: string[]) {
+  const [ref, width] = useWidth();
   const longest = Math.max(...labels.map((label) => shortened(label).length));
   const column = (width - 60) / labels.length;
   const step = width > 60 ? Math.ceil((longest * 7.5 + 4) / column) : 1;

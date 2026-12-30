@@ -155,7 +155,7 @@ export function DataTable({ columns, rows, total, title, whole, wholeName = "합
                       key={header.id}
                       className={cn(
                         "h-9 px-4 text-[12.5px] font-medium text-muted-foreground",
-                        right && "text-right",
+                        right && "text-right whitespace-normal break-keep",
                         col === columns[0] && STUCK,
                       )}
                     >
@@ -164,7 +164,7 @@ export function DataTable({ columns, rows, total, title, whole, wholeName = "합
                         onClick={header.column.getToggleSortingHandler()}
                         className={cn(
                           "group/sort flex w-full items-center gap-1 rounded-sm outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50",
-                          right && "flex-row-reverse",
+                          right && "min-w-20 flex-row-reverse text-right",
                           sorted && "text-foreground",
                         )}
                       >

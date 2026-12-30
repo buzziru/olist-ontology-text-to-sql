@@ -16,19 +16,22 @@ from text_to_sql.adds_up import makes_whole
 from text_to_sql.aggregate import DIALECT, ordered_names
 from text_to_sql.ask import Reply, ask
 from text_to_sql.catalog import dimension_values, system_prompt
-from text_to_sql.compiler import Compiled, compile_ir
+from text_to_sql.compiler import Compiled
 from text_to_sql.deadline import ends_within, seconds_left
 from text_to_sql.dialog import Turn, resolve_response, turn_of
 from text_to_sql.display import display_name
 from text_to_sql.execute import fetch_within
+from text_to_sql.folded import Folded, folded
 from text_to_sql.grouped import grouped_names
 from text_to_sql.ir import IR, DimensionRef
 from text_to_sql.llm import LLM, InvalidResponse, StoppedEarly, parse
 from text_to_sql.llm_http import APIFailed
 from text_to_sql.ontology import Ontology, TimeDimension
+from text_to_sql.originals import Filled, compiled_with, with_originals
 from text_to_sql.response import RESPONSE, Answer, Clarification, GlossaryTerm, Rejection, Response, response_problems
 from text_to_sql.roles import Role, compared_with, has_mean, is_change, is_signed, parts_of, role_of
 from text_to_sql.signed import InvalidDialog, Said, read_signed, sign
+from text_to_sql.units import entity_unit
 from text_to_sql.values import Grain
 
 MAX_TURNS = 5
@@ -55,7 +58,8 @@ class Column(BaseModel):
     값이고, `is_change`면 그 값이 비교 기간보다 늘거나 준 양이다. `is_signed`는
     증감률까지 넣어, 부호가 늘고 준 것을 나타낸다는 뜻이다. `has_mean`이면 행끼리 평균한 값도 뜻이 있다.
     `asked`는 질문이 결과를 이 열로 정렬한 방향이다. `compared`는 나란히 견줄 두 값의 위치이고 뒤의 것이 기준이다.
-    `parts`는 이 열과 더하면 전체가 되는 열들의 위치다.
+    `parts`는 이 열과 더하면 전체가 되는 열들의 위치다. `is_added`면 질문에 없어 서버가 더한 분자나 분모다. `made_of`는 비율인
+    이 열의 분자와 분모의 위치이고, 분자가 분모의 일부일 때만 있다.
     `zero_within`이 있으면 결과에 없는 차원 조합의 값은 0이다. 다만 여기 적힌 위치의 차원값이 같아
     분모를 함께 쓰는 행에 값이 하나도 없으면 빈 값이다.
     """
@@ -80,6 +84,8 @@ class Column(BaseModel):
     asked: Literal["asc", "desc"] | None = None
     compared: tuple[int, int] | None = None
     parts: tuple[int, ...] = ()
+    is_added: bool = False
+    made_of: tuple[int, int] | None = None
 
 
 class Across(BaseModel):
@@ -233,8 +239,9 @@ class Service:
     def _shown(self, reply: Reply[Response], response: Response, dialog: str | None) -> Reaction:
         match response:
             case Answer():
-                compiled = compile_ir(response.ir, self.ontology)
-                table = table_of(compiled, self._run(compiled.sql()), response.ir, self.ontology)
+                filled = with_originals(response.ir, self.ontology)
+                compiled = compiled_with(filled, response.ir, self.ontology)
+                table, conditions, told = finished(self._run(compiled.sql()), filled, compiled, self.ontology)
                 cut = f"결과가 {table.row_count:,}행이라 앞의 {MAX_ROWS:,}행만 보인다."
                 return Answered(
                     dialog=dialog,
@@ -242,8 +249,8 @@ class Service:
                     sql=compiled.sql(),
                     table=table,
                     basis=compiled.basis,
-                    conditions=compiled.conditions,
-                    notes=[*([cut] if table.row_count > MAX_ROWS else []), *compiled.notes, *self._captions(compiled)],
+                    conditions=conditions,
+                    notes=[*([cut] if table.row_count > MAX_ROWS else []), *told, *compiled.notes, *self._captions(compiled)],
                 )
             case Clarification():
                 return Clarified(dialog=dialog, terms=list(self._terms(response)))
@@ -292,6 +299,68 @@ def table_of(compiled: Compiled, found: Sequence[tuple[object, ...]], ir: IR, on
         columns=[*dimensions, *metrics], rows=cells[:MAX_ROWS], row_count=len(cells), total=total,
         total_name=compiled.total_name, across=across,
     )
+
+
+def finished(
+    fetched: Sequence[tuple[object, ...]], filled: Filled, compiled: Compiled, ontology: Ontology
+) -> tuple[Table, list[str], list[str]]:
+    """`compiled_with`의 SQL로 조회한 행으로 만든, 화면에 보일 표와 조건, 모든 행에 같은 분모를 알리는 말.
+
+    더한 분자와 분모의 자리를 표시하고, 등급 번호를 값의 범위가 붙은 이름으로 바꾼다. 합계 행이 있으면 분모가 거기에
+    이미 나오므로 알리지 않는다. 대상마다 같은 지표를 한 행에 늘어놓은 결과는 대상을 행으로 접는다.
+    """
+    rows, ranges = filled.split(fetched)
+    table = table_of(compiled, rows, filled.ir, ontology)
+    told: list[str] = []
+    places = {name: place for place, name in enumerate(compiled.columns)}
+    for name in filled.added:
+        table.columns[places[name]].is_added = True
+    for parts in filled.parts:
+        if parts.is_within and not parts.is_same and parts.whole:
+            table.columns[places[parts.ratio]].made_of = places[parts.part], places[parts.whole]
+        elif parts.is_same and parts.whole and table.total is None:
+            at = places[parts.whole]
+            value = next((row[at] for row in table.rows if row[at] is not None), None)
+            if value is not None:
+                title = table.columns[places[parts.part]].title.partition("(단위: ")[0]
+                told.append(f"전체 {title}: {_rounded(value)}{compiled.units[at - compiled.dimensions].name}")
+    for grade in filled.ranges:
+        ends, at, unit = ranges.get(grade.ref, {}), places[grade.ref], entity_unit(grade, ontology)
+        if all(low == high for low, high in ends.values()):
+            continue
+        times, sign = (100, "%") if unit.is_ratio else (1, unit.name)
+        names = {number: f"{number}등급 ({_rounded(low * times)}~{_rounded(high * times)}{sign})" for number, (low, high) in ends.items()}
+        shown = {row[at] for row in table.rows}
+        table.columns[at].names = [names[number] for number in sorted(names) if number in shown]
+        for row in table.rows:
+            row[at] = names.get(number) if isinstance(number := row[at], int) else number
+    width = len(table.columns) - filled.asides
+    table = table.model_copy(update={
+        "columns": table.columns[:width], "rows": [row[:width] for row in table.rows],
+        "total": table.total and table.total[:width],
+    })
+    if filled.asides or len(table.rows) != 1 or (fold := folded(filled.ir, filled.added, ontology)) is None:
+        return table, compiled.conditions, told
+    return _folded(table, fold, compiled), [*fold.conditions], told
+
+
+def _folded(table: Table, fold: Folded, compiled: Compiled) -> Table:
+    [row], first = table.rows, fold.rows[0]
+    columns = [Column(title="구분", kind="dimension")]
+    for title, place in zip(fold.titles, first, strict=True):
+        old = table.columns[place]
+        columns.append(Column(
+            title=display_name(title, compiled.units[place], compiled.displays[place]), kind="metric",
+            is_ratio=old.is_ratio, is_signed=old.is_signed, is_added=old.is_added,
+            made_of=(first.index(old.made_of[0]) + 1, first.index(old.made_of[1]) + 1) if old.made_of else None,
+        ))
+    rows: list[list[Cell]] = [[name, *(row[place] for place in places)] for name, places in zip(fold.names, fold.rows, strict=True)]
+    return Table(columns=columns, rows=rows, row_count=len(rows), total=None)
+
+
+def _rounded(value: Cell) -> str:
+    assert isinstance(value, int | float)
+    return f"{value:,.0f}" if abs(value) >= 100 else f"{value:,.2f}".rstrip("0").rstrip(".")
 
 
 def _dimension(name: str, compiled: Compiled, ir: IR, ontology: Ontology) -> Column:

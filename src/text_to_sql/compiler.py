@@ -177,7 +177,7 @@ class Compiled:
     `spread`가 있으면 `query`는 열로 펼치기 전의 행을 내고 마지막 열이 열의 순서다. 이 값이 NULL인 행은 열을
     만들지 않고 행만 남긴다. `shown`으로 펼친다.
     `units`는 지표 열마다 값을 재는 단위이고, `displays`는 질문이 정한 단위와 반올림이다.
-    `shown`의 값은 바꾸지 않은 것이고 `displayed`가 바꾼다.
+    `shown`의 값은 바꾸지 않은 것이고 `displayed`가 바꾼다. 질문이 순서를 정하지 않은 행은 `leads`번째 지표로 놓는다.
     """
 
     query: exp.Select
@@ -197,6 +197,7 @@ class Compiled:
     displays: list[Display | None]
     units: list[Unit]
     spread: SpreadColumn | None = None
+    leads: int = 0
 
     def displayed(self, rows: Sequence[tuple[object, ...]]) -> tuple[list[str], list[tuple[object, ...]]]:
         """`query`를 실행한 행을 질문이 정한 단위와 자릿수로 바꾼, 사용자에게 보일 열 이름과 행."""
@@ -245,7 +246,12 @@ class Compiled:
     def _in_order(self, rows: Sequence[tuple[object, ...]], places: list[Place] | None) -> list[tuple[object, ...]]:
         if places is None:
             return list(rows)
-        return in_order(rows, places, sums_all=self.spread is not None, smallest_first=self.units[0].is_rank)
+        if self.spread is not None:
+            return in_order(rows, places, sums_all=True, smallest_first=self.units[0].is_rank)
+        keys = self.dimensions
+        led = [(*row[:keys], row[keys + self.leads], *row[keys:]) for row in rows]
+        ordered = in_order(led, places, sums_all=False, smallest_first=self.units[self.leads].is_rank)
+        return [(*row[:keys], *row[keys + 1:]) for row in ordered]
 
     def _shared(self, values: Sequence[object]) -> tuple[object, ...]:
         """비중의 분모를 함께 쓰는 칸끼리 같은 값. 이 값의 칸이 모두 비었으면 분모가 0이다."""

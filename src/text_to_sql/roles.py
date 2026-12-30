@@ -8,10 +8,12 @@ from typing import Literal
 from text_to_sql.adds_up import ADDED
 from text_to_sql.ir import (
     IR,
+    Calc,
     Change,
     DimensionFilter,
     DimensionHaving,
     Divide,
+    Filter,
     MetricRef,
     ResultMetric,
     RunningTotal,
@@ -50,7 +52,7 @@ def compared_with(ir: IR, place: int, ontology: Ontology) -> tuple[int, int] | N
     """`place`번째 지표 열이 나란히 견줄 두 값에 들거나 그 증감이면, 두 값의 위치. 뒤의 것이 기준이다.
 
     같은 지표의 비교 기간 값, 겹치지 않는 두 기간의 값이 그렇고 앞선 기간이 기준이다. 평균이나 비율은 결과를 나누지 않은 전체의 값이나 겹치지 않는
-    두 조건의 값과도 견준다. 개수나 합은 전체와 견주면 늘 작아서 뺀다. 나누는 지표의 조건이 서로 다른 두 비율은 견주지 않는다.
+    두 조건의 값과도 견준다. 개수나 합은 전체와 견주면 늘 작아서 뺀다. 비율의 조건은 나누는 지표에도 똑같이 걸려 있을 수 있다.
     """
     metrics = ir.shown_metrics
     metric = metrics[place]
@@ -144,9 +146,11 @@ def _apart(ir: IR, place: int) -> tuple[int, ...]:
         found: dict[int, _Condition] = {}
         for at, other in enumerate(metrics):
             own = [one for one in other.filters if one not in rest]
-            if len(own) != 1 or len(other.filters) != len(metric.filters) or other.calc != metric.calc:
+            if len(own) != 1 or len(other.filters) != len(metric.filters):
                 continue
             [one] = own
+            if _calc_apart_from(other, one) != _calc_apart_from(metric, condition):
+                continue
             if _shown_unit(other) != _shown_unit(metric) or not isinstance(one, DimensionFilter | TimeRangeFilter | SegmentFilter):
                 continue
             if _is_alike(other.model_copy(update={"filters": metric.filters}), metric):
@@ -154,6 +158,15 @@ def _apart(ir: IR, place: int) -> tuple[int, ...]:
         if len(found) > 1 and all(_is_disjoint(one, other) for one, other in combinations(found.values(), 2)):
             return tuple(found)
     return ()
+
+
+def _calc_apart_from(metric: ResultMetric, condition: Filter) -> tuple[list[Calc], bool]:
+    """나누는 지표에도 걸린 `condition`을 뺀 계산과, 걸려 있었는지."""
+    calc: list[Calc] = [
+        one.model_copy(update={"filters": [each for each in one.filters if each != condition]}) if isinstance(one, Divide) else one
+        for one in metric.calc
+    ]
+    return calc, calc != metric.calc
 
 
 def _own_filter(ir: IR, apart: tuple[int, ...], place: int) -> object:

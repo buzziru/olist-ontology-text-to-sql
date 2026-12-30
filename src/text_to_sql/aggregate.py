@@ -510,16 +510,42 @@ def _metric_per_entity(
     return values(metric)
 
 
+def grade_ends(ref: EntityDimension, ontology: Ontology) -> exp.Select:
+    """같은 수로 나눈 등급마다 `번호 작은 값 큰 값`을 `,`로 이은 글 하나를 내는 질의. 결과가 아니라 등급을 매긴 개체에서 구한다."""
+    ids = _id_names(ref.per, ontology)
+    value = exp.column(VALUE, quoted=True)
+    ranked = _known(
+        exp.select(_ntile(ref, ids).as_("grade"), value.copy().as_("value")).from_(_per_entity(ref, ref.per, ontology).subquery("v")), ids
+    )
+    ends = exp.select("grade", "MIN(value) AS low", "MAX(value) AS high").from_(ranked.subquery("r")).group_by("grade")
+    text = "CONCAT(CAST(grade AS TEXT), ' ', CAST(low AS TEXT), ' ', CAST(high AS TEXT))"
+    return exp.select(f"STRING_AGG({text}, ',')").from_(ends.subquery("e"))
+
+
+def _ntile(ref: EntityDimension, ids: Sequence[str]) -> exp.Window:
+    return exp.Window(this=exp.Ntile(this=exp.Literal.number(ref.ntile)), order=_ranking(ref, ids))
+
+
+def _ranking(ref: EntityDimension, ids: Sequence[str]) -> exp.Order:
+    by_value = exp.Ordered(this=exp.column(VALUE, quoted=True), desc=not ref.smallest_first)
+    return exp.Order(expressions=[by_value, *(exp.column(name) for name in ids)])
+
+
+def _known(query: exp.Select, ids: Sequence[str]) -> exp.Select:
+    for column in (exp.column(VALUE, quoted=True), *(exp.column(name) for name in ids)):
+        query = query.where(exp.not_(column.is_(exp.null())))
+    return query
+
+
 def _entity_values(ref: EntityDimension, scope: _Scope, ontology: Ontology) -> tuple[exp.Expr, exp.Expr]:
     """개체마다 차원값을 구한 질의와, 그것을 `scope`의 행에 잇는 조건."""
     ids = _id_names(ref.per, ontology)
     query = _per_entity(ref, ref.per, ontology)
     if ref.is_ranked:
         value = exp.column(VALUE, quoted=True)
-        by_value = exp.Ordered(this=value, desc=not ref.smallest_first)
-        order = exp.Order(expressions=[by_value, *(exp.column(name) for name in ids)])
+        order = _ranking(ref, ids)
         if ref.ntile is not None:
-            rank: exp.Expr = exp.Window(this=exp.Ntile(this=exp.Literal.number(ref.ntile)), order=order)
+            rank: exp.Expr = _ntile(ref, ids)
             if ref.labels:
                 rank = exp.Case(ifs=named_numbers(rank, ref.labels))
         elif ref.cumulative_share is not None:
@@ -544,9 +570,7 @@ def _entity_values(ref: EntityDimension, scope: _Scope, ontology: Ontology) -> t
                 for test, name in zip(inside, ordered_names(ref), strict=False)
             ]
             rank = exp.Case(ifs=tiers, default=exp.Literal.string(ordered_names(ref)[-1])) if tiers else inside[0]
-        query = exp.select(*ids, rank.as_(VALUE, quoted=True)).from_(query.subquery("v"))
-        for column in (value, *(exp.column(name) for name in ids)):
-            query = query.where(exp.not_(column.is_(exp.null())))
+        query = _known(exp.select(*ids, rank.as_(VALUE, quoted=True)).from_(query.subquery("v")), ids)
     return _joined(query, _entity_alias(ref), ref.per, scope, ontology)
 
 

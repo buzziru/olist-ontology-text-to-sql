@@ -396,7 +396,7 @@ IR로 적지 못하는 질문과 그 까닭은 `docs/ideas.md`의 "검토한 아
 ```json
 {"id": "Q24", "needs": [], "ir": {
   "metrics": [{"id": "customer_count"}, {"id": "product_amount", "calc": [{"type": "divide", "metric": "customer_count"}], "name": "revenue_per_customer"}],
-  "dimensions": [{"id": "purchase_date_count", "bins": [2, 3, 5]}],
+  "dimensions": [{"id": "purchase_date_count", "bins": [2, 3, 5], "labels": ["1회", "2회", "3~4회", "5회 이상"]}],
   "order_by": [{"by": "purchase_date_count"}]
 }}
 ```
@@ -780,7 +780,7 @@ Q29는 관측 기간과 관계없이 재구매한 고객 수를 세므로 Q29의
 ```json
 {"id": "Q57", "needs": [], "ir": {
   "metrics": [{"id": "repeat_rate_within", "params": {"days": 180}}],
-  "dimensions": [{"id": "first_purchase_review_score", "bins": [4, 5]}],
+  "dimensions": [{"id": "first_purchase_review_score", "bins": [4, 5], "labels": ["4점 미만", "4점대", "5점"]}],
   "order_by": [{"by": "first_purchase_review_score"}]
 }}
 ```

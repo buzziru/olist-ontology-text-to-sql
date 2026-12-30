@@ -1216,7 +1216,7 @@ Q29는 관측 기간과 관계없이 재구매한 고객 수를 세므로 Q29의
 ### Q89 2017년 주문이 50건 이상인 판매자끼리 매출로 나눈 네 등급의 평균 리뷰 점수는?
 
 ```json
-{"id": "Q89", "needs": [], "ir": {"metrics": [{"id": "seller_count"}, {"id": "average_review_score"}], "dimensions": [{"per": "seller", "metric": "product_amount", "filters": [{"kind": "time_range", "dimension": "purchase_date", "start": "2017-01-01", "end": "2018-01-01"}, {"kind": "metric", "per": "seller", "metric": "order_count", "filters": [{"kind": "time_range", "dimension": "purchase_date", "start": "2017-01-01", "end": "2018-01-01"}], "op": ">=", "value": 50}], "ntile": 4, "name": "sales_grade"}], "filters": [{"kind": "time_range", "dimension": "purchase_date", "start": "2017-01-01", "end": "2018-01-01"}], "order_by": [{"by": "sales_grade"}]}}
+{"id": "Q89", "needs": [], "ir": {"metrics": [{"id": "average_review_score"}], "dimensions": [{"per": "seller", "metric": "product_amount", "filters": [{"kind": "time_range", "dimension": "purchase_date", "start": "2017-01-01", "end": "2018-01-01"}, {"kind": "metric", "per": "seller", "metric": "order_count", "filters": [{"kind": "time_range", "dimension": "purchase_date", "start": "2017-01-01", "end": "2018-01-01"}], "op": ">=", "value": 50}], "ntile": 4, "name": "sales_grade"}], "filters": [{"kind": "time_range", "dimension": "purchase_date", "start": "2017-01-01", "end": "2018-01-01"}], "order_by": [{"by": "sales_grade"}]}}
 ```
 
 ### Q90 한 주문에 함께 담긴 카테고리 짝 상위 10개가 짝이 있는 주문에서 차지하는 비중은?

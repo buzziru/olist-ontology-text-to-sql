@@ -515,15 +515,15 @@
   }
  },
  {
-  "question": "배송 지연율이 높은 고객 주 10곳은?",
+  "question": "배송 지연율이 높은 고객 지역 10곳은?",
   "reply": {
    "kind": "answer",
-   "dialog": "W3sicXVlc3Rpb24iOiLrsLDshqEg7KeA7Jew7Jyo7J20IOuGkuydgCDqs6DqsJ0g7KO8IDEw6rOz7J2APyIsInRleHQiOiJgYGBqc29uXG57XG4gIFwia2luZFwiOiBcImFuc3dlclwiLFxuICBcImlyXCI6IHtcbiAgICBcIm1ldHJpY3NcIjogW1xuICAgICAge1xuICAgICAgICBcImlkXCI6IFwibGF0ZV9kZWxpdmVyeV9yYXRlXCJcbiAgICAgIH1cbiAgICBdLFxuICAgIFwiZGltZW5zaW9uc1wiOiBbXG4gICAgICB7XG4gICAgICAgIFwiaWRcIjogXCJjdXN0b21lcl9zdGF0ZVwiXG4gICAgICB9XG4gICAgXSxcbiAgICBcImZpbHRlcnNcIjogW10sXG4gICAgXCJoYXZpbmdcIjogW10sXG4gICAgXCJvcmRlcl9ieVwiOiBbXG4gICAgICB7XG4gICAgICAgIFwiYnlcIjogXCJsYXRlX2RlbGl2ZXJ5X3JhdGVcIixcbiAgICAgICAgXCJkaXJlY3Rpb25cIjogXCJkZXNjXCJcbiAgICAgIH1cbiAgICBdLFxuICAgIFwibGltaXRcIjoge1xuICAgICAgXCJuXCI6IDEwXG4gICAgfSxcbiAgICBcInRvdGFsc1wiOiBudWxsLFxuICAgIFwic3ByZWFkXCI6IG51bGxcbiAgfVxufVxuYGBgIn1d.17674578f04ce870c0689e07ea1627dad8fe21825e48641b3165eb7af0743375",
+   "dialog": "W3sicXVlc3Rpb24iOiLrsLDshqEg7KeA7Jew7Jyo7J20IOuGkuydgCDqs6DqsJ0g7KeA7JetIDEw6rOz7J2APyIsInRleHQiOiJgYGBqc29uXG57XG4gIFwia2luZFwiOiBcImFuc3dlclwiLFxuICBcImlyXCI6IHtcbiAgICBcIm1ldHJpY3NcIjogW1xuICAgICAge1xuICAgICAgICBcImlkXCI6IFwibGF0ZV9kZWxpdmVyeV9yYXRlXCJcbiAgICAgIH1cbiAgICBdLFxuICAgIFwiZGltZW5zaW9uc1wiOiBbXG4gICAgICB7XG4gICAgICAgIFwiaWRcIjogXCJjdXN0b21lcl9zdGF0ZVwiXG4gICAgICB9XG4gICAgXSxcbiAgICBcIm9yZGVyX2J5XCI6IFtcbiAgICAgIHtcbiAgICAgICAgXCJieVwiOiBcImxhdGVfZGVsaXZlcnlfcmF0ZVwiLFxuICAgICAgICBcImRpcmVjdGlvblwiOiBcImRlc2NcIlxuICAgICAgfVxuICAgIF0sXG4gICAgXCJsaW1pdFwiOiB7XG4gICAgICBcIm5cIjogMTBcbiAgICB9XG4gIH1cbn1cbmBgYCJ9XQ==.9cd2a693e6a3937aecd92561f29752b05c6f791afc1c428c82a361314ddb0696",
    "screen": [
     {
      "version": "1.0",
      "createSurface": {
-      "surfaceId": "answer_0782c92b079847a184df1ca566f31763",
+      "surfaceId": "answer_7ccbc961533648aba240c3b72b988a59",
       "catalogId": "https://github.com/buzziru/olist-ontology-text-to-sql/web/catalog/v1",
       "components": [
        {

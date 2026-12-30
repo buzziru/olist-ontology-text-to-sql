@@ -1,0 +1,6 @@
+{"task": "claude/bold-ride-178o4w", "round": 2, "commit": "a990ca5dfa618376f1fbce9a8232e342276707d4", "date": "2026-12-30",
+ "evaluator": "code-evaluator", "rubric": ".claude/rubrics/code.md",
+ "inputs": ["src/text_to_sql/roles.py", "src/text_to_sql/screen.py", "tests/test_roles.py", "tests/test_screen.py", "web/src/a2ui-kit/README.md"],
+ "findings": [
+  {"id": "F1", "item": "new", "severity": "must", "file": "src/text_to_sql/roles.py", "line": 147, "summary": "_apart가 두 열의 calc가 똑같을 때만 짝으로 보아, divide의 filters에도 같은 조건을 걸어야 하는 비율(고객 주별 취소 비율을 2017년과 2018년으로 나눠 분자와 분모에 각각 그 기간을 건 것)은 짝을 찾지 못하고 첫 열만 막대로 그린다(겹치지 않는 두 기간이나 두 조건의 값을 나란히 그린다는 기준과 어긋남. 라운드 1의 F4가 일부만 고쳐진 것)."}
+ ]}

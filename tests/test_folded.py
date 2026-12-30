@@ -6,7 +6,7 @@ import pytest
 from pydantic import ValidationError
 from rule_sql import LOADED
 
-from text_to_sql.folded import folded
+from text_to_sql.folded import Folded, folded
 from text_to_sql.ir import IR
 from text_to_sql.originals import with_originals
 
@@ -197,3 +197,24 @@ def test_a_change_keeps_the_period_it_is_compared_with(case: Compared, is_divide
     found = folded(IR.model_validate({"metrics": listed, "filters": case.everywhere}), (), LOADED)
     assert found is not None
     assert [line for line in found.conditions if "비교 기간" in line] == case.told
+
+
+def states(*names: str) -> Item:
+    return {"kind": "dimension", "dimension": {"id": "customer_state"}, "op": "in", "value": [*names]}
+
+
+@pytest.mark.parametrize("calc", ["divide", "minus"])
+def test_the_order_in_which_a_condition_is_written_does_not_matter(calc: str) -> None:
+    def table(*, is_swapped: bool) -> Folded | None:
+        listed: list[Item] = []
+        for name, group in (("가", LATE), ("나", IN_TIME)):
+            swaps = is_swapped and group is IN_TIME
+            own = [states("RJ", "SP"), group] if swaps else [group, states("SP", "RJ")]
+            operand = [group, states("RJ", "SP")] if is_swapped else own
+            calcs = [{"type": calc, "metric": "freight_amount", "filters": operand}]
+            listed += [{**AMOUNT, "filters": own, "name": f"{name} 값"}, {**AMOUNT, "filters": own, "name": f"{name} 계산", "calc": calcs}]
+        return folded(IR.model_validate({"metrics": listed}), (), LOADED)
+
+    found = table(is_swapped=True)
+    assert found is not None and found == table(is_swapped=False)
+    assert not any("행의 조건과 다릅니다" in line for line in found.conditions)

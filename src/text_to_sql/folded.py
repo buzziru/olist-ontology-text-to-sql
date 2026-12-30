@@ -29,6 +29,7 @@ def folded(ir: IR, added: Collection[str], ontology: Ontology) -> Folded | None:
 
     `added`는 서버가 더해 LLM이 지은 이름이 없는 지표의 이름이다.
     """
+    ir = _alike(ir)
     metrics = [metric for metric in ir.shown_metrics if isinstance(metric, MetricRef)]
     if ir.dimensions or ir.spread is not None or len(metrics) != len(ir.shown_metrics):
         return None
@@ -53,6 +54,39 @@ def folded(ir: IR, added: Collection[str], ontology: Ontology) -> Folded | None:
             ]
             return Folded(names, titles, rows, tuple(conditions))
     return None
+
+
+def _alike(ir: IR) -> IR:
+    """뜻이 같은 조건은 처음 나온 모양으로, 지표의 조건은 처음 나온 순서로 맞춘 IR."""
+    seen: list[Filter] = []
+
+    def first(one: Filter) -> Filter:
+        same = next((other for other in seen if _meaning(other.model_dump()) == _meaning(one.model_dump())), None)
+        if same is None:
+            seen.append(one)
+        return same or one
+
+    def aligned(filters: list[Filter]) -> list[Filter]:
+        return sorted(map(first, filters), key=seen.index)
+
+    metrics = [
+        metric.model_copy(update={
+            "filters": aligned(metric.filters),
+            "calc": [
+                one.model_copy(update={"filters": aligned(one.filters)}) if isinstance(one, Minus | Divide) else one
+                for one in metric.calc
+            ],
+        }) if isinstance(metric, MetricRef) else metric
+        for metric in ir.metrics
+    ]
+    return ir.model_copy(update={"metrics": metrics, "filters": [first(one) for one in ir.filters]})
+
+
+def _meaning(value: object) -> object:
+    """목록의 순서를 뺀 내용."""
+    if isinstance(value, dict):
+        return {key: _meaning(item) for key, item in value.items()}
+    return sorted(map(_meaning, value), key=repr) if isinstance(value, list) else value
 
 
 def _rows(metrics: Sequence[MetricRef], groups: Sequence[list[Filter]]) -> tuple[tuple[int, ...], ...]:

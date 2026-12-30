@@ -1,0 +1,13 @@
+{"task": "claude/bold-ride-178o4w", "round": 1, "commit": "0300683cd182c81a148da67f7bef1f294b95b22f", "date": "2026-12-30",
+ "evaluator": "code-evaluator", "rubric": ".claude/rubrics/code.md",
+ "inputs": ["src/text_to_sql/roles.py", "src/text_to_sql/screen.py", "src/text_to_sql/service.py", "tests/test_roles.py", "tests/test_screen.py", "web/src/a2ui-kit/README.md", "web/src/a2ui-kit/blocks.tsx", "web/src/a2ui-kit/charts.tsx", "web/src/catalog/catalog.tsx"],
+ "findings": [
+  {"id": "F1", "item": "new", "severity": "must", "file": "src/text_to_sql/roles.py", "line": 57, "summary": "compared_with가 증감의 shift와 unit을 보지 않고 처음 나온 previous 열을 짝으로 골라, 2018년 8월 카테고리별 매출에 전월 값, 전년 동월 값, 전년 대비 증감률을 함께 내고 증감률로 정렬하면 올해와 전월 막대를 '증감률 상위' 순서로 그린다(증감률로 정렬했으면 그 두 값을 그린다는 기준과 어긋남)."},
+  {"id": "F2", "item": "new", "severity": "must", "file": "src/text_to_sql/screen.py", "line": 409, "summary": "구매 월을 spread로 펼친 달력 코호트(평가셋 D05)는 컴파일러가 빈 칸을 이미 0으로 채워 _starts가 모든 행의 첫 값을 첫 열로 보므로, 첫 구매 전 칸이 0으로 그려지고 색 범위에서 첫 달도 빠지지 않는다(첫 값 앞은 0으로 채우지 않는다는 기준과 어긋남)."},
+  {"id": "F3", "item": "new", "severity": "must", "file": "src/text_to_sql/screen.py", "line": 217, "summary": "_paired가 막대로 그릴 지표가 아니라 첫 지표(row[2])가 빈 행을 빼서, 성긴 두 범주를 평균 리뷰 점수와 주문 수로 내고 주문 수로 정렬하면 리뷰가 없는 조합은 주문 수가 가장 커도 막대에서 빠지고 부제의 전체 개수도 표와 달라진다(정렬한 지표를 그린다는 기준과 어긋남)."},
+  {"id": "F4", "item": "new", "severity": "must", "file": "src/text_to_sql/roles.py", "line": 60, "summary": "calc가 있거나 ValueAggregate인 지표는 전체 값이나 겹치지 않는 조건의 값과 견주지 않아, divide로 구한 주별 장기 할부 비율과 전국 비율(split_by null), 주별 주문 배송비 중앙값과 전국 중앙값을 물으면 앞의 값 하나만 막대로 나온다(개수나 합이 아닌 지표의 전체 값을 나란히 그린다는 기준과 어긋남)."},
+  {"id": "F5", "item": "new", "severity": "must", "file": "src/text_to_sql/roles.py", "line": 162, "summary": "_is_disjoint가 != 와 not_in을 늘 겹친다고 보아, 카테고리별 평균 리뷰 점수를 customer_state = SP와 != SP로 나눠 물으면 두 막대 대신 첫 값만 그린다(겹치지 않는 두 조건을 견준다는 기준과 어긋남)."},
+  {"id": "F6", "item": "new", "severity": "must", "file": "src/text_to_sql/screen.py", "line": 434, "summary": "ranks에서 달력 기간인지가 가로에 들어가는지보다 앞서, 한 달 31일 × 시간대 24개는 날짜가 가로로 가 24칸을 넘고 히트맵 없이 '날짜 · 시간' 상위 15개 막대가 된다(24칸을 넘으면 돌리지 않고 세로 31줄까지 그린다는 기준과 어긋남)."},
+  {"id": "F7", "item": "new", "severity": "should", "file": "src/text_to_sql/roles.py", "line": 64, "summary": "겹치지 않는 두 기간은 날짜가 아니라 열 순서로 뒤의 것을 기준으로 삼아, 2017년, 2018년 순으로 적은 IR에서는 2018년이 연한 기준 막대가 되고 상위 15개도 2017년 값으로 고른다."},
+  {"id": "F8", "item": "R2", "severity": "should", "file": "tests/test_screen.py", "line": 780, "summary": "달력 코호트 테스트가 펼치지 않은 표만 넣어, D05처럼 across가 있고 빈 칸이 0으로 채워진 코호트의 첫 값 앞 칸과 색 범위를 확인하지 않는다."}
+ ]}

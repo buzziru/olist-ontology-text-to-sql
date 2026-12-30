@@ -1,0 +1,8 @@
+{"task": "claude/bold-ride-178o4w", "round": 4, "commit": "9e391717d577be2ce97253913d24566c33e3bc11", "date": "2026-12-30",
+ "evaluator": "code-evaluator", "rubric": ".claude/rubrics/code.md",
+ "inputs": ["src/text_to_sql/conditions.py", "src/text_to_sql/folded.py", "tests/test_folded.py"],
+ "findings": [
+  {"id": "F1", "item": "new", "severity": "must", "file": "src/text_to_sql/folded.py", "line": 168, "summary": "첫 행이 대상만의 조건이 없는 전체이고 다른 행에 조건이 있으면(행 [2017], [2017, SP], 나눌 지표 [], [SP]) 첫 행의 own이 비어 '구분의 조건'을 빼므로, SP 행의 나눌 지표에는 SP가 걸렸는데도 조건 줄이 '없음'이라고 틀리게 적는다(기준: 빼거나 나눌 지표의 조건이 행의 조건과 다르면 실제로 건 조건을 적는다)."},
+  {"id": "F2", "item": "new", "severity": "must", "file": "src/text_to_sql/folded.py", "line": 166, "summary": "첫 행만의 조건이 IR 전체의 filters에도 있으면(IR [2017], 행 [2017], [SP], 나눌 지표 [], []) 첫 행만 보고 행의 조건과 같다고 판단해 줄을 내지 않아, SP 행을 SP를 걸지 않은 2017년 전체로 나눈 것이 드러나지 않는다(기준: 빼거나 나눌 지표의 조건이 행의 조건과 다르면 실제로 건 조건을 적는다)."},
+  {"id": "F3", "item": "new", "severity": "should", "file": "src/text_to_sql/folded.py", "line": 163, "summary": "divide 뒤에 minus가 있으면 operands_of가 같은 나눌 지표를 두 번 내는데 중복을 지우지 않아, 나눌 지표의 조건이 행과 다를 때 '나눈 …의 조건' 줄이 똑같이 두 번 나온다."}
+ ]}

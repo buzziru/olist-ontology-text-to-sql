@@ -247,17 +247,19 @@ def _without_empty(table: Table) -> Table:
 def _ranked(table: Table, full: Table) -> Iterator[Component]:
     """범주별 막대. 질문이 정렬한 지표가 있으면 그 지표를, 없으면 첫 지표를 그린다. 견줄 값이나 구성이 있으면 함께 그린다.
 
+    값이 모두 빈 지표는 없는 것으로 본다. 남는 지표가 없으면 그리지 않는다.
     `full`은 서버가 더한 분자와 분모까지 있는 표다.
     """
     keys = len(_keys(table))
-    lead = next((place for place, column in enumerate(table.columns) if column.asked), keys)
+    filled = [place for place in range(keys, len(table.columns)) if _has_value(table.rows, place)]
+    if not filled:
+        return
+    lead = next((place for place in filled if table.columns[place].asked), filled[0])
     metric = table.columns[lead]
     is_long = len(table.rows) > MAX_BARS and keys == 1 and _is_in_order(table.columns[0], [row[0] for row in table.rows])
     if not is_long and _is_number(table.rows, lead):
         pair = metric.compared
-        if pair is not None and _has_value(table.rows, lead if metric.asked else pair[0]) and all(
-            _is_number(table.rows, place) for place in pair
-        ):
+        if pair is not None and all(place in filled and _is_number(table.rows, place) for place in pair):
             yield _side_by_side(table, lead, pair)
             return
         stacked = _stacked(table, lead, metric.parts) if metric.parts else None
@@ -311,7 +313,10 @@ def _side_by_side(table: Table, lead: int, pair: tuple[int, int]) -> Component:
 def _ratio_with(table: Table, lead: int) -> tuple[int, tuple[int, int]] | None:
     """`lead` 열이 들어 있는 비율, 부분, 전체의 위치."""
     for place, column in enumerate(table.columns):
-        if column.made_of and lead in (place, *column.made_of) and all(_is_number(table.rows, at) for at in column.made_of):
+        drawn_with = (place, *(column.made_of or ()))
+        if column.made_of and lead in drawn_with and all(
+            _is_number(table.rows, at) and _has_value(table.rows, at) for at in drawn_with
+        ):
             return place, column.made_of
     return None
 
@@ -421,12 +426,12 @@ def _bars(table: Table, place: int) -> Iterator[Component]:
     """`place` 열의 막대. 차원이 둘이면 이름을 잇는다.
 
     많으면 `_first`가 고른 것만 그린다. 수나 구간처럼 순서가 있는 값은 자르지 않고 그 순서로 세운 막대로 그리고,
-    그래도 너무 많거나 값이 모두 비면 그리지 않는다. 만점이 있는 점수는 막대 자리에 별과 점으로 그린다.
+    그래도 너무 많으면 그리지 않는다. 만점이 있는 점수는 막대 자리에 별과 점으로 그린다.
     질문이 이 열로 정렬했고 행이 그 순서로 놓였으며 첫째가 하나면 `lead`로 알려 첫째만 진하게 칠하게 한다.
     값이 모두 같으면 막대로 견줄 것이 없어 그 값을 글로 알린다.
     """
     keys, metric, rows = _keys(table), table.columns[place], table.rows
-    if not _is_number(rows, place) or not _has_value(rows, place):
+    if not _is_number(rows, place):
         return
     values: list[Any] = [row[place] for row in rows]
     if len(rows) > 1 and None not in values and all(isclose(value, values[0], abs_tol=1e-12) for value in values):

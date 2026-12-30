@@ -747,6 +747,30 @@ def test_values_that_are_all_missing_are_only_a_table(columns: list[Column], cou
     assert not {"BarChart", "PairedBars", "Ratings"} & parts.keys()
 
 
+@pytest.mark.parametrize("count", [2, MAX_BARS + 1])
+def test_an_empty_ratio_leaves_the_whole_to_draw(count: int) -> None:
+    rows: list[list[Cell]] = [[name, place + 1, None, None] for place, name in enumerate(NAMES[:count])]
+    ratio = RATIO.model_copy(update={"asked": "desc"})
+    asked = drawn(answered([STATE, WHOLE.model_copy(update={"is_added": False}), SOME, ratio], rows))
+    assert asked["BarChart"]["title"] == "고객 수 (명)"
+    assert "lead" not in asked["BarChart"]
+    assert not {"BarChart", "PartBars", "Rings"} & drawn(answered([STATE, WHOLE, SOME, ratio], rows)).keys()
+
+
+@pytest.mark.parametrize("count", [2, MAX_BARS + 1])
+def test_an_empty_change_leaves_the_values_to_compare(count: int) -> None:
+    growth = Column(title="증감률", kind="metric", is_ratio=True, asked="desc", compared=(1, 2))
+    rows: list[list[Cell]] = [[name, place + 1, place, None] for place, name in enumerate(NAMES[:count])]
+    assert "PairedBars" in drawn(answered([STATE, NOW, BEFORE, growth], rows))
+
+
+@pytest.mark.parametrize("count", [2, MAX_BARS + 1])
+def test_an_empty_base_leaves_the_other_value_to_draw(count: int) -> None:
+    rows: list[list[Cell]] = [[name, None, place + 1] for place, name in enumerate(NAMES[:count])]
+    columns = [column.model_copy(update={"compared": (2, 1)}) for column in (BEFORE, NOW)]
+    assert drawn(answered([STATE, *columns], rows))["BarChart"]["title"] == "올해 (건)"
+
+
 def test_two_scores_to_compare_share_the_axis() -> None:
     own, base = (
         AVERAGE.model_copy(update={"title": f"{name}(단위: 점)", "full_marks": 5, "compared": (1, 2)}) for name in ("주", "전국")

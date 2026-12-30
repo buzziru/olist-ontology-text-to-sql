@@ -726,6 +726,7 @@ class Scores(NamedTuple):
     Scores([1, 5], 5, (1, 5)),
     Scores([0, 0.1], 5, (0, 1)),
     Scores([1.2, 1.3], 2, (1, 2)),
+    Scores([None, None], 5, (4, 5)),
 ])
 def test_scores_are_stars_with_a_dot_on_a_narrowed_axis(case: Scores) -> None:
     score = AVERAGE.model_copy(update={"full_marks": case.full})

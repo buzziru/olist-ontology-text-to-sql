@@ -362,7 +362,7 @@ def _rated(table: Table, rows: list[Row], places: list[int], subtitle: str, base
     full = columns[0].full_marks
     assert full is not None
     scores: list[Any] = [row[place] for row in rows for place in places if row[place] is not None]
-    low, high = _narrowed(min(scores), max(scores), full)
+    low, high = _narrowed(min(scores, default=full), max(scores, default=full), full)
     return {
         "component": "Ratings",
         "title": " · ".join(_named(column)[0] for column in columns),

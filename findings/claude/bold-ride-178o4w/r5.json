@@ -1,0 +1,7 @@
+{"task": "claude/bold-ride-178o4w", "round": 2, "commit": "de3285d71a947343d174e4dda302a5d370cb4c00", "date": "2026-12-30",
+ "evaluator": "code-evaluator", "rubric": ".claude/rubrics/code.md",
+ "inputs": ["src/text_to_sql/aggregate.py", "src/text_to_sql/conditions.py", "src/text_to_sql/dialog.py", "src/text_to_sql/folded.py", "src/text_to_sql/originals.py", "src/text_to_sql/screen.py", "src/text_to_sql/service.py", "src/text_to_sql/units.py", "tests/test_folded.py", "tests/test_originals.py", "tests/test_originals_neighbors.py"],
+ "findings": [
+  {"id": "F1", "item": "new", "severity": "must", "file": "src/text_to_sql/folded.py", "line": 110, "summary": "_divided_within은 나눌 지표에 집단의 조건이 모두 걸렸는지만 참, 거짓으로 비교하므로, 집단의 조건이 둘 이상이고 한쪽은 그 일부만, 다른 쪽은 하나도 걸지 않은 나눗셈이면 둘 다 거짓이고 _without이 조건을 지워 분모가 다른 두 값을 여전히 한 열에 접는다(1라운드 F8의 남은 경우, 기준: 같은 지표를 물은 결과만 접는다)."},
+  {"id": "F2", "item": "R2", "severity": "should", "file": "tests/test_originals_neighbors.py", "line": 70, "summary": "이름이 '두 차원의 비율과 합계'인 사례에 totals가 없어 합계 행을 시험하지 않고, 등급 사례에도 totals가 없어 합계 행이 있는 결과에서 범위 열을 떼는 경우를 막는 테스트가 없다."}
+ ]}

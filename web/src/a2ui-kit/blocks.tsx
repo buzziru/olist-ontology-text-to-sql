@@ -14,7 +14,7 @@ export function StatGroup({ items }: { items: { label: string; value: unknown; u
       <div className="grid grid-cols-[repeat(auto-fit,minmax(180px,1fr))] gap-px bg-(--a2-line)">
         {items.map((it) => (
           <div key={it.label} className="flex min-w-0 flex-col gap-1.5 bg-(--a2-surface) px-4 py-3.5">
-            <span className="text-[13px] font-medium text-muted-foreground">{it.label}</span>
+            <span className="text-[13px] font-medium wrap-anywhere text-muted-foreground">{it.label}</span>
             <span className="text-[30px] leading-[1.15] font-semibold tracking-tight">
               <Figure value={it.value} signed={it.signed}>
                 <span className="ml-1 text-[16px] font-medium tracking-normal">{it.unit}</span>

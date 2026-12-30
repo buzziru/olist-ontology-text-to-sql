@@ -1,5 +1,11 @@
 # Olist 온톨로지 기반 한국어 text-to-SQL
 
+[![데모](https://img.shields.io/badge/demo-olist--ontology.vercel.app-006e4c)](https://olist-ontology.vercel.app)
+[![배포 상태](https://github.com/buzziru/olist-ontology-text-to-sql/actions/workflows/deploy.yml/badge.svg?branch=main)](https://github.com/buzziru/olist-ontology-text-to-sql/actions/workflows/deploy.yml)
+![Python 3.12+](https://img.shields.io/badge/Python-3.12+-3776AB?logo=python&logoColor=white)
+![DuckDB](https://img.shields.io/badge/DuckDB-FFF000?logo=duckdb&logoColor=black)
+![BigQuery](https://img.shields.io/badge/BigQuery-669DF6?logo=googlebigquery&logoColor=white)
+
 브라질 이커머스 Olist의 주문 데이터를 한국어로 질문하면 표와 차트로 답하는 서비스다. LLM이 SQL을 직접 쓰지 않는 것이 특징이다. LLM은 온톨로지에 정의된 지표와 조건을 골라 중간 표현(IR)을 만들고, 컴파일러가 이를 SQL로 바꾼다.
 
 **데모:** <https://olist-ontology.vercel.app>

@@ -105,7 +105,7 @@ def _dimension_title(ref: Dimension, ontology: Ontology) -> str:
             return _dimension(ref, ontology) + (" 구간" if ref.bins else "")
         case EntityDimension():
             made = " 구간" if ref.bins or ref.top_percent else " 등급" if ref.ntile or ref.cumulative_share else ""
-            return f"{_entity(ref.per, ontology)}별 {_per_entity(ref, ontology)[0]}{made}"
+            return f"{entity_name(ref.per, ontology)}별 {_perentity_name(ref, ontology)[0]}{made}"
         case SecondOfPair():
             return f"{label_of(ontology.dimensions[ref.pair])} 2"
         case PairDimension():
@@ -115,8 +115,8 @@ def _dimension_title(ref: Dimension, ontology: Ontology) -> str:
 def _value_title(metric: ValueAggregate, ontology: Ontology) -> str:
     if not isinstance(metric.of, EntityMetric):
         return measured_title(metric, ontology)
-    value, _ = _per_entity(metric.of, ontology)
-    return f"{_entity(metric.per, ontology)}마다 구한 {value}의 {metric.summary}"
+    value, _ = _perentity_name(metric.of, ontology)
+    return f"{entity_name(metric.per, ontology)}마다 구한 {value}의 {metric.summary}"
 
 
 def _metric_title(metric: MetricRef, ir: IR, titles: dict[str, str], ontology: Ontology) -> str:
@@ -204,7 +204,7 @@ def _narrowed(
     for ref, other in measure.split_by.items():
         found.append(f"{titles[ref]} 구분 없이" if other is None else f"{label_of(ontology.dimensions[other])} 기준")
     if measure.top is not None:
-        found.append(f"행마다 값이 큰 {_entity(measure.top.per, ontology)} {measure.top.n}개만")
+        found.append(f"행마다 값이 큰 {entity_name(measure.top.per, ontology)} {measure.top.n}개만")
     return found
 
 
@@ -243,10 +243,10 @@ def _column_conditions(ir: IR, titles: dict[str, str], ontology: Ontology) -> It
         for role, measure in zip(roles, (metric, *operands_of(metric)), strict=True):
             if measure.top is not None:
                 column = title if role is None else f"{title} 계산에서 {role} 값"
-                found.append(f"{column}: 행마다 값이 큰 {_entity(measure.top.per, ontology)} {measure.top.n}개만 더함")
+                found.append(f"{column}: 행마다 값이 큰 {entity_name(measure.top.per, ontology)} {measure.top.n}개만 더함")
         if isinstance(metric, ValueAggregate) and isinstance(metric.of, EntityMetric):
-            value, inside = _per_entity(metric.of, ontology)
-            entity = _entity(metric.per, ontology)
+            value, inside = _perentity_name(metric.of, ontology)
+            entity = entity_name(metric.per, ontology)
             inside.append("집계할 행이 없으면 뺌")
             found.append(f"{title}: {entity}마다 구한 {value}의 {metric.summary}{_in_brackets(inside)}")
         yield from dict.fromkeys(found)
@@ -280,8 +280,8 @@ def _periods_compared(ir: IR, titles: dict[str, str], ontology: Ontology) -> lis
 
 
 def _entity_group(ref: EntityDimension, titles: dict[str, str], ontology: Ontology) -> str:
-    entity = _entity(ref.per, ontology)
-    metric, inside = _per_entity(ref, ontology)
+    entity = entity_name(ref.per, ontology)
+    metric, inside = _perentity_name(ref, ontology)
     group = f"{entity}별 {metric}"
     if ref.cumulative_share is not None:
         edges = ", ".join(f"{edge:g}%" for edge in ref.cumulative_share)
@@ -348,12 +348,12 @@ def _filter(item: Filter, ontology: Ontology) -> str:
 
 
 def _metric_filter(item: MetricFilter, ontology: Ontology) -> str:
-    value, inside = _per_entity(item, ontology)
+    value, inside = _perentity_name(item, ontology)
     compared = _compared(item.op, item.value, None, ontology)
-    return f"{_entity(item.per, ontology)}마다 {value}: {compared}{_in_brackets(inside)}"
+    return f"{entity_name(item.per, ontology)}마다 {value}: {compared}{_in_brackets(inside)}"
 
 
-def _per_entity(item: PerEntity, ontology: Ontology) -> tuple[str, list[str]]:
+def _perentity_name(item: PerEntity, ontology: Ontology) -> tuple[str, list[str]]:
     """개체마다 구한 값의 이름과 그 집계에 걸린 조건."""
     value = measured_title(item.metric, ontology)
     inside = [*(_filter(nested, ontology) for nested in item.filters), *_params(item.params), *_orders(item.orders)]
@@ -379,7 +379,7 @@ def measured_title(metric: Aggregated | ValueDivisor, ontology: Ontology) -> str
     return metric.ref
 
 
-def _entity(per: Per, ontology: Ontology) -> str:
+def entity_name(per: Per, ontology: Ontology) -> str:
     ids = [per] if isinstance(per, str) else per
     return "·".join(
         ontology.concepts[id_].aliases[0] if id_ in ontology.concepts else label_of(ontology.dimensions[id_])

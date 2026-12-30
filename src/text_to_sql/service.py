@@ -16,7 +16,7 @@ from text_to_sql.adds_up import makes_whole
 from text_to_sql.aggregate import DIALECT, ordered_names
 from text_to_sql.ask import Reply, ask
 from text_to_sql.catalog import dimension_values, system_prompt
-from text_to_sql.compiler import Compiled, compile_ir
+from text_to_sql.compiler import Compiled
 from text_to_sql.deadline import ends_within, seconds_left
 from text_to_sql.dialog import Turn, resolve_response, turn_of
 from text_to_sql.display import display_name
@@ -26,6 +26,7 @@ from text_to_sql.ir import IR, DimensionRef
 from text_to_sql.llm import LLM, InvalidResponse, StoppedEarly, parse
 from text_to_sql.llm_http import APIFailed
 from text_to_sql.ontology import Ontology, TimeDimension
+from text_to_sql.originals import Filled, compiled_with, with_originals
 from text_to_sql.response import RESPONSE, Answer, Clarification, GlossaryTerm, Rejection, Response, response_problems
 from text_to_sql.roles import Role, compared_with, has_mean, is_change, is_signed, parts_of, role_of
 from text_to_sql.signed import InvalidDialog, Said, read_signed, sign
@@ -55,7 +56,8 @@ class Column(BaseModel):
     값이고, `is_change`면 그 값이 비교 기간보다 늘거나 준 양이다. `is_signed`는
     증감률까지 넣어, 부호가 늘고 준 것을 나타낸다는 뜻이다. `has_mean`이면 행끼리 평균한 값도 뜻이 있다.
     `asked`는 질문이 결과를 이 열로 정렬한 방향이다. `compared`는 나란히 견줄 두 값의 위치이고 뒤의 것이 기준이다.
-    `parts`는 이 열과 더하면 전체가 되는 열들의 위치다.
+    `parts`는 이 열과 더하면 전체가 되는 열들의 위치다. `is_added`면 질문에 없어 서버가 더한 원값이다. `made_of`는 비율인
+    이 열의 분자와 분모의 위치이고, 분자가 분모의 일부일 때만 있다.
     `zero_within`이 있으면 결과에 없는 차원 조합의 값은 0이다. 다만 여기 적힌 위치의 차원값이 같아
     분모를 함께 쓰는 행에 값이 하나도 없으면 빈 값이다.
     """
@@ -80,6 +82,8 @@ class Column(BaseModel):
     asked: Literal["asc", "desc"] | None = None
     compared: tuple[int, int] | None = None
     parts: tuple[int, ...] = ()
+    is_added: bool = False
+    made_of: tuple[int, int] | None = None
 
 
 class Across(BaseModel):
@@ -233,8 +237,9 @@ class Service:
     def _shown(self, reply: Reply[Response], response: Response, dialog: str | None) -> Reaction:
         match response:
             case Answer():
-                compiled = compile_ir(response.ir, self.ontology)
-                table = table_of(compiled, self._run(compiled.sql()), response.ir, self.ontology)
+                filled = with_originals(response.ir, self.ontology)
+                compiled = compiled_with(filled, response.ir, self.ontology)
+                table = finished(table_of(compiled, self._run(compiled.sql()), filled.ir, self.ontology), filled, compiled)
                 cut = f"결과가 {table.row_count:,}행이라 앞의 {MAX_ROWS:,}행만 보인다."
                 return Answered(
                     dialog=dialog,
@@ -292,6 +297,34 @@ def table_of(compiled: Compiled, found: Sequence[tuple[object, ...]], ir: IR, on
         columns=[*dimensions, *metrics], rows=cells[:MAX_ROWS], row_count=len(cells), total=total,
         total_name=compiled.total_name, across=across,
     )
+
+
+def finished(table: Table, filled: Filled, compiled: Compiled) -> Table:
+    """원값을 더한 IR의 표에서 원값의 자리를 표시하고, 등급 번호를 값의 범위가 붙은 이름으로 바꾼다."""
+    places = {name: place for place, name in enumerate(compiled.columns)}
+    for name in filled.added:
+        table.columns[places[name]].is_added = True
+    for parts in filled.parts:
+        if parts.is_within:
+            table.columns[places[parts.ratio]].made_of = places[parts.part], places[parts.whole]
+    for grade, ends in filled.ranges.items():
+        at, low, high = places[grade], places[ends[0]], places[ends[1]]
+        unit = compiled.units[low - compiled.dimensions].name
+        found = {row[at]: f"{row[at]}등급 ({_rounded(row[low])}~{_rounded(row[high])}{unit})" for row in table.rows if row[at] is not None}
+        table.columns[at].names = [found[number] for number in sorted(found, key=str)]
+        for row in table.rows:
+            row[at] = found.get(row[at])
+    if filled.ranges:
+        width = len(table.columns) - 2 * len(filled.ranges)
+        table.columns = table.columns[:width]
+        table.rows = [row[:width] for row in table.rows]
+        table.total = table.total and table.total[:width]
+    return table
+
+
+def _rounded(value: Cell) -> str:
+    assert isinstance(value, int | float)
+    return f"{value:,.0f}" if abs(value) >= 100 else f"{value:,.2f}".rstrip("0").rstrip(".")
 
 
 def _dimension(name: str, compiled: Compiled, ir: IR, ontology: Ontology) -> Column:

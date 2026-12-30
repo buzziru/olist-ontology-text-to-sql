@@ -237,12 +237,16 @@ def _paired(table: Table) -> Iterator[Component]:
 def _ranked(table: Table) -> Iterator[Component]:
     """범주별 막대. 질문이 정렬한 지표가 있으면 그 지표를, 없으면 첫 지표를 그린다. 견줄 값이나 구성이 있으면 함께 그린다."""
     keys = len(_keys(table))
-    lead = next((place for place, column in enumerate(table.columns) if column.asked), keys)
+    own = [place for place, column in enumerate(table.columns) if place >= keys and not column.is_added]
+    lead = next((place for place in own if table.columns[place].asked), own[0])
     metric = table.columns[lead]
     is_long = len(table.rows) > MAX_BARS and keys == 1 and _is_in_order(table.columns[0], [row[0] for row in table.rows])
     if not is_long and _is_number(table.rows, lead):
         if metric.compared is not None and all(_is_number(table.rows, place) for place in metric.compared):
             yield _side_by_side(table, lead, metric.compared)
+            return
+        if metric.made_of is not None and all(_is_number(table.rows, place) for place in metric.made_of):
+            yield _within(table, lead, metric.made_of)
             return
         stacked = _stacked(table, lead, metric.parts) if metric.parts else None
         if stacked is not None:
@@ -282,6 +286,23 @@ def _side_by_side(table: Table, lead: int, pair: tuple[int, int]) -> Component:
         "series": [_named(column)[0] for column in shown],
         "base": sorted(pair).index(pair[1]),
         "data": [{"x": _names(table, row), "values": [row[place] for place in sorted(pair)]} for row in rows],
+    }
+
+
+def _within(table: Table, ratio: int, made_of: tuple[int, int]) -> Component:
+    """전체 막대 안에 부분을 겹치고, 그 옆에 둘의 비율을 그린 막대."""
+    metric, part, whole = (table.columns[place] for place in (ratio, *made_of))
+    rows, cut = _first(table.rows, ratio, metric.asked)
+    return {
+        "component": "PartBars",
+        "title": " · ".join(_named(column)[0] for column in (metric, part, whole)),
+        "subtitle": f"{len(table.rows)}개 가운데 {_named(metric)[0]} {cut}" if cut else "",
+        "unit": _named(whole)[1],
+        "series": [_named(column)[0] for column in (whole, part, metric)],
+        "data": [
+            {"x": _names(table, row), "whole": row[made_of[1]], "part": row[made_of[0]], "ratio": row[ratio]}
+            for row in rows
+        ],
     }
 
 

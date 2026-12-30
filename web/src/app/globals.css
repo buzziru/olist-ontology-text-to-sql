@@ -22,12 +22,12 @@
   --ink-3: #8a948f;
   --accent: #0d5c46;
   --on-accent: #ffffff;
-  --series-1: #257de0;
-  --series-2: #37a280;
-  --series-3: #835bb8;
-  --series-4: #14a3cb;
-  --series-5: #9c376e;
-  --series-6: #3949b7;
+  --series-1: #006e4c;
+  --series-2: #3568b8;
+  --series-3: #bd7f0a;
+  --series-4: #0e93ab;
+  --series-5: #b8452b;
+  --series-6: #8a52b0;
   --a2-surface: var(--surface);
   --a2-line: var(--rule);
   --a2-chart-fg: var(--ink);
@@ -39,11 +39,13 @@
   --a2-tooltip-shadow: 0 6px 20px rgb(0 0 0 / 12%);
   --a2-positive: oklch(0.52 0.13 160);
   --a2-negative: oklch(0.56 0.2 22);
-  --a2-mean: var(--series-2);
+  --a2-mean: var(--series-3);
+  --a2-chart-pale: #a9bbb3;
+  --a2-chart-total: #56615c;
   --a2-chart-focus: var(--ink);
-  --a2-heat-low: oklch(0.965 0.006 250);
-  --a2-heat-ink-hi: oklch(0.2 0.02 250);
-  --a2-heat-ink-lo: oklch(0.32 0.01 250);
+  --a2-heat-low: oklch(0.965 0.008 165);
+  --a2-heat-ink-hi: oklch(0.99 0.005 165);
+  --a2-heat-ink-lo: oklch(0.32 0.01 165);
   --ts-chart-1: var(--series-1);
   --ts-chart-2: var(--series-2);
   --ts-chart-3: var(--series-3);
@@ -73,17 +75,19 @@
     --ink-3: #77807c;
     --accent: #6cc9a9;
     --on-accent: #0b1f18;
-    --series-1: #338ced;
-    --series-2: #2a9a78;
-    --series-3: #9565d3;
-    --series-4: #21adcd;
-    --series-5: #bb5a92;
-    --series-6: #4261c5;
+    --series-1: #2fa37c;
+    --series-2: #4b86d6;
+    --series-3: #c08420;
+    --series-4: #18a0b8;
+    --series-5: #d25d42;
+    --series-6: #a66bd0;
     --a2-positive: oklch(0.78 0.15 160);
     --a2-negative: oklch(0.7 0.18 18);
-    --a2-heat-low: oklch(0.27 0.01 250);
-    --a2-heat-ink-hi: oklch(0.18 0.02 250);
-    --a2-heat-ink-lo: oklch(0.86 0.01 250);
+    --a2-heat-low: oklch(0.27 0.012 165);
+    --a2-chart-pale: #56665f;
+    --a2-chart-total: #a3aca8;
+    --a2-heat-ink-hi: oklch(0.18 0.02 165);
+    --a2-heat-ink-lo: oklch(0.86 0.01 165);
     --sh-class: #e0b36a;
     --sh-string: #6cc9a9;
     --sh-keyword: #82b8f2;
@@ -598,8 +602,7 @@ button svg {
 }
 
 .a2-card {
-  border: 1px solid var(--a2-line);
-  border-radius: 14px;
+  border-top: 2px solid var(--ink);
   background: var(--a2-surface);
 }
 

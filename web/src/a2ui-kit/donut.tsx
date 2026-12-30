@@ -2,7 +2,7 @@
 
 import {useState} from 'react';
 import {formatNumber, formatWithin} from './format';
-import {SaveSvg} from './save-svg';
+import {ChartHead} from './chart-head';
 
 type Slice = {label: string; value: number; rest: boolean};
 
@@ -27,11 +27,8 @@ export function Donut({title, unit, slices, total}: {title: string; unit: string
   const shown = slices[focused ?? 0];
   const name = shown?.label ?? '';
   return (
-    <figure className="a2-card a2-chart flex w-full min-w-0 flex-col gap-3 px-4 pb-4 pt-3.5">
-      <figcaption className="flex items-start justify-between text-[13.5px] font-semibold tracking-tight">
-        {title}
-        <SaveSvg name={title} />
-      </figcaption>
+    <figure className="a2-chart flex w-full min-w-0 flex-col gap-3 bg-(--a2-surface)">
+      <ChartHead title={title} unit={unit} />
       <div className="flex flex-wrap items-center justify-center gap-x-10 gap-y-4">
         <svg viewBox="0 0 160 160" className="size-[200px] shrink-0" role="img" aria-label={title}>
           <g transform="rotate(-90 80 80)">
@@ -64,7 +61,7 @@ export function Donut({title, unit, slices, total}: {title: string; unit: string
             {slices.map((slice, place) => (
               <tr key={slice.label} onPointerEnter={() => setFocused(place)} onPointerLeave={() => setFocused(null)}>
                 <th scope="row" className="py-1 pr-6 text-left font-normal">
-                  <span className="mr-2 inline-block size-2 rounded-[3px]" style={{background: color(place)}} />
+                  <span className="mr-2 inline-block size-2.5" style={{background: color(place)}} />
                   {slice.label}
                 </th>
                 <td className="py-1 pr-5 text-right tabular-nums">{formatNumber(slice.value, {unit})}</td>

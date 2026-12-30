@@ -10,6 +10,8 @@ const COPIED = [
   'stroke-linecap', 'stroke-linejoin', 'opacity', 'visibility', 'display', 'stop-color', 'stop-opacity',
   'font-family', 'font-size', 'font-weight', 'text-anchor', 'dominant-baseline',
 ];
+/** 그림 둘레의 여백. */
+const MARGIN = 16;
 const COLOR = /(?:oklch|oklab|lab|lch|rgba?|hsla?|color)\([^()]*\)|#[0-9a-f]{3,8}\b/gi;
 
 /** 그림 편집기 가운데는 `oklch` 같은 색을 읽지 못하는 것이 있어 `rgb`로 바꾼다. */
@@ -68,10 +70,12 @@ function linesOf(node: Text): {text: string; box: DOMRect}[] {
 export function svgOf(figure: HTMLElement): string {
   const frame = figure.getBoundingClientRect();
   const root = make('svg', {
-    xmlns: SVG, width: frame.width, height: frame.height, viewBox: `0 0 ${frame.width} ${frame.height}`,
+    xmlns: SVG, width: frame.width + 2 * MARGIN, height: frame.height + 2 * MARGIN,
+    viewBox: `${-MARGIN} ${-MARGIN} ${frame.width + 2 * MARGIN} ${frame.height + 2 * MARGIN}`,
   });
   root.append(make('rect', {
-    width: frame.width, height: frame.height, fill: plain(getComputedStyle(figure).backgroundColor),
+    x: -MARGIN, y: -MARGIN, width: frame.width + 2 * MARGIN, height: frame.height + 2 * MARGIN,
+    fill: plain(getComputedStyle(figure).backgroundColor),
   }));
   const walk = (element: Element) => {
     const style = getComputedStyle(element);

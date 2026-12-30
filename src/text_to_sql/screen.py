@@ -356,6 +356,7 @@ def _bars(table: Table, place: int) -> Iterator[Component]:
 
     많으면 `_first`가 고른 것만 그린다. 수나 구간처럼 순서가 있는 값은 자르지 않고 그 순서로 세운 막대로 그리고,
     그래도 너무 많으면 그리지 않는다.
+    질문이 이 열로 정렬했고 첫째가 하나면 `lead`로 알려 첫째만 진하게 칠하게 한다.
     값이 모두 같으면 막대로 견줄 것이 없어 그 값을 글로 알린다.
     """
     keys, metric, rows = _keys(table), table.columns[place], table.rows
@@ -378,6 +379,8 @@ def _bars(table: Table, place: int) -> Iterator[Component]:
         rows, cut = _first(rows, place, metric.asked)
         if cut:
             more = {"subtitle": f"{len(table.rows)}개 가운데 {cut}"}
+        if metric.asked and [row[place] for row in rows].count(rows[0][place]) == 1:
+            more["lead"] = True
     yield {**_chart("BarChart", metric, [{"x": _names(table, row), "y": row[place]} for row in rows]), **more}
 
 

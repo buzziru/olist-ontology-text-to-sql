@@ -67,7 +67,7 @@ RATIOS: dict[str, Item] = {
         [{**ORDERS, "name": "r", "filters": [VOUCHER], "calc": [{"type": "share"}]}], [STATE], having=[{"metric": "order_count", "op": ">=", "value": 500}]),
     "묶음 안의 비중": ir_of([{**ORDERS, "name": "r", "calc": [{"type": "share", "within": ["customer_state"]}]}], [STATE, SELLER_STATE]),
     "차원 없는 비율": ir_of([LATE], []),
-    "두 차원의 비율과 합계": ir_of([LATE], [STATE, MONTH], filters=[Y17]),
+    "두 차원의 비율과 합계": ir_of([LATE], [STATE, MONTH], filters=[Y17], totals="all"),
 }
 
 GRADES: dict[str, Item] = {
@@ -81,6 +81,7 @@ GRADES: dict[str, Item] = {
         order_by=[{"by": "v", "direction": "asc"}], limit={"n": 10}),
     "모든 상태의 주문": ir_of([{**ORDERS, "orders": "all"}], [GRADE, STATE]),
     "비율로 매긴 등급": ir_of([ORDERS], [RATE_GRADE]),
+    "합계 행이 있음": ir_of([ORDERS], [GRADE], filters=[Y17], totals="all"),
 }
 
 
@@ -151,7 +152,7 @@ def test_grades_only_change_their_names(name: str) -> None:
     before, table = compared(GRADES[name])
     grades = [place for place, item in enumerate(GRADES[name]["dimensions"]) if "ntile" in item]
     assert [column.title for column in table.columns] == [column.title for column in before.columns]
-    assert len(table.rows) == len(before.rows)
+    assert len(table.rows) == len(before.rows) and table.total == before.total
     for row, old in zip(table.rows, before.rows, strict=True):
         for place, (value, number) in enumerate(zip(row, old, strict=True)):
             assert is_same(value, number) if place not in grades or number is None else str(value).startswith(f"{number}등급 (")

@@ -1,3 +1,5 @@
+from collections.abc import Callable
+from itertools import product
 from typing import Any, NamedTuple
 
 import pytest
@@ -88,3 +90,32 @@ def test_conditions_are_told_once_for_each_row() -> None:
 ], ids=["지표 하나", "짝이 맞지 않음", "집단 하나", "조건 없음", "차원이 있음", "나눌 지표의 조건이 다름"])
 def test_other_results_stay_as_they_are(raw: Item) -> None:
     assert folded(IR.model_validate(raw), (), LOADED) is None
+
+
+SP: Item = {"kind": "dimension", "dimension": {"id": "customer_state"}, "op": "=", "value": "SP"}
+RJ: Item = {**SP, "value": "RJ"}
+
+type Condition = Callable[[Item], list[Item]]
+
+CONDITIONS: dict[str, Condition] = {
+    "대상과 기간": lambda group: [group, year(2017)], "대상만": lambda group: [group], "기간만": lambda _: [year(2017)], "없음": lambda _: [],
+}
+
+
+@pytest.mark.parametrize("calc", ["divide", "minus"])
+@pytest.mark.parametrize("groups", [(LATE, IN_TIME), (SP, RJ)], ids=["지연 여부", "고객 주"])
+@pytest.mark.parametrize("metrics", [("product_amount", "order_count"), ("freight_amount", "order_item_count"), ("order_count", "customer_count")])
+def test_a_column_holds_the_same_calculation_of_each_group(calc: str, groups: tuple[Item, Item], metrics: tuple[str, str]) -> None:
+    """대상의 조건만 바꿔 넣었을 때 같은 계산인 값끼리만 한 열에 놓는다."""
+    metric, other = metrics
+    for one, two in product(CONDITIONS, repeat=2):
+        listed: list[Item] = []
+        for name, group, condition in zip(("가", "나"), groups, (one, two), strict=True):
+            base: Item = {"id": metric, "filters": [group, year(2017)]}
+            calcs = [{"type": calc, "metric": other, "filters": CONDITIONS[condition](group)}]
+            listed += [{**base, "name": f"{name} 값"}, {**base, "name": f"{name} 계산", "calc": calcs}]
+        found = folded(IR.model_validate({"metrics": listed}), (), LOADED)
+        assert (found is not None) == (one == two), (one, two)
+        if found is not None:
+            assert found.rows == ((0, 1), (2, 3)) and len({*found.conditions}) == len(found.conditions)
+            assert any("걸지 않은 조건" in line for line in found.conditions) == (one != "대상과 기간"), found.conditions

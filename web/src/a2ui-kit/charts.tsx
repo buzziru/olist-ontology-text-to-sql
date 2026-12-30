@@ -5,9 +5,11 @@ import type { CSSProperties, ReactNode } from "react";
 import { areaY, barX, barY, cell, defineChart, dot, lineY, link, ruleY, text } from "@tanstack/charts";
 import type { ChartGradient, ChartTheme } from "@tanstack/charts";
 import { crosshair } from "@tanstack/charts/crosshair";
+import { group } from "@tanstack/charts/group";
 import { scaleBand } from "@tanstack/charts/scales/band";
 import { scaleLinear } from "@tanstack/charts/scales/linear";
 import { scalePoint } from "@tanstack/charts/scales/point";
+import { stack } from "@tanstack/charts/stack";
 import { tooltip } from "@tanstack/charts/tooltip";
 import { Chart } from "@tanstack/react-charts";
 import { Figure } from "./change";
@@ -388,6 +390,115 @@ function Bars({ data: rows, title, subtitle, unit }: ChartProps & { subtitle?: s
     <ChartFrame title={title} subtitle={subtitle} empty={rows.length === 0}>
       <Plot>
         <Chart definition={definition} height={rows.length * 30 + 40} ariaLabel={title} />
+      </Plot>
+    </ChartFrame>
+  );
+}
+
+type SeriesProps = {
+  title: string;
+  subtitle: string;
+  unit: string;
+  series: string[];
+  data: { x: string; values: (number | null)[] }[];
+};
+
+const NAME_AXIS = { ...xTicks, ticks: { size: 0, padding: 10, format: shortName } } as const;
+
+/** Two values of each category side by side. `base` is the place of the one compared against: it is paler. */
+export function PairedBars({ title, subtitle, unit, series, base, data }: SeriesProps & { base: number }) {
+  const colors = useMemo(() => series.map((_, i) => (i === base ? STEP.part.color : paletteAt(0))), [series, base]);
+  const definition = useMemo(() => {
+    const rows = data.flatMap((d) => d.values.map((value, i) => ({ x: d.x, value, name: series[i], color: colors[i] })));
+    return defineChart({
+      svgAnimation: true,
+      marks: [
+        barX(rows, {
+          x: "value",
+          y: "x",
+          z: "name",
+          key: (r) => `${r.x}\u0000${r.name}`,
+          fill: (r) => r.color,
+          layout: group({ padding: 0.08 }),
+          radius: { end: 3 },
+          maxThickness: 14,
+        }),
+      ],
+      scales: {
+        x: { scale: scaleLinear, nice: true, grid: GRID, axis: VALUE_AXIS },
+        y: { scale: scaleBand<string>().domain(data.map((d) => d.x)).padding(0.24), axis: NAME_AXIS },
+      },
+      theme: THEME,
+      tooltip: {
+        use: tooltip,
+        content: (points) => {
+          const at = points[0]?.datum.x;
+          const own = rows.filter((r) => r.x === at);
+          return {
+            title: at ?? "",
+            rows: own.map((r) => ({ label: r.name, value: formatNumber(r.value, { unit }), color: r.color })),
+          };
+        },
+      },
+    });
+  }, [data, series, colors, unit]);
+  return (
+    <ChartFrame title={title} subtitle={subtitle} legend={series.map((label, i) => ({ label, color: colors[i] }))}>
+      <Plot>
+        <Chart definition={definition} height={data.length * 38 + 40} ariaLabel={title} />
+      </Plot>
+    </ChartFrame>
+  );
+}
+
+/** The parts of each category as shares of their sum. */
+export function StackedBars({ title, subtitle, unit, series, data }: SeriesProps) {
+  const definition = useMemo(() => {
+    const rows = data.flatMap((d) => {
+      const sum = d.values.reduce<number>((all, value) => all + (value ?? 0), 0);
+      return d.values.map((value, i) => ({
+        x: d.x, value: value ?? 0, share: ((value ?? 0) / sum) * 100, name: series[i], color: paletteAt(i),
+      }));
+    });
+    return defineChart({
+      svgAnimation: true,
+      marks: [
+        barX(rows, {
+          x: "share",
+          y: "x",
+          z: "name",
+          key: (r) => `${r.x}\u0000${r.name}`,
+          fill: (r) => r.color,
+          layout: stack({ order: series }),
+          maxThickness: 22,
+        }),
+      ],
+      scales: {
+        x: { scale: scaleLinear().domain([0, 100]), grid: GRID, axis: { ...VALUE_AXIS, ticks: { ...VALUE_AXIS.ticks, format: (v: number) => `${v}%` } } },
+        y: { scale: scaleBand<string>().domain(data.map((d) => d.x)).padding(0.32), axis: NAME_AXIS },
+      },
+      theme: THEME,
+      tooltip: {
+        use: tooltip,
+        content: (points) => {
+          const at = points[0]?.datum.x;
+          const own = rows.filter((r) => r.x === at);
+          return {
+            title: at ?? "",
+            rows: own.map((r) => ({
+              label: r.name,
+              value: `${formatNumber(r.share, { unit: "%" })} (${formatNumber(r.value, { unit })})`,
+              color: r.color,
+            })),
+          };
+        },
+      },
+    });
+  }, [data, series, unit]);
+  return (
+    <ChartFrame title={title} subtitle={subtitle} legend={series.map((label, i) => ({ label, color: paletteAt(i) }))}>
+      <Plot>
+        <Chart definition={definition} height={data.length * 30 + 40} ariaLabel={title} />
       </Plot>
     </ChartFrame>
   );

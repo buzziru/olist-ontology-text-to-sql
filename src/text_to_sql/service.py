@@ -27,7 +27,7 @@ from text_to_sql.llm import LLM, InvalidResponse, StoppedEarly, parse
 from text_to_sql.llm_http import APIFailed
 from text_to_sql.ontology import Ontology, TimeDimension
 from text_to_sql.response import RESPONSE, Answer, Clarification, GlossaryTerm, Rejection, Response, response_problems
-from text_to_sql.roles import Role, has_mean, is_change, is_signed, role_of
+from text_to_sql.roles import Role, compared_with, has_mean, is_change, is_signed, parts_of, role_of
 from text_to_sql.signed import InvalidDialog, Said, read_signed, sign
 from text_to_sql.values import Grain
 
@@ -54,6 +54,8 @@ class Column(BaseModel):
     비교 기간 값, 증감, 누적이라는 뜻이다. `of`는 `columns`에서의 위치다. `makes_whole`이면 모든 행을 더한 값이 전체의
     값이고, `is_change`면 그 값이 비교 기간보다 늘거나 준 양이다. `is_signed`는
     증감률까지 넣어, 부호가 늘고 준 것을 나타낸다는 뜻이다. `has_mean`이면 행끼리 평균한 값도 뜻이 있다.
+    `asked`는 질문이 결과를 이 열로 정렬한 방향이다. `compared`는 나란히 견줄 두 값의 위치이고 뒤의 것이 기준이다.
+    `parts`는 이 열과 더하면 전체가 되는 열들의 위치다.
     `zero_within`이 있으면 결과에 없는 차원 조합의 값은 0이다. 다만 여기 적힌 위치의 차원값이 같아
     분모를 함께 쓰는 행에 값이 하나도 없으면 빈 값이다.
     """
@@ -75,6 +77,9 @@ class Column(BaseModel):
     is_signed: bool = False
     has_mean: bool = False
     zero_within: tuple[int, ...] | None = None
+    asked: Literal["asc", "desc"] | None = None
+    compared: tuple[int, int] | None = None
+    parts: tuple[int, ...] = ()
 
 
 class Across(BaseModel):
@@ -321,6 +326,11 @@ def _metric(place: int, compiled: Compiled, ir: IR, ontology: Ontology) -> Colum
     related = role_of(ir, place)
     if related is not None:
         column.role, column.of = related[0], compiled.dimensions + related[1]
+    if ir.order_by and ir.order_by[0].by == name:
+        column.asked = ir.order_by[0].direction
+    if pair := compared_with(ir, place, ontology):
+        column.compared = compiled.dimensions + pair[0], compiled.dimensions + pair[1]
+    column.parts = tuple(compiled.dimensions + at for at in parts_of(ir, place, ontology))
     return column
 
 

@@ -7,7 +7,7 @@ from rule_sql import LOADED
 
 from text_to_sql.adds_up import makes_whole
 from text_to_sql.ir import IR
-from text_to_sql.roles import has_mean, is_change, is_signed, role_of
+from text_to_sql.roles import compared_with, has_mean, is_change, is_signed, parts_of, role_of
 
 SALES = {"id": "product_amount"}
 CHANGE = {"type": "change", "time_dimension": "purchase_date", "shift": 1, "unit": "month"}
@@ -90,3 +90,70 @@ def test_rows_add_up_only_when_none_is_missing_or_counted_twice(case: Whole) -> 
 ])
 def test_only_plain_sums_and_counts_have_a_mean(case: Whole) -> None:
     assert has_mean(case.ir, 0, LOADED) is case.whole
+
+
+DAYS = {"id": "average_delivery_days"}
+PREVIOUS = {**SALES, "name": "previous", "calc": [{**CHANGE, "output": "previous"}]}
+GROWTH = {**SALES, "name": "growth", "calc": [{**CHANGE, "output": "pct_change"}]}
+
+
+def within(start: str, end: str) -> dict[str, Any]:
+    return {"kind": "time_range", "dimension": "purchase_date", "start": start, "end": end}
+
+
+def score(op: str, value: object) -> dict[str, Any]:
+    return {"kind": "dimension", "dimension": {"id": "review_score"}, "op": op, "value": value}
+
+
+def split(metric: dict[str, Any], *conditions: dict[str, Any]) -> list[dict[str, Any]]:
+    return [{**metric, "name": f"part_{place}", "filters": [one]} for place, one in enumerate(conditions)]
+
+
+FIRST, SECOND = within("2018-01-01", "2018-01-16"), within("2018-01-16", "2018-02-01")
+
+
+class Compared(NamedTuple):
+    metrics: list[dict[str, Any]]
+    place: int
+    found: tuple[int, int] | None
+
+
+@pytest.mark.parametrize("case", [
+    Compared([PREVIOUS, SALES], 0, (1, 0)),
+    Compared([PREVIOUS, SALES, GROWTH], 2, (1, 0)),
+    Compared([SALES, GROWTH], 1, None),
+    Compared([DAYS, {**DAYS, "name": "all", "split_by": {"customer_state": None}}], 0, (0, 1)),
+    Compared([DAYS, {**DAYS, "name": "all", "split_by": {"customer_state": None}}], 1, (0, 1)),
+    Compared([SALES, {**SALES, "name": "all", "split_by": {"customer_state": None}}], 0, None),
+    Compared(split(SALES, FIRST, SECOND), 0, (0, 1)),
+    Compared(split(SALES, FIRST, within("2018-01-10", "2018-02-01")), 0, None),
+    Compared(split(DAYS, score("<=", 2), score(">", 2)), 0, (0, 1)),
+    Compared(split(DAYS, score("<=", 2), score(">=", 2)), 0, None),
+    Compared(split(SALES, score("<=", 2), score(">", 2)), 0, None),
+    Compared([SALES, DAYS], 0, None),
+])
+def test_values_that_are_read_side_by_side(case: Compared) -> None:
+    assert compared_with(by("customer_state", *case.metrics), case.place, LOADED) == case.found
+
+
+class Parted(NamedTuple):
+    metrics: list[dict[str, Any]]
+    found: tuple[int, ...]
+
+
+ORDERED = {"id": "order_count"}
+HOUR = {"kind": "dimension", "dimension": {"id": "purchase_date", "grain": "hour"}, "op": "between"}
+
+
+@pytest.mark.parametrize("case", [
+    Parted(split(ORDERED, score("<", 3), score("=", 3), score(">", 3)), (0, 1, 2)),
+    Parted(split(ORDERED, score("in", [1, 2]), score("between", [3, 5])), (0, 1)),
+    Parted(split(ORDERED, score("<=", 3), score("=", 3), score(">", 3)), ()),
+    Parted(split(DAYS, score("<", 3), score(">=", 3)), ()),
+    Parted(split(ORDERED, FIRST, SECOND), ()),
+    Parted(split(ORDERED, {**HOUR, "value": [0, 11]}, {**HOUR, "value": [12, 23]}), (0, 1)),
+    Parted(split({"id": "customer_count"}, {**HOUR, "value": [0, 11]}, {**HOUR, "value": [12, 23]}), ()),
+    Parted([ORDERED, *split(ORDERED, score("<", 3))], ()),
+])
+def test_parts_do_not_overlap(case: Parted) -> None:
+    assert parts_of(by("customer_state", *case.metrics), 0, LOADED) == case.found

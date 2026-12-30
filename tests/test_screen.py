@@ -1,6 +1,6 @@
 """결과의 모양마다 무엇으로 그리는지."""
 
-from typing import Any, NamedTuple
+from typing import Any, Literal, NamedTuple
 
 import duckdb
 import pytest
@@ -609,30 +609,72 @@ NAMES = [f"주{place:02}" for place in range(MAX_BARS + 1)]
 AVERAGE = Column(title="평균 리뷰 점수(단위: 점)", kind="metric")
 
 
+LARGEST = [20, 19, 18, 17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6]
+MIXED = [*range(0, MAX_BARS + 1, 2), *range(1, MAX_BARS + 1, 2)]
+
+
 class Asked(NamedTuple):
-    ir: dict[str, Any]
+    direction: Literal["asc", "desc"] | None
     shown: list[int]
     told: str
 
 
-BY_COUNT: dict[str, Any] = {"metrics": [{"id": "order_count", "name": "주문"}, {"id": "average_review_score"}]}
-LARGEST = [20, 19, 18, 17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6]
-
-
 @pytest.mark.parametrize("case", [
-    Asked({}, LARGEST, "상위"),
-    Asked({**BY_COUNT, "order_by": [{"by": "average_review_score"}]}, LARGEST, "상위"),
-    Asked({**BY_COUNT, "order_by": [{"by": "customer_state"}, {"by": "주문"}]}, LARGEST, "상위"),
-    Asked({**BY_COUNT, "order_by": [{"by": "주문", "direction": "desc"}]}, LARGEST, "상위"),
-    Asked({**BY_COUNT, "order_by": [{"by": "주문"}]}, list(range(MAX_TOP)), "하위"),
+    Asked(None, LARGEST, "상위"), Asked("desc", LARGEST, "상위"), Asked("asc", list(range(MAX_TOP)), "하위"),
 ])
 def test_many_categories_are_the_first_bars(case: Asked) -> None:
-    values = [*range(0, MAX_BARS + 1, 2), *range(1, MAX_BARS + 1, 2)]
-    rows: list[list[Cell]] = [[name, value, 5] for name, value in zip(NAMES, values, strict=True)]
-    parts = drawn(answered([STATE, ORDERS, AVERAGE], [*rows, ["빈 주", None, 5]], ir=case.ir))
+    rows: list[list[Cell]] = [[name, value, 5] for name, value in zip(NAMES, MIXED, strict=True)]
+    metric = ORDERS.model_copy(update={"asked": case.direction})
+    parts = drawn(answered([STATE, metric, AVERAGE], [*rows, ["빈 주", None, 5]]))
     assert [point["y"] for point in parts["BarChart"]["data"]] == case.shown
     assert parts["BarChart"]["subtitle"] == f"{MAX_BARS + 2}개 가운데 {case.told} {MAX_TOP}개"
     assert len(parts["DataTable"]["rows"]) == MAX_BARS + 2
+
+
+@pytest.mark.parametrize("keys", [[STATE], [STATE, PAYMENT]], ids=["기준 하나", "성긴 두 기준"])
+def test_the_metric_the_question_sorted_by_is_drawn(keys: list[Column]) -> None:
+    rows: list[list[Cell]] = [[*["SP"] * len(keys), 1, 5], [*["RJ"] * len(keys), 9, 4], [*["MG"] * len(keys), 3, 2]]
+    chart = drawn(answered([*keys, ORDERS, AVERAGE.model_copy(update={"asked": "desc"})], rows))["BarChart"]
+    assert (chart["title"], [point["y"] for point in chart["data"]]) == ("평균 리뷰 점수 (점)", [5, 4, 2])
+
+
+NOW, BEFORE = (Column(title=f"{name}(단위: 건)", kind="metric", compared=(1, 2)) for name in ("올해", "작년"))
+
+
+def test_two_values_to_compare_are_side_by_side() -> None:
+    chart = drawn(answered([STATE, NOW, BEFORE], [["SP", 5, 3], ["RJ", 2, None]]))["PairedBars"]
+    assert (chart["title"], chart["series"], chart["base"], chart["subtitle"]) == ("올해 · 작년 (건)", ["올해", "작년"], 1, "")
+    assert chart["data"] == [{"x": "SP", "values": [5, 3]}, {"x": "RJ", "values": [2, None]}]
+
+
+def test_growth_picks_the_rows_of_the_two_values() -> None:
+    growth = Column(title="증감률", kind="metric", is_ratio=True, compared=(1, 2), asked="asc")
+    rows: list[list[Cell]] = [[name, 5, 3, value / 100] for name, value in zip(NAMES, MIXED, strict=True)]
+    chart = drawn(answered([STATE, NOW, BEFORE, growth], rows))["PairedBars"]
+    assert chart["subtitle"] == f"{len(NAMES)}개 가운데 증감률 하위 {MAX_TOP}개"
+    assert chart["data"][0] == {"x": "주00", "values": [5, 3]}
+    assert [point["x"] for point in chart["data"][:2]] == ["주00", NAMES[MIXED.index(1)]]
+
+
+def part_columns(first: int) -> list[Column]:
+    parts = tuple(range(first, first + 3))
+    return [Column(title=f"{name}(단위: 건)", kind="metric", parts=parts) for name in ("일찍", "당일", "늦게")]
+
+
+def test_parts_of_each_row_are_stacked() -> None:
+    rows: list[list[Cell]] = [["SP", 8, None, 2], ["RJ", 1, 1, 2], ["MG", 0, 0, 0]]
+    chart = drawn(answered([STATE, *part_columns(1)], rows))["StackedBars"]
+    assert (chart["title"], chart["series"]) == ("일찍 · 당일 · 늦게 구성", ["일찍", "당일", "늦게"])
+    assert chart["data"] == [{"x": "SP", "values": [8, 0, 2]}, {"x": "RJ", "values": [1, 1, 2]}]
+    many: list[list[Cell]] = [[name, value, 1, 1] for name, value in zip(NAMES, MIXED, strict=True)]
+    chart = drawn(answered([STATE, *part_columns(1)], many))["StackedBars"]
+    assert chart["subtitle"] == "행마다 합을 100%로 봄 · 21개 가운데 합 상위 15개"
+    assert [point["values"][0] for point in chart["data"]] == LARGEST
+
+
+def test_columns_keep_their_partners_when_a_fixed_dimension_is_left_out() -> None:
+    parts = drawn(answered([PAYMENT, STATE, *part_columns(2)], [["card", "SP", 8, 1, 2], ["card", "RJ", 1, 1, 2]]))
+    assert [point["values"] for point in parts["StackedBars"]["data"]] == [[8, 1, 2], [1, 1, 2]]
 
 
 class Same(NamedTuple):
@@ -675,7 +717,7 @@ def test_a_few_categories_have_no_cut() -> None:
 ])
 def test_many_numbers_are_columns_in_their_own_order(key: Column) -> None:
     rows: list[list[Cell]] = [[None, 1], *([value, value * 7 % 24] for value in range(23, -1, -1))]
-    parts = drawn(answered([key, ORDERS], rows, ir={**BY_COUNT, "order_by": [{"by": "주문", "direction": "desc"}]}))
+    parts = drawn(answered([key, ORDERS.model_copy(update={"asked": "desc"})], rows))
     chart = parts["BarChart"]
     assert [point["x"] for point in chart["data"]] == [*map(str, range(24)), key.empty or "값 없음"]
     assert chart["upright"]

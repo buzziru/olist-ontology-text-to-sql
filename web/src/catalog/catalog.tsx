@@ -4,7 +4,7 @@ import {CommonSchemas} from '@a2ui/web_core/v1_0';
 import {Fragment, useState} from 'react';
 import {z} from 'zod';
 import {Accordion, Alert, CodeBlock, StatGroup} from '@/a2ui-kit/blocks';
-import {BarChart, Heatmap, LineChart, Sparkline, Waterfall} from '@/a2ui-kit/charts';
+import {BarChart, Heatmap, LineChart, PairedBars, Sparkline, StackedBars, Waterfall} from '@/a2ui-kit/charts';
 import {Donut} from '@/a2ui-kit/donut';
 import {DataTable} from '@/a2ui-kit/table';
 
@@ -16,6 +16,14 @@ const chart = z.object({
   title: z.string(),
   unit: z.string(),
   data: z.array(z.object({x: z.string(), y: z.number().nullable(), series: z.string().optional()})),
+});
+
+const series = z.object({
+  title: z.string(),
+  subtitle: z.string(),
+  unit: z.string(),
+  series: z.array(z.string()),
+  data: z.array(z.object({x: z.string(), values: z.array(z.number().nullable())})),
 });
 
 const Stack = createComponentImplementation(
@@ -85,6 +93,11 @@ const kit = [
     {name: 'BarChart', schema: chart.extend({subtitle: z.string().optional(), upright: z.boolean().optional()})},
     ({props}) => <BarChart {...props} />,
   ),
+  createComponentImplementation(
+    {name: 'PairedBars', schema: series.extend({base: z.number()})},
+    ({props}) => <PairedBars {...props} />,
+  ),
+  createComponentImplementation({name: 'StackedBars', schema: series}, ({props}) => <StackedBars {...props} />),
   createComponentImplementation(
     {
       name: 'Heatmap',

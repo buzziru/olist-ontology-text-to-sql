@@ -2,7 +2,7 @@
 
 import threading
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Literal, Protocol
 
 import duckdb
 
@@ -17,8 +17,16 @@ class QueryFailed(Exception):
     """DB가 조회를 실행하지 못했다."""
 
 
+class OverBudget(Exception):
+    """조회량의 상한을 넘어 실행하지 않았다. `limit`은 조회 하나의 상한인지 하루의 상한인지다."""
+
+    def __init__(self, limit: Literal["query", "daily"]) -> None:
+        super().__init__(limit)
+        self.limit = limit
+
+
 class Database(Protocol):
-    """서버가 답을 조회하는 DB. 실패는 `TooSlow`와 `QueryFailed`로만 낸다."""
+    """서버가 답을 조회하는 DB. 실패는 `TooSlow`, `OverBudget`, `QueryFailed`로만 낸다."""
 
     @property
     def dialect(self) -> str: ...

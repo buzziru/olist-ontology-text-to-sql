@@ -61,6 +61,11 @@ grant() {
 grant gcloud projects add-iam-policy-binding "$PROJECT" --condition=None \
   --member="serviceAccount:$SERVER" --role=roles/datastore.user
 grant gcloud projects add-iam-policy-binding "$PROJECT" --condition=None \
+  --member="serviceAccount:$SERVER" --role=roles/bigquery.jobUser
+# 서버는 gold만 읽는다. gold는 text_to_sql.upload가 만든다.
+bq --quiet --project_id="$PROJECT" --location="$REGION" query --use_legacy_sql=false \
+  "GRANT \`roles/bigquery.dataViewer\` ON SCHEMA gold TO 'serviceAccount:$SERVER'"
+grant gcloud projects add-iam-policy-binding "$PROJECT" --condition=None \
   --member="serviceAccount:$DEPLOYER" --role=roles/run.admin
 # 조회를 돌리고 자기가 만든 dataset만 다룬다. 키는 콘솔에서 만들어 Doppler에 BIGQUERY_KEY로 둔다.
 grant gcloud projects add-iam-policy-binding "$PROJECT" --condition=None \

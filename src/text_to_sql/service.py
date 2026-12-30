@@ -21,7 +21,7 @@ from text_to_sql.compiler import Compiled
 from text_to_sql.deadline import ends_within, seconds_left
 from text_to_sql.dialog import Turn, resolve_response, turn_of
 from text_to_sql.display import display_name
-from text_to_sql.execute import Database, DuckDatabase, QueryFailed, TooSlow
+from text_to_sql.execute import Database, DuckDatabase, OverBudget, QueryFailed, TooSlow
 from text_to_sql.folded import Folded, folded
 from text_to_sql.grouped import grouped_names
 from text_to_sql.ir import IR, DimensionRef
@@ -37,9 +37,13 @@ from text_to_sql.values import Grain
 
 MAX_TURNS = 5
 MAX_ROWS = 1000
-MAX_SECONDS = 10
+MAX_SECONDS = 15
 ANSWER_SECONDS = 90
 LATER = "지금은 답을 받지 못했습니다. 잠시 뒤에 다시 물어봐 주세요."
+OVER_BUDGET = {
+    "query": "이 질문은 읽을 데이터가 너무 많아 조회하지 않았습니다. 기간이나 조건을 좁혀 물어봐 주세요.",
+    "daily": "오늘 쓸 수 있는 조회량을 모두 썼습니다. 예시 질문은 계속 볼 수 있습니다.",
+}
 NOT_RUN = "이 질문은 조회하지 못했습니다. 다르게 물어봐 주세요."
 
 type Cell = str | int | float | bool | None
@@ -144,7 +148,7 @@ class Rejected(_Reply):
     reason: str
 
 
-type Cause = Literal["no_ir", "llm", "slow", "sql", "bug", "dialog"]
+type Cause = Literal["no_ir", "llm", "slow", "budget", "sql", "bug", "dialog"]
 
 
 class Failed(BaseModel):
@@ -212,6 +216,9 @@ class Service:
                 return failed("slow", LATER)
             return failed(
                 "slow", f"조회가 {MAX_SECONDS}초 안에 끝나지 않아 멈췄습니다. 기간이나 조건을 좁혀 물어봐 주세요.")
+        except OverBudget as error:
+            _log.exception("조회량의 상한을 넘음")
+            return failed("budget", OVER_BUDGET[error.limit])
         except QueryFailed:
             _log.exception("SQL을 실행하지 못함")
             return failed("sql", NOT_RUN)
@@ -230,6 +237,8 @@ class Service:
                 raise InvalidDialog("지금 온톨로지와 맞지 않는 응답이 있다")
             try:
                 turns.append(turn_of(item.question, item.text, response, self._run, self.ontology, self.db.dialect))
+            except OverBudget:
+                raise
             except Exception as error:
                 _log.exception("앞 답을 다시 조회하지 못함")
                 raise InvalidDialog("앞 답을 다시 조회하지 못했다") from error

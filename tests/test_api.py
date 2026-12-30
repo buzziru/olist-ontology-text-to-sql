@@ -3,7 +3,7 @@ import re
 from collections.abc import Callable, Iterator, Sequence
 from datetime import date
 from pathlib import Path
-from typing import Any, NamedTuple
+from typing import Any, Literal, NamedTuple
 
 import duckdb
 import pytest
@@ -17,7 +17,7 @@ from text_to_sql import service as service_module
 from text_to_sql.api import create_app
 from text_to_sql.config import DB_PATH
 from text_to_sql.deadline import seconds_left
-from text_to_sql.execute import QueryFailed, TooSlow
+from text_to_sql.execute import OverBudget, QueryFailed, TooSlow
 from text_to_sql.limits import VISITOR_LIMIT, MemoryCounter, Refusal
 from text_to_sql.llm import LLM, Message, Received, StoppedEarly
 from text_to_sql.llm_http import APIFailed
@@ -222,6 +222,20 @@ def test_earlier_answer_that_cannot_be_read_again_ends_the_dialog(
     assert (len(llm.received), log.entries[-1].cause) == (1, "dialog")
     failed_once(service, monkeypatch, QueryFailed("끊김"))
     assert "다르게" in ask(api)["message"]
+
+
+@pytest.mark.parametrize("limit", ["query", "daily"])
+def test_query_over_the_budget_is_told(
+    con: duckdb.DuckDBPyConnection, monkeypatch: pytest.MonkeyPatch, limit: Literal["query", "daily"],
+) -> None:
+    log = MemoryLog()
+    service = local_service(con, ONTOLOGY, Scripted(ir(), ir()), b"key")
+    api = TestClient(create_app(service, MemoryCounter(), log, [SITE]))
+    token = ask(api)["dialog"]
+    for dialog in (None, token):
+        failed_once(service, monkeypatch, OverBudget(limit))
+        assert ask(api, dialog=dialog)["message"] == service_module.OVER_BUDGET[limit]
+        assert log.entries[-1].cause == "budget"
 
 
 class Hanging:

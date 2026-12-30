@@ -1117,3 +1117,5 @@
 {"kind":"round","date":"2026-12-30","at":"2026-12-30T03:37:48.026Z","task":"claude/bold-ride-178o4w","n":11,"counts":[2,0]}
 {"kind":"round","date":"2026-12-30","at":"2026-12-30T03:47:17.939Z","task":"claude/bold-ride-178o4w","n":12,"counts":[0,0]}
 {"kind":"round","date":"2026-12-30","at":"2026-12-30T03:52:34.444Z","task":"claude/bold-ride-178o4w","n":13,"counts":[1,1]}
+{"kind":"round","date":"2026-12-30","at":"2026-12-30T04:04:02.401Z","task":"claude/bold-ride-178o4w","n":14,"counts":[0,0]}
+{"kind":"pr","date":"2026-12-30","at":"2026-12-30T04:04:19.472Z","task":"claude/bold-ride-178o4w","harness":false}

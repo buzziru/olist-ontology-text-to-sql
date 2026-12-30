@@ -139,9 +139,9 @@ def _is_shown_as(asked: Display, given: Display | None) -> bool:
 
 def _names_ranges(ref: Dimension) -> bool:
     """구간의 이름을 답마다 달리 지을 수 있는 차원인지."""
-    if isinstance(ref, PairDimension) or ref.labels:
+    if isinstance(ref, PairDimension):
         return False
-    return bool(ref.bins) or (isinstance(ref, EntityDimension) and isinstance(ref.top_percent, list))
+    return bool(ref.bins) or (isinstance(ref, EntityDimension) and isinstance(ref.top_percent, list) and not ref.labels)
 
 
 def _asked_order(ir: IR, keys: int) -> list[int]:

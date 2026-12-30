@@ -68,7 +68,7 @@ description: PR을 열기 전에 평가 에이전트와 PR 전 검토 에이전�
 
 ## 5. PR 열기
 
-작업 브랜치를 원격에 올린 뒤 `uv run --no-sync python .claude/harness/open_pr.py --head <작업> --title <제목> --body-file <파일>`로 만든다. 평가와 검토의 라운드별 판정, 지적 수와 주요 지적, 반영 커밋은 PR 첫 댓글 하나에 함께 남긴다. 클라우드 세션에서는 `gh pr`이 막히므로 댓글은 `gh api repos/<소유자>/<저장소>/issues/<번호>/comments`로, 본문 고치기는 `gh api -X PATCH`로 한다.
+작업 브랜치를 원격에 올린 뒤 `uv run --no-sync python .claude/harness/open_pr.py --head <작업> --title <제목> --body-file <파일>`로 만든다. 앞 PR 위에 쌓은 PR이면 `--base <앞 PR의 브랜치>`를 붙인다. 평가와 검토의 라운드별 판정, 지적 수와 주요 지적, 반영 커밋은 PR 첫 댓글 하나에 함께 남긴다. 클라우드 세션에서는 `gh pr`이 막히므로 댓글은 `gh api repos/<소유자>/<저장소>/issues/<번호>/comments`로, 본문 고치기는 `gh api -X PATCH`로 한다.
 
 ## LLM 점수 측정
 

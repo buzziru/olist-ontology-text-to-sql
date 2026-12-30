@@ -1,4 +1,4 @@
-"""DuckDB의 bronze, silver, gold를 BigQuery에 올린다. 있던 테이블은 바꿔 싣고, 끝으로 버전 표시를 적는다.
+"""DuckDB의 bronze, silver, gold를 BigQuery에 올린다. 버전 표시를 비우고 테이블을 바꿔 실은 뒤 다시 적는다.
 
     scripts/with_bigquery_key.sh uv run python -m text_to_sql.upload [--version-only]
 
@@ -10,7 +10,9 @@ import json
 import os
 import re
 import tempfile
+from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from itertools import groupby
 from pathlib import Path
 from typing import NamedTuple
@@ -90,6 +92,14 @@ def built_version(con: duckdb.DuckDBPyConnection) -> str:
     return version
 
 
+@contextmanager
+def marked(client: bigquery.Client, version: str) -> Iterator[None]:
+    """테이블을 바꾸는 동안 버전 표시를 비운다. 멈추면 비운 채로 남아 어느 서버도 뜨지 않는다."""
+    client.delete_table(MARKER, not_found_ok=True)
+    yield
+    mark_version(client, version)
+
+
 def mark_version(client: bigquery.Client, version: str) -> None:
     config = bigquery.LoadJobConfig(
         schema=[bigquery.SchemaField("version", "STRING")], write_disposition="WRITE_TRUNCATE")
@@ -112,7 +122,7 @@ if __name__ == "__main__":
     with duckdb.connect(str(DB_PATH), read_only=True) as connection:
         built = built_version(connection)
         remote = client_from_environment()
-        for name, count in ({} if only_version else upload(connection, remote)).items():
-            print(f"{name}: {count:,}행")
-    mark_version(remote, built)
+        with marked(remote, built):
+            for name, count in ({} if only_version else upload(connection, remote)).items():
+                print(f"{name}: {count:,}행")
     print(f"{MARKER}: {built}")

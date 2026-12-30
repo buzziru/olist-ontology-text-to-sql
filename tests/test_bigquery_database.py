@@ -60,6 +60,24 @@ class Remote(BaseAdapter):
     def close(self) -> None: ...
 
 
+class Stuck(Remote):
+    """작업은 만들지만, 결과를 묻는 연결이나 다음 쪽을 받는 연결이 응답하지 않는다."""
+
+    def __init__(self, *, after_first_page: bool) -> None:
+        super().__init__(found=table(["STRING"], ["a"]))
+        self.waits_from = 2 if after_first_page else 1
+        self.asked = 0
+
+    def send(self, request: PreparedRequest, *_: object, **__: object) -> Response:
+        if "/queries/" in str(request.path_url) or "/data" in str(request.path_url):
+            self.asked += 1
+            if self.asked >= self.waits_from:
+                time.sleep(2)
+            code, page = table(["STRING"], ["a"])
+            self.found = code, {**page, **({} if self.asked > 1 else {"pageToken": "다음"})}
+        return super().send(request)
+
+
 class Offline(Remote):
     def send(self, request: PreparedRequest, *_: object, **__: object) -> Response:
         raise Unreachable("끊김")
@@ -99,7 +117,7 @@ class Trouble(NamedTuple):
     Trouble(Remote(found=refused(400, "bytesBilledLimitExceeded")), OverBudget, "query"),
     Trouble(Remote(found=refused(499, "stopped")), TooSlow),
     Trouble(Remote(made=refused(400, "invalidQuery")), QueryFailed),
-    Trouble(Offline(), QueryFailed),
+    Trouble(Offline(), TooSlow),
 ], ids=["하루-만들 때", "하루-결과", "조회 하나", "멈춤", "틀린 SQL", "끊김"])
 def test_failures_are_told_apart(trouble: Trouble) -> None:
     started = time.monotonic()
@@ -109,12 +127,15 @@ def test_failures_are_told_apart(trouble: Trouble) -> None:
     assert getattr(raised.value, "limit", None) == trouble.limit
 
 
-def test_query_over_the_time_is_cancelled() -> None:
-    remote = Remote()
+@pytest.mark.parametrize("remote", [
+    Remote(), Stuck(after_first_page=False), Stuck(after_first_page=True),
+], ids=["끝나지 않는 작업", "응답 없는 연결", "다음 쪽에서 멈춤"])
+def test_query_over_the_time_is_cancelled(remote: Remote) -> None:
     started = time.monotonic()
     with pytest.raises(TooSlow):
         database(remote).fetch("SELECT 1", 0.3)
-    assert time.monotonic() - started < 5
+    assert time.monotonic() - started < 1
+    time.sleep(0.3)
     assert any(path.endswith("/cancel") for path, _ in remote.sent)
 
 

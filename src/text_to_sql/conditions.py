@@ -214,7 +214,7 @@ def conditions_of(ir: IR, ontology: Ontology) -> list[str]:
     return [
         *_common_conditions(ir, ontology),
         *_column_conditions(ir, titles, ontology),
-        *_periods_compared(ir, titles, ontology),
+        *periods_compared(ir, titles, ontology),
         *(_entity_group(ref, titles, ontology) for ref in ir.dimensions if isinstance(ref, EntityDimension)),
         *(_named_ranges(ref, titles, ontology) for ref in ir.dimensions if isinstance(ref, DimensionRef) and ref.labels),
         *_row_conditions(ir, titles, ontology),
@@ -252,7 +252,7 @@ def _column_conditions(ir: IR, titles: dict[str, str], ontology: Ontology) -> It
         yield from dict.fromkeys(found)
 
 
-def _periods_compared(ir: IR, titles: dict[str, str], ontology: Ontology) -> list[str]:
+def periods_compared(ir: IR, titles: dict[str, str], ontology: Ontology) -> list[str]:
     """증감을 구한 비교 기간. 기간마다 나눈 결과는 행마다 비교하므로 얼마나 앞선 기간인지를 낸다."""
     found: dict[str, list[str]] = {}
     for metric in ir.metrics:

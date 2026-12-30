@@ -5,8 +5,8 @@ from collections.abc import Collection, Iterator, Sequence
 from dataclasses import dataclass
 from os.path import commonprefix
 
-from text_to_sql.conditions import conditions_of, filter_text, measured_title, titles_of
-from text_to_sql.ir import IR, Calc, Divide, Filter, MetricRef, Minus
+from text_to_sql.conditions import conditions_of, filter_text, measured_title, periods_compared, titles_of
+from text_to_sql.ir import IR, Calc, Change, Divide, Filter, MetricRef, Minus, operands_of
 from text_to_sql.ontology import Ontology
 
 
@@ -42,13 +42,14 @@ def folded(ir: IR, added: Collection[str], ontology: Ontology) -> Folded | None:
             names = shared or tuple(told)
             titles = _titles(metrics, groups[0], names, rows, ir, ontology)
             asked = [
-                _without(metrics[place], groups[0]).model_copy(update={"name": title})
+                _untold(_without(metrics[place], groups[0]), title)
                 for place, title in zip(rows[0], titles, strict=True) if metrics[place].name not in added
             ]
             conditions = [
-                *conditions_of(ir.model_copy(update={"metrics": asked}), ontology), *(filter_text(one, ontology) for one in common),
+                *conditions_of(ir.model_copy(update={"metrics": asked}), ontology), *(filter_text(one, ontology) for one in _left(common, ir.filters)),
                 *(line for place, title in zip(rows[0], titles, strict=True)
-                  for line in _left_open(metrics[place], title, _left(groups[0], common), common, ontology)),
+                  for line in _operand_conditions(metrics[place], title, _left(groups[0], common), common, ir, ontology)),
+                *_periods(metrics, rows, names, titles, ir, ontology),
                 *(f"{name}: {text}" for name, text in zip(shared, told, strict=False)),
             ]
             return Folded(names, titles, rows, tuple(conditions))
@@ -118,7 +119,7 @@ def _calculation(metric: MetricRef, own: list[Filter]) -> _Calculation:
 
 
 def _without(metric: MetricRef, group: list[Filter]) -> MetricRef:
-    """제목과 조건을 적을 때 쓰는, 대상의 조건을 뺀 지표. 빼거나 나눌 지표에 걸리지 않은 조건은 `_left_open`이 알린다."""
+    """제목을 적을 때 쓰는, 대상의 조건을 뺀 지표."""
     calc = [
         one.model_copy(update={"filters": _left(one.filters, group)}) if isinstance(one, Minus | Divide) else one
         for one in metric.calc
@@ -132,14 +133,45 @@ def _unnamed(metric: MetricRef, group: list[Filter], calc: Sequence[Calc]) -> Me
     )
 
 
-def _left_open(metric: MetricRef, title: str, own: list[Filter], common: list[Filter], ontology: Ontology) -> Iterator[str]:
-    """빼거나 나눌 지표에는 걸리지 않은 대상의 조건."""
-    for one in metric.calc:
-        if isinstance(one, Minus | Divide):
-            missing = [*([] if _holds(one.filters, own) else ["구분"]), *(filter_text(item, ontology) for item in _left(common, one.filters))]
-            if missing:
-                role = "뺀" if isinstance(one, Minus) else "나눈"
-                yield f"{title} 계산에서 {role} {measured_title(one.metric, ontology)}에 걸지 않은 조건: {', '.join(missing)}"
+def _untold(metric: MetricRef, title: str) -> MetricRef:
+    """따로 적을 조건을 지운 지표. 빼거나 나눌 지표의 조건은 `_operand_conditions`가, 비교 기간은 `_periods`가 적는다."""
+    calc = [
+        one.model_copy(update={"filters": []}) if isinstance(one, Minus | Divide) else one
+        for one in metric.calc if not isinstance(one, Change)
+    ]
+    return metric.model_copy(update={"calc": calc, "name": title})
+
+
+def _periods(
+    metrics: Sequence[MetricRef], rows: Sequence[Sequence[int]], names: Sequence[str], titles: Sequence[str], ir: IR, ontology: Ontology
+) -> list[str]:
+    """증감을 구한 비교 기간. 행마다 다르면 행의 이름을 붙인다."""
+    found: list[list[str]] = []
+    for places in rows:
+        row = [metrics[place].model_copy(update={"name": title}) for place, title in zip(places, titles, strict=True)]
+        found.append(periods_compared(ir.model_copy(update={"metrics": row}), {title: title for title in titles}, ontology))
+    if all(lines == found[0] for lines in found):
+        return found[0]
+    return [f"{name}: {line}" for name, lines in zip(names, found, strict=True) for line in lines]
+
+
+def _operand_conditions(
+    metric: MetricRef, title: str, own: list[Filter], common: list[Filter], ir: IR, ontology: Ontology
+) -> Iterator[str]:
+    """빼거나 나눌 지표를 셀 때 실제로 건 조건. 행의 조건을 그대로 걸었으면 내지 않는다."""
+    _, *uses = ir.column_uses(metric)
+    for one, use in zip(operands_of(metric), uses, strict=True):
+        applied = _unique_items(use.filters)
+        rest, is_own = _left(applied, own), _holds(applied, own)
+        if is_own and _holds(rest, common) and not _left(rest, [*common, *ir.filters]):
+            continue
+        told = [*(["구분의 조건"] if is_own and own else []), *(filter_text(item, ontology) for item in (rest if is_own else applied))]
+        role = "뺀" if isinstance(one, Minus) else "나눈"
+        yield f"{title} 계산에서 {role} {measured_title(use.metric, ontology)}의 조건: {', '.join(told) or '없음'}"
+
+
+def _unique_items(filters: list[Filter]) -> list[Filter]:
+    return [item for at, item in enumerate(filters) if item not in filters[:at]]
 
 
 def _left(filters: list[Filter], group: list[Filter]) -> list[Filter]:

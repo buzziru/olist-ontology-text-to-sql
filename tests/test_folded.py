@@ -118,4 +118,77 @@ def test_a_column_holds_the_same_calculation_of_each_group(calc: str, groups: tu
         assert (found is not None) == (one == two), (one, two)
         if found is not None:
             assert found.rows == ((0, 1), (2, 3)) and len({*found.conditions}) == len(found.conditions)
-            assert any("걸지 않은 조건" in line for line in found.conditions) == (one != "대상과 기간"), found.conditions
+            assert any(" 계산에서 " in line for line in found.conditions) == (one != "대상과 기간"), found.conditions
+
+
+class Told(NamedTuple):
+    first: list[Item]
+    second: list[Item]
+    operands: tuple[list[Item], list[Item]]
+    everywhere: list[Item]
+    text: str | None
+    calcs: tuple[str, ...] = ("divide", "minus")
+
+
+IN_2017 = "구매 시점: 2017-01-01부터 2017-12-31까지"
+IN_SP = "고객 주(State): SP"
+
+
+@pytest.mark.parametrize("case", [
+    Told([year(2017), SP], [year(2018), RJ], ([year(2017)], [year(2017)]), [], IN_2017),
+    Told([year(2018), RJ], [year(2017), SP], ([year(2017)], [year(2017)]), [], IN_2017),
+    Told([SP, LATE], [RJ, IN_TIME], ([SP], [SP]), [], IN_SP),
+    Told([SP, LATE], [RJ, IN_TIME], ([], []), [], "없음"),
+    Told([SP, LATE], [RJ, IN_TIME], ([SP, LATE], [RJ, IN_TIME]), [], None),
+    Told([SP, year(2017)], [RJ, year(2017)], ([SP], [RJ]), [], "구분의 조건"),
+    Told([SP, year(2017)], [RJ, year(2017)], ([year(2017)], [year(2017)]), [], IN_2017),
+    Told([SP, year(2017)], [RJ, year(2017)], ([SP], [RJ]), [year(2017)], None),
+    Told([SP, year(2017)], [RJ, year(2017)], ([], []), [year(2017)], IN_2017),
+    Told([SP], [RJ], ([], []), [year(2017)], IN_2017),
+    Told([SP], [RJ], ([SP], [RJ]), [year(2017)], None),
+    Told([SP], [RJ], ([SP, year(2017)], [RJ, year(2017)]), [], f"구분의 조건, {IN_2017}", ("minus",)),
+], ids=str)
+def test_the_conditions_of_what_is_subtracted_or_divided_by_are_told_as_applied(case: Told) -> None:
+    """한 지표에 건 조건을 그대로 적는다. 행의 조건과 같으면 적지 않는다."""
+    for calc in case.calcs:
+        listed: list[Item] = []
+        for name, group, filters in zip(("가", "나"), (case.first, case.second), case.operands, strict=True):
+            base: Item = {"id": "product_amount", "filters": group}
+            calcs = [{"type": calc, "metric": "freight_amount", "filters": filters}]
+            listed += [{**base, "name": f"{name} 값"}, {**base, "name": f"{name} 계산", "calc": calcs}]
+        found = folded(IR.model_validate({"metrics": listed, "filters": case.everywhere}), (), LOADED)
+        assert found is not None
+        told = [line.partition("의 조건: ")[2] for line in found.conditions if " 계산에서 " in line]
+        assert told == ([] if case.text is None else [case.text]), found.conditions
+        assert sum(line == IN_2017 for line in found.conditions) <= 1
+
+
+def month(number: int) -> Item:
+    return {**year(2018), "start": f"2018-{number:02}-01", "end": f"2018-{number + 1:02}-01"}
+
+
+FEBRUARY, MARCH = "2018-02-01부터 2018-02-28까지", "2018-03-01부터 2018-03-31까지"
+BEFORE: Item = {"type": "change", "time_dimension": "purchase_date", "shift": 1, "unit": "month", "output": "pct_change"}
+
+
+class Compared(NamedTuple):
+    first: list[Item]
+    second: list[Item]
+    everywhere: list[Item]
+    told: list[str]
+
+
+@pytest.mark.parametrize("is_divided", [False, True], ids=["증감", "비율의 증감"])
+@pytest.mark.parametrize("case", [
+    Compared([month(3)], [month(4)], [], [f"가: 비교 기간: {FEBRUARY}", f"나: 비교 기간: {MARCH}"]),
+    Compared([SP, month(3)], [RJ, month(3)], [], [f"비교 기간: {FEBRUARY}"]),
+    Compared([SP], [RJ], [month(3)], [f"비교 기간: {FEBRUARY}"]),
+], ids=["달마다", "주마다", "기간이 결과 전체에 걸림"])
+def test_a_change_keeps_the_period_it_is_compared_with(case: Compared, is_divided: bool) -> None:
+    listed: list[Item] = []
+    for name, group in (("가", case.first), ("나", case.second)):
+        divide: list[Item] = [{**PER_ORDER, "filters": group}] if is_divided else []
+        listed += [{**AMOUNT, "filters": group, "name": f"{name} 값"}, {**AMOUNT, "filters": group, "name": f"{name} 증감", "calc": [*divide, BEFORE]}]
+    found = folded(IR.model_validate({"metrics": listed, "filters": case.everywhere}), (), LOADED)
+    assert found is not None
+    assert [line for line in found.conditions if "비교 기간" in line] == case.told

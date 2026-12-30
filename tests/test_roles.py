@@ -125,6 +125,11 @@ def state(op: str, value: object) -> dict[str, Any]:
     return {"kind": "dimension", "dimension": {"id": "seller_state"}, "op": op, "value": value}
 
 
+def rate_of(name: str, condition: dict[str, Any]) -> dict[str, Any]:
+    divide = {"type": "divide", "metric": "order_count", "filters": [condition]}
+    return {"id": "order_count", "name": name, "filters": [*LATE, condition], "calc": [divide]}
+
+
 FIRST, SECOND = within("2018-01-01", "2018-01-16"), within("2018-01-16", "2018-02-01")
 
 
@@ -148,6 +153,7 @@ class Compared(NamedTuple):
     Compared([{**RATE, "name": "rate"}, WHOLE_RATE], 0, (0, 1)),
     Compared([{**RATE, "name": "rate"}, WHOLE_RATE], 1, (0, 1)),
     Compared([PART, WHOLE_RATE], 0, None),
+    Compared([rate_of("one", FIRST), rate_of("other", SECOND)], 0, None),
     Compared([MIDDLE, {**MIDDLE, **WHOLE, "name": "all"}], 0, (0, 1)),
     Compared(split(MIDDLE, state("=", "SP"), state("=", "RJ")), 0, (0, 1)),
     Compared(split(DAYS, state("=", "SP"), state("!=", "SP")), 0, (0, 1)),

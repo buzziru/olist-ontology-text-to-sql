@@ -50,7 +50,7 @@ def compared_with(ir: IR, place: int, ontology: Ontology) -> tuple[int, int] | N
     """`place`번째 지표 열이 나란히 견줄 두 값에 들거나 그 증감이면, 두 값의 위치. 뒤의 것이 기준이다.
 
     같은 지표의 비교 기간 값, 겹치지 않는 두 기간의 값이 그렇고 앞선 기간이 기준이다. 평균이나 비율은 결과를 나누지 않은 전체의 값이나 겹치지 않는
-    두 조건의 값과도 견준다. 개수나 합은 전체와 견주면 늘 작아서 뺀다.
+    두 조건의 값과도 견준다. 개수나 합은 전체와 견주면 늘 작아서 뺀다. 나누는 지표의 조건이 서로 다른 두 비율은 견주지 않는다.
     """
     metrics = ir.shown_metrics
     metric = metrics[place]

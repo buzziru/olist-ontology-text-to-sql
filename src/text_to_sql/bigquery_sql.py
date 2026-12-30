@@ -16,6 +16,10 @@ _PERCENTILE = """CREATE TEMP FUNCTION PERCENTILE_OF(items ARRAY<FLOAT64>, share 
 """
 
 
+def sql_for(query: exp.Expr, dialect: str) -> str:
+    return bigquery_sql(query) if dialect == "bigquery" else query.sql(dialect=dialect, pretty=True)
+
+
 def bigquery_sql(query: exp.Expr) -> str:
     """옮길 수 없는 식이 있으면 `sqlglot.errors.UnsupportedError`를 낸다."""
     query = query.copy()

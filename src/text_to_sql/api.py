@@ -31,7 +31,7 @@ from text_to_sql.llm import HAIKU, connect
 from text_to_sql.ontology import load_ontology
 from text_to_sql.question_log import FirestoreLog, MemoryLog, QuestionLog, entry_of
 from text_to_sql.screen import drawn
-from text_to_sql.service import Failed, Service
+from text_to_sql.service import Failed, Service, local_service
 
 _log = logging.getLogger(__name__)
 _KOREA = timezone(timedelta(hours=9))
@@ -85,7 +85,7 @@ def create_app(
 
 def from_environment() -> FastAPI:
     con = duckdb.connect(str(SERVED_DB_PATH), read_only=True, config={"enable_external_access": "false"})
-    service = Service(con, load_ontology(), connect(HAIKU), os.environ["SIGNING_KEY"].encode())
+    service = local_service(con, load_ontology(), connect(HAIKU), os.environ["SIGNING_KEY"].encode())
     in_memory = os.environ.get("QUESTION_COUNTER") == "memory"
     if in_memory:
         counter, log = MemoryCounter(), MemoryLog()

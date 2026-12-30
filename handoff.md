@@ -4,7 +4,7 @@
 
 ## 지금 상태
 
-- PR 95(차트)까지 병합됐다(`main`은 `740e5ff`). 열린 PR은 없다. 다음 작업은 `claude/bold-ride-178o4w`를 `main`에서 다시 시작해 한다. 그림을 비교하고 미리보기를 만드는 스크립트(`pictures.py`, `gallery.py`, `build.sh`)는 `_workspace/tmp/claude/bold-ride-178o4w/`에 있고 다음 PR에서도 쓴다.
+- PR 95(차트)까지 병합됐다(`main`은 `740e5ff`). PR 96(비율의 분자와 분모, 등급의 범위)이 열려 있고 병합을 기다린다. 다음 작업은 `claude/bold-ride-178o4w`를 `main`에서 다시 시작해 한다. 그림을 비교하고 미리보기를 만드는 스크립트(`pictures.py`, `gallery.py`, `build.sh`)는 `_workspace/tmp/claude/bold-ride-178o4w/`에 있고 다음 PR에서도 쓴다.
 - 공개 화면은 <https://olist-ontology.vercel.app>, 서버는 `https://demo-api-845319709726.us-central1.run.app`(Cloud Run, `main` 병합 때 배포, 방문자가 없으면 꺼짐). **서버는 아직 이미지에 담은 DuckDB로 답한다.**
 - BigQuery(프로젝트 `olist-ontology`, `us-central1`)에 `bronze`, `silver`, `gold`의 테이블 31개가 올라가 있다. 올린 뒤 `sql/`은 바뀌지 않았다.
 - 키는 Doppler의 `BIGQUERY_KEY`(계정 `olist-bigquery-worker`)이고 `scripts/with_bigquery_key.sh`로 넘긴다. 세션 환경에 `bigquery.googleapis.com`과 `oauth2.googleapis.com`을 허용해 뒀다.
@@ -142,5 +142,6 @@
 ### 평가 1라운드에서 남긴 일 (PR "비중과 원값, 등급의 금액 범위")
 
 - D60, D68, T71은 문장이나 정답이 바뀌었는데 LLM 점수를 재지 않았다. `eval/CLAUDE.md`는 `--only-new`로 한 번 재어 고정하라고 한다. LLM을 부르므로 사용자에게 비용을 알리고 묻는다.
+- 평가 5라운드의 should 1건(`_workspace/findings/claude/bold-ride-178o4w/r8.json`): 목록 조건(`in`)의 값 순서만 달라도 `folded.py`가 조건이 다르다고 알린다. 다음 작업 PR에서 값의 순서를 맞춰 견준다.
 - BigQuery 대조(3개, 약 60MB)를 하지 않았다. 서버를 BigQuery로 옮기는 PR을 시작할 때 사용자에게 묻고 돌린다.
 - `scripts/ask.py`, `show_questions.py`, `compare_bigquery.py`는 분자와 분모, 등급 범위를 더하지 않은 SQL을 쓴다. 서버와 맞출지 정하지 않았다.

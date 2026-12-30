@@ -1,0 +1,6 @@
+{"task": "claude/bold-ride-178o4w", "round": 5, "commit": "0ec30c5ef5a6c69464b2386ef448948c872f3566", "date": "2026-12-30",
+ "evaluator": "code-evaluator", "rubric": ".claude/rubrics/code.md",
+ "inputs": ["src/text_to_sql/folded.py", "tests/test_folded.py"],
+ "findings": [
+  {"id": "F1", "item": "new", "severity": "should", "file": "src/text_to_sql/folded.py", "line": 167, "summary": "조건을 적힌 모양 그대로 견주어, 모든 행에 함께 걸린 목록 조건의 값 순서만 달라도(행 customer_state in [SP, RJ], 나눌 지표 in [RJ, SP]) 뜻이 같은데 행의 조건과 다르다고 알린다."}
+ ]}

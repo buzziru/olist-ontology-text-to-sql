@@ -5,8 +5,10 @@ import pytest
 from rule_sql import LOADED
 
 from text_to_sql.config import DB_PATH
+from text_to_sql.dialog import turn_of
 from text_to_sql.ir import IR
 from text_to_sql.originals import compiled_with, with_originals
+from text_to_sql.response import Answer
 from text_to_sql.service import Table, finished, table_of
 from text_to_sql.validate import Problems, validate
 
@@ -150,3 +152,18 @@ def test_groups_in_one_row_become_rows_with_their_parts() -> None:
     assert [column.made_of for column in table.columns] == [None, None, None, (2, 1)]
     for _, whole, part, ratio in table.rows:
         assert isinstance(whole, int) and isinstance(part, int) and ratio == pytest.approx(part / whole)
+
+
+@pytest.mark.parametrize("raw", [asked(LATE), asked(LATE, order_by=[{"by": "late_delivery_rate"}]), asked(CANCEL_RATE, totals="all")],
+                         ids=["순서를 묻지 않음", "순서를 물음", "합계 행"])
+def test_the_next_turn_sees_the_asked_columns_in_the_shown_order(raw: Item) -> None:
+    table, _ = answered(raw)
+    ir = IR.model_validate(raw)
+    with duckdb.connect(str(DB_PATH), read_only=True) as con:
+        turn = turn_of("질문", "글", Answer(kind="answer", ir=ir), lambda sql: con.execute(sql).fetchall(), LOADED)
+    assert turn.result is not None
+    own = [place for place, column in enumerate(table.columns) if not column.is_added]
+    assert turn.result.columns == [ref.ref for ref in (*ir.dimensions, *ir.shown_metrics)]
+    assert [row[0] for row in turn.result.rows] == [row[0] for row in table.rows]
+    assert [row[1] for row in turn.result.rows] == pytest.approx([row[own[1]] for row in table.rows], nan_ok=True)
+    assert (turn.result.total is None) == (table.total is None)

@@ -108,7 +108,7 @@ class FullMarks(NamedTuple):
 
 @pytest.mark.parametrize("case", [
     FullMarks({"id": "average_review_score"}, 5),
-    FullMarks({"aggregate": "median", "per": "order", "of": {"id": "review_score"}}, 5),
+    FullMarks({"aggregate": "median", "per": "order", "of": {"id": "review_score"}, "name": "middle"}, 5),
     FullMarks({"id": "product_amount"}, None),
     FullMarks({"id": "average_review_score", "calc": [YEAR_AGO | {"output": "difference"}]}, None),
 ])

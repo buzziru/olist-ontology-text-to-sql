@@ -9,6 +9,7 @@ from text_to_sql.ir import (
     EntityDimension,
     EntityMetric,
     MetricRef,
+    MovingAverage,
     Rank,
     ResultMetric,
     Share,
@@ -66,6 +67,8 @@ def unit_of(metric: ResultMetric, ontology: Ontology) -> Unit:
                 unit = _RANK
             case Divide():
                 unit = unit.divided_by(_operand_unit(calc.metric, ontology))
+            case Change(output="previous") | MovingAverage():
+                pass
             case _:
                 unit = replace(unit, full_marks=None)
     return unit

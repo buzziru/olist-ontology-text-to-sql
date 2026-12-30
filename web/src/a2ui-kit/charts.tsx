@@ -325,7 +325,7 @@ function useValueRoom(names: string[], labels: string[]) {
 }
 
 /** Rough width in px of a text of 12px. */
-export const widthOf = (written: string) => [...written].reduce((sum, letter) => sum + (letter > "\u1100" ? 12 : 7), 0);
+export const widthOf = (written: string) => [...written].reduce((sum, letter) => sum + (letter > "\u1100" ? 12 : /[A-Z]/.test(letter) ? 10 : 7), 0);
 
 const isDown = (value: number | null) => (value ?? 0) < 0;
 

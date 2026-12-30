@@ -857,6 +857,14 @@ def test_many_numbers_are_columns_in_their_own_order(key: Column) -> None:
     assert "subtitle" not in chart
 
 
+def test_scores_of_many_ordered_values_are_all_stars_in_that_order() -> None:
+    hour = Column(title="시간대", kind="dimension", grain=Grain.HOUR)
+    rows: list[list[Cell]] = [[value, 4 + value / 100] for value in range(23, -1, -1)]
+    chart = drawn(answered([hour, AVERAGE.model_copy(update={"full_marks": 5, "asked": "desc"})], rows))["Ratings"]
+    assert [point["x"] for point in chart["data"]] == [*map(str, range(24))]
+    assert "가운데" not in chart["subtitle"]
+
+
 def pair_of(tied: str | None) -> list[Column]:
     return [Column(title=title, kind="dimension", tied=tied) for title in ("도시", "주")]
 

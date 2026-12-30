@@ -418,7 +418,7 @@ def _bars(table: Table, place: int) -> Iterator[Component]:
     """`place` 열의 막대. 차원이 둘이면 이름을 잇는다.
 
     많으면 `_first`가 고른 것만 그린다. 수나 구간처럼 순서가 있는 값은 자르지 않고 그 순서로 세운 막대로 그리고,
-    그래도 너무 많으면 그리지 않는다.
+    그래도 너무 많으면 그리지 않는다. 만점이 있는 점수는 막대 자리에 별과 점으로 그린다.
     질문이 이 열로 정렬했고 행이 그 순서로 놓였으며 첫째가 하나면 `lead`로 알려 첫째만 진하게 칠하게 한다.
     값이 모두 같으면 막대로 견줄 것이 없어 그 값을 글로 알린다.
     """
@@ -436,13 +436,14 @@ def _bars(table: Table, place: int) -> Iterator[Component]:
         if len(rows) > MAX_HEATMAP[0]:
             return
         places = {value: at for at, value in enumerate(_values(rows, 0, keys[0]))}
-        rows = sorted(rows, key=lambda row: places[row[0]])
+        rows, cut = sorted(rows, key=lambda row: places[row[0]]), ""
         more = {"upright": True}
     else:
         rows, cut = _first(rows, place, metric.asked)
-        if metric.full_marks is not None:
-            yield _rated(table, rows, [place], f"{len(table.rows)}개 가운데 {cut}" if cut else "")
-            return
+    if metric.full_marks is not None:
+        yield _rated(table, rows, [place], f"{len(table.rows)}개 가운데 {cut}" if cut else "")
+        return
+    if not more:
         if metric.is_step and _named(metric)[1] == "%" and _fits_rings(values):
             yield _rings(table, place, None)
             return

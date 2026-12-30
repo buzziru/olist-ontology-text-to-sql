@@ -1,12 +1,13 @@
 """정답 IR과 질문 점검의 IR을 DuckDB와 BigQuery에서 돌려 결과가 같은지 본다. 행의 순서도 본다.
 
-    scripts/with_bigquery_key.sh uv run python scripts/compare_bigquery.py [이름에 든 글] [--neighbors]
+    scripts/with_bigquery_key.sh uv run python scripts/compare_bigquery.py [이름에 든 글 ...] [--neighbors] [--count] [--all]
 
 `--neighbors`면 정답 IR 대신, 거기서 한 가지만 바꾼 이웃을 돌린다. 온톨로지로 검증을 통과하는 IR만 돌린다.
 
 조회량을 아끼려고, 같다고 확인한 것은 `bigquery_matched.txt`에 적고 BigQuery의 SQL과 DuckDB의 결과가 그대로면 다시
-묻지 않는다. `--count`면 묻지 않고 물을 수만 센다. BigQuery에 올린 데이터만 바뀐 것은 알지 못하므로, 그때는 이 파일을
-지우고 돌린다.
+묻지 않는다. `--count`면 묻지 않고 물을 수만 센다. 물을 것이
+`MOST_ASKED`개를 넘으면 `--all`이 있을 때만 묻는다. BigQuery에 올린 데이터만 바뀐 것은 알지 못하므로, 그때는
+이 파일을 지우고 돌린다.
 """
 
 import argparse
@@ -28,6 +29,7 @@ from google.api_core.exceptions import GoogleAPICallError
 from google.cloud import bigquery
 from neighbors import neighbors
 from sqlglot import exp
+from sqlglot.errors import UnsupportedError
 
 from text_to_sql.aggregate import DIALECT
 from text_to_sql.bigquery_sql import bigquery_sql
@@ -40,6 +42,7 @@ from text_to_sql.validate import Problems, validate
 
 type Row = tuple[object, ...]
 MATCHED = Path(__file__).with_name("bigquery_matched.txt")
+MOST_ASKED = 100
 
 
 class Asked(NamedTuple):
@@ -65,23 +68,36 @@ class Compared(NamedTuple):
 
 
 def difference(here: Sequence[Row], there: Sequence[Row]) -> str | None:
-    """두 결과가 처음 어긋난 곳. 수가 같은 행끼리 자리만 바뀐 것은 어긋난 것으로 보지 않는다.
+    """두 결과가 처음 어긋난 곳. 실수의 끝자리만 다른 행끼리 자리가 바뀐 것은 어긋난 것으로 보지 않는다.
 
-    실수의 평균은 끝자리가 실행마다 달라, 값이 같은 행의 순서가 그 끝자리로 갈린다.
+    실수의 평균은 끝자리가 실행마다 달라, 값이 같은 행의 순서가 그 끝자리로 갈린다. 수가 똑같은 행의 순서는 정해져 있어야 한다.
     """
     if len(here) != len(there):
         return f"행 수 {len(here)} / {len(there)}"
     for n, (left, right) in enumerate(zip(here, there, strict=True)):
         if len(left) != len(right) or not all(map(_same, left, right)):
             moved = sorted(map(_key, here)) == sorted(map(_key, there))
-            if moved and all(_same(a, b) for a, b in zip(left, right, strict=True) if isinstance(a, int | float | Decimal)):
-                continue
+            if moved and _same_numbers(left, right):
+                tied = [_numbers(row) for row in (*here, *there) if _same_numbers(left, row)]
+                if any(numbers != tied[0] for numbers in tied):
+                    continue
             return f"{n}행{' (순서만 다름)' if moved else ''} {left} / {right}"
     return None
 
 
+def _numbers(row: Row) -> list[int | float | Decimal]:
+    return [value for value in row if isinstance(value, int | float | Decimal)]
+
+
+def _same_numbers(left: Row, right: Row) -> bool:
+    ours, theirs = _numbers(left), _numbers(right)
+    return len(ours) == len(theirs) and all(map(_same, ours, theirs))
+
+
 def _same(left: object, right: object) -> bool:
-    if isinstance(left, int | float | Decimal) and isinstance(right, int | float | Decimal):
+    if isinstance(left, float) and isinstance(right, int | float | Decimal) or (
+        isinstance(right, float) and isinstance(left, int | Decimal)
+    ):
         return math.isclose(left, right, rel_tol=1e-9, abs_tol=1e-9)
     return _plain(left) == _plain(right)
 
@@ -91,7 +107,12 @@ def _plain(value: object) -> object:
 
 
 def _key(row: Row) -> str:
-    return repr([float(f"{value:.9g}") if isinstance(value, int | float | Decimal) else _plain(value) for value in row])
+    return repr([_rounded(value) if isinstance(value, int | float | Decimal) else _plain(value) for value in row])
+
+
+def _rounded(value: int | float | Decimal) -> str:
+    """실수는 유효숫자 9자리, 정수와 금액은 그대로 적은 글. 값이 같으면 타입이 달라도 같은 글이다."""
+    return f"{value:.9g}" if isinstance(value, float) else f"{Decimal(value).normalize():f}"
 
 
 def counts_beside(compiled: Compiled) -> list[exp.Expr]:
@@ -126,6 +147,15 @@ def asked_of(named: Named, con: duckdb.DuckDBPyConnection, ontology: Ontology) -
     )
 
 
+def all_asked(named: Sequence[Named], con: duckdb.DuckDBPyConnection, ontology: Ontology) -> Iterator[Asked]:
+    """BigQuery의 SQL로 옮기지 못한 것은 이름을 알리고 뺀다."""
+    for each in named:
+        try:
+            yield asked_of(each, con, ontology)
+        except UnsupportedError as error:
+            print(f"{each[0]}: BigQuery의 SQL로 옮기지 못함 {error}")
+
+
 def neighbors_of(named: Named, con: duckdb.DuckDBPyConnection, ontology: Ontology) -> Iterator[Named]:
     name, raw, before = named
     ir = gold_ir(raw, before, ontology)
@@ -145,22 +175,25 @@ def is_answered(named: Named, ontology: Ontology) -> bool:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("wanted", nargs="?", default="")
+    parser.add_argument("wanted", nargs="*")
     parser.add_argument("--neighbors", action="store_true")
     parser.add_argument("--count", action="store_true")
+    parser.add_argument("--all", action="store_true")
     args = parser.parse_args()
     ontology = load_ontology()
     with duckdb.connect(str(DB_PATH), read_only=True) as con:
-        named = [item for item in irs() if args.wanted in item[0] and is_answered(item, ontology)]
+        named = [item for item in irs() if any(part in item[0] for part in args.wanted or [""]) and is_answered(item, ontology)]
         if args.neighbors:
             near = [each for item in named if item[0].startswith("eval/") for each in neighbors_of(item, con, ontology)]
             named = [item for item in near if is_answered(item, ontology)]
-        asked = {item.mark(): item for item in (asked_of(each, con, ontology) for each in named)}
+        asked = {item.mark(): item for item in all_asked(named, con, ontology)}
     matched = set(MATCHED.read_text().split()) if MATCHED.exists() else set()
     changed = {mark: item for mark, item in asked.items() if mark not in matched}
     print(f"{len(named)}개 가운데 물을 것 {len(changed)}개(같은 SQL은 한 번만 묻는다)")
     if args.count or not changed:
         return
+    if len(changed) > MOST_ASKED and not args.all:
+        raise SystemExit(f"{MOST_ASKED}개를 넘어 묻지 않았다. 새로 더한 문항의 이름을 적어 좁힌다. 모두 물으려면 --all을 붙인다.")
     client = client_from_environment()
     with ThreadPoolExecutor(16) as pool:
         found = list(pool.map(lambda item: compare(client, item), changed.values()))

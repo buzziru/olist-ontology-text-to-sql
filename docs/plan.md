@@ -72,7 +72,7 @@
 
 - 프런트엔드: Vercel의 Next.js(TypeScript). 질문 입력, 예시 질문, IR, SQL, 결과 표, 차트, 요약을 보여 준다. 답 영역은 A2UI로 그린다. 화면을 정하는 메시지는 LLM이 아니라 서버 코드가 결과의 모양에 따라 만든다. 구현은 에이전트에게 맡기고 사용자는 검토한다.
 - 백엔드: Google Cloud Run에 올린 FastAPI(`src/text_to_sql/api.py`). `main`에 병합하면 GitHub Actions(`.github/workflows/deploy.yml`)가 배포한다. 최소 인스턴스를 0으로 두어 무료 한도 안에서 쓴다. 주기적으로 깨우지 않고, 쉬다가 처음 부르면 늦다는 것을 화면에 안내한다. 페이지를 열 때 `/health`를 한 번 불러 서버를 켜기 시작한다. Vercel을 거치지 않고 브라우저가 바로 부른다. 거치면 방문자의 IP를 가릴 수 없다.
-- DB: BigQuery에 bronze, silver, gold를 모두 올리고(`src/text_to_sql/upload.py`), 백엔드의 서비스 계정에는 gold를 읽는 권한만 준다. 연동하기 전까지는 gold만 담은 DuckDB 파일(`text_to_sql.export`)을 이미지에 함께 싣는다. DuckDB가 개발·평가의 정본이고, 컴파일러가 `src/text_to_sql/bigquery_sql.py`로 BigQuery 방언을 낸다.
+- DB: BigQuery에 bronze, silver, gold를 모두 올리고(`src/text_to_sql/upload.py`), 백엔드의 서비스 계정에는 gold를 읽는 권한만 준다. DuckDB가 개발·평가의 정본이고, 컴파일러가 `src/text_to_sql/bigquery_sql.py`로 BigQuery 방언을 낸다.
 - 배포를 마치면 기록용 브랜치 `records`를 원격에서 지운다.
 - 비용과 오남용 방지: 방문자는 인사 담당자와 면접관으로 보고, 사용자 본인의 키로 돌린다.
   - Anthropic API 키의 workspace에 지출 한도를 건다(예: 월 $10).

@@ -719,6 +719,16 @@ def test_cohort_by_calendar_month_is_counted_from_its_first_month() -> None:
     assert [row[1:] for row in cells(parts)] == parts["Heatmap"]["values"]
 
 
+@pytest.mark.parametrize("is_start", [True, False])
+def test_only_a_starting_month_is_left_out_of_the_shades(is_start: bool) -> None:
+    first = Column(title="첫 달", kind="dimension", grain=Grain.MONTH, is_start=is_start)
+    rows: list[list[Cell]] = [
+        ["2017-01-01", "2017-01-01", 900], ["2017-01-01", "2017-02-01", 5], ["2017-01-01", "2017-03-01", 2],
+        ["2017-02-01", "2017-02-01", 800], ["2017-02-01", "2017-03-01", 7]]
+    chart = drawn(answered([first, MONTH, ORDERS], rows))["Heatmap"]
+    assert (chart["low"], chart["high"], chart["clipped"]) == ((2, 7, True) if is_start else (2, 900, False))
+
+
 def test_long_cohort_is_a_table_as_wide_as_its_heatmap() -> None:
     first = Column(title="첫 구매 월", kind="dimension", grain=Grain.MONTH)
     months = [f"{year}-{month:02}-01" for year in (2017, 2018) for month in range(1, 13)]

@@ -25,7 +25,7 @@ from text_to_sql.grouped import grouped_names
 from text_to_sql.ir import IR, DimensionRef
 from text_to_sql.llm import LLM, InvalidResponse, StoppedEarly, parse
 from text_to_sql.llm_http import APIFailed
-from text_to_sql.ontology import Ontology
+from text_to_sql.ontology import Ontology, TimeDimension
 from text_to_sql.response import RESPONSE, Answer, Clarification, GlossaryTerm, Rejection, Response, response_problems
 from text_to_sql.roles import Role, has_mean, is_change, is_signed, role_of
 from text_to_sql.signed import InvalidDialog, Said, read_signed, sign
@@ -47,6 +47,7 @@ class Column(BaseModel):
     """`empty`는 이 열의 빈 값을 보일 이름이다. 데이터가 없는 기간의 행에 남은 빈 값에는 맞지 않는다.
 
     `grain`은 날짜를 묶은 단위이고 시간 차원에만 있다. `elapsed`는 경과 기간을 센 단위이고 경과 기간 차원에만 있다.
+    `is_start`면 고객이나 판매자의 시작 시점이다.
     `dimension`은 온톨로지의 차원 id다. `names`는 구간이나 등급처럼 순서가 정해진 값의 이름을 그 순서로 적은 것이다.
     `tied`는 늘 함께 나누는 열(도시와 그 주, 짝의 두 값)에 똑같이 적는 이름이다.
     `is_ratio`면 값이 1을 전체로 본 비율이다. `role`은 이 열이 지표 열 `of`의
@@ -62,6 +63,7 @@ class Column(BaseModel):
     empty: str | None = None
     grain: Grain | None = None
     elapsed: str | None = None
+    is_start: bool = False
     dimension: str | None = None
     names: Sequence[str] = ()
     tied: str | None = None
@@ -298,6 +300,8 @@ def _dimension(name: str, compiled: Compiled, ir: IR, ontology: Ontology) -> Col
         column.grain = ref.grain
         column.elapsed = ref.elapsed.unit if ref.elapsed else None
         column.dimension = ref.id
+        found = ontology.dimensions.get(ref.id) if ref.id else None
+        column.is_start = isinstance(found, TimeDimension) and found.is_start
     return column
 
 

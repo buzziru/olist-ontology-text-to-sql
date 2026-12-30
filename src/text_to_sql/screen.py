@@ -338,7 +338,7 @@ def _heatmap(
     """경과 기간, 날짜, 값이 많은 차원 순으로 가로에 둔다. 값이 많은 쪽이 가로에 다 들어가지 않으면 세로에 둔다.
 
     절반 넘게 빈 표는 그리지 않는다. 두 차원이 모두 날짜면 앞 차원을 세로에 두고, 행마다 값이 처음 나온 칸부터 센다.
-    세로의 범주가 많으면 값이 큰 `MAX_TOP`줄만 남긴다.
+    세로의 범주가 많으면 값이 큰 `MAX_TOP`줄만 남긴다. 시작한 기간의 값은 훨씬 커서 색의 범위를 정할 때 뺀다.
     """
     if not _is_number(rows, 2):
         return None
@@ -366,7 +366,10 @@ def _heatmap(
         ys = sorted(ys, key=lambda y: -weights[y])[:MAX_TOP]
         found = {pair: value for pair, value in found.items() if pair[0] in ys}
     filled = [value for value in found.values() if value is not None]
-    scaled = [value for (_, x), value in found.items() if value is not None and not (other.elapsed and _is_zero(x))]
+    scaled = [
+        value for (y, x), value in found.items()
+        if value is not None and not (other.elapsed and _is_zero(x)) and not (one.is_start and starts.get(y) == str(x))
+    ]
     if not scaled:
         return None
     name, unit = _named(metric)

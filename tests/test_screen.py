@@ -726,7 +726,6 @@ class Scores(NamedTuple):
     Scores([1, 5], 5, (1, 5)),
     Scores([0, 0.1], 5, (0, 1)),
     Scores([1.2, 1.3], 2, (1, 2)),
-    Scores([None, None], 5, (4, 5)),
 ])
 def test_scores_are_stars_with_a_dot_on_a_narrowed_axis(case: Scores) -> None:
     score = AVERAGE.model_copy(update={"full_marks": case.full})
@@ -734,6 +733,18 @@ def test_scores_are_stars_with_a_dot_on_a_narrowed_axis(case: Scores) -> None:
     chart = drawn(answered([STATE, score], rows))["Ratings"]
     assert (chart["title"], chart["full"], chart["low"], chart["high"]) == ("평균 리뷰 점수", case.full, *case.axis)
     assert [point["values"] for point in chart["data"]] == [[value] for value in case.scores]
+
+
+@pytest.mark.parametrize("count", [2, MAX_BARS + 1])
+@pytest.mark.parametrize("columns", [
+    [ORDERS], [AVERAGE.model_copy(update={"full_marks": 5})],
+    [NOW, BEFORE], [AVERAGE.model_copy(update={"full_marks": 5, "compared": (1, 2)})] * 2,
+])
+def test_values_that_are_all_missing_are_only_a_table(columns: list[Column], count: int) -> None:
+    rows: list[list[Cell]] = [[name, *([None] * len(columns))] for name in NAMES[:count]]
+    parts = drawn(answered([STATE, *columns], rows))
+    assert "DataTable" in parts
+    assert not {"BarChart", "PairedBars", "Ratings"} & parts.keys()
 
 
 def test_two_scores_to_compare_share_the_axis() -> None:

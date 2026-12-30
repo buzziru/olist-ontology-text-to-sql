@@ -254,8 +254,11 @@ def _ranked(table: Table, full: Table) -> Iterator[Component]:
     metric = table.columns[lead]
     is_long = len(table.rows) > MAX_BARS and keys == 1 and _is_in_order(table.columns[0], [row[0] for row in table.rows])
     if not is_long and _is_number(table.rows, lead):
-        if metric.compared is not None and all(_is_number(table.rows, place) for place in metric.compared):
-            yield _side_by_side(table, lead, metric.compared)
+        pair = metric.compared
+        if pair is not None and _has_value(table.rows, lead if metric.asked else pair[0]) and all(
+            _is_number(table.rows, place) for place in pair
+        ):
+            yield _side_by_side(table, lead, pair)
             return
         stacked = _stacked(table, lead, metric.parts) if metric.parts else None
         if stacked is not None:
@@ -362,7 +365,7 @@ def _rated(table: Table, rows: list[Row], places: list[int], subtitle: str, base
     full = columns[0].full_marks
     assert full is not None
     scores: list[Any] = [row[place] for row in rows for place in places if row[place] is not None]
-    low, high = _narrowed(min(scores, default=full), max(scores, default=full), full)
+    low, high = _narrowed(min(scores), max(scores), full)
     return {
         "component": "Ratings",
         "title": " · ".join(_named(column)[0] for column in columns),
@@ -418,12 +421,12 @@ def _bars(table: Table, place: int) -> Iterator[Component]:
     """`place` 열의 막대. 차원이 둘이면 이름을 잇는다.
 
     많으면 `_first`가 고른 것만 그린다. 수나 구간처럼 순서가 있는 값은 자르지 않고 그 순서로 세운 막대로 그리고,
-    그래도 너무 많으면 그리지 않는다. 만점이 있는 점수는 막대 자리에 별과 점으로 그린다.
+    그래도 너무 많거나 값이 모두 비면 그리지 않는다. 만점이 있는 점수는 막대 자리에 별과 점으로 그린다.
     질문이 이 열로 정렬했고 행이 그 순서로 놓였으며 첫째가 하나면 `lead`로 알려 첫째만 진하게 칠하게 한다.
     값이 모두 같으면 막대로 견줄 것이 없어 그 값을 글로 알린다.
     """
     keys, metric, rows = _keys(table), table.columns[place], table.rows
-    if not _is_number(rows, place):
+    if not _is_number(rows, place) or not _has_value(rows, place):
         return
     values: list[Any] = [row[place] for row in rows]
     if len(rows) > 1 and None not in values and all(isclose(value, values[0], abs_tol=1e-12) for value in values):
@@ -1061,6 +1064,10 @@ def _headed(column: Column) -> str:
 
 def _keys(table: Table) -> list[Column]:
     return [column for column in table.columns if column.kind == "dimension"]
+
+
+def _has_value(rows: Sequence[Row], place: int) -> bool:
+    return any(row[place] is not None for row in rows)
 
 
 def _is_number(rows: Sequence[Row], place: int) -> bool:

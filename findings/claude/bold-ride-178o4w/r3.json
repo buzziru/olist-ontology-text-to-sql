@@ -1,0 +1,4 @@
+{"task": "claude/bold-ride-178o4w", "round": 3, "commit": "2a6a2ca09ba524f1e6c6f38705529a9bfa6a41c8", "date": "2026-12-30",
+ "evaluator": "code-evaluator", "rubric": ".claude/rubrics/code.md",
+ "inputs": ["src/text_to_sql/roles.py", "tests/test_roles.py"],
+ "findings": []}

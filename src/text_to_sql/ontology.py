@@ -72,6 +72,7 @@ class Attribute(_Model):
     source: Column
     data_type: DataType
     unit: Text | None = None
+    full_marks: Annotated[int, Field(ge=2)] | None = None
     aliases: list[Text] = []
     value_domain: list[DomainValue] = []
     merges_same_day: bool = False
@@ -81,6 +82,8 @@ class Attribute(_Model):
     def _only_numbers_have_a_unit(self) -> Self:
         if (self.unit is not None) != (self.data_type == "number"):
             raise ValueError("unit은 data_type이 number인 속성에 꼭 적고, 다른 속성에는 적지 않는다")
+        if self.full_marks is not None and self.unit is None:
+            raise ValueError("full_marks는 unit이 있는 속성에만 적는다")
         return self
 
 
@@ -550,15 +553,16 @@ class Ontology:
             return self.rules[source.rule].scope.table
         return self.concepts[source.concept].attribute(source.attribute).source.table
 
-    def column_unit(self, table: str, column: str) -> str:
+    def measured_column(self, table: str, column: str) -> Attribute:
+        """단위가 있는 컬럼의 속성."""
         return next(
-            attribute.unit for concept in self.concepts.values() for attribute in concept.attributes
+            attribute for concept in self.concepts.values() for attribute in concept.attributes
             if attribute.source == Column(table=table, column=column) and attribute.unit
         )
 
-    def dimension_unit(self, dimension: str) -> str | None:
+    def dimension_attribute(self, dimension: str) -> Attribute | None:
         source = self.dimensions[dimension].source
-        return None if isinstance(source, RuleRef) else self.concepts[source.concept].attribute(source.attribute).unit
+        return None if isinstance(source, RuleRef) else self.concepts[source.concept].attribute(source.attribute)
 
     def one_per(self, dimension: str) -> list[str] | None:
         """차원의 값이 하나로 정해지는 개체의 조합. 속성에 적었을 때만 있다."""

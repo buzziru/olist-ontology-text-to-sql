@@ -8,7 +8,17 @@ from rule_sql import LOADED
 
 from text_to_sql.config import DB_PATH
 from text_to_sql.ontology import CategoryDimension
-from text_to_sql.screen import MAX_BARS, MAX_FIGURES, MAX_HEATMAP, MAX_STEPS, MAX_TOP, MAX_TRENDS, TONES, messages
+from text_to_sql.screen import (
+    MAX_BARS,
+    MAX_FIGURES,
+    MAX_HEATMAP,
+    MAX_RINGS,
+    MAX_STEPS,
+    MAX_TOP,
+    MAX_TRENDS,
+    TONES,
+    messages,
+)
 from text_to_sql.service import (
     Across,
     Answered,
@@ -662,10 +672,76 @@ RATIO = Column(title="재구매율", kind="metric", is_ratio=True, made_of=(2, 1
 
 
 def test_a_part_is_drawn_in_the_whole_beside_their_ratio() -> None:
-    chart = drawn(answered([STATE, WHOLE, SOME, RATIO], [["SP", 10, 5, 0.5], ["RJ", 4, 1, 0.25]]))["PartBars"]
-    assert (chart["title"], chart["unit"]) == ("재구매율 · 다시 산 고객 수 · 고객 수", "명")
+    chart = drawn(answered([STATE, WHOLE, SOME, RATIO], [["SP", 10, 1, 0.1], ["RJ", 5, 1, 0.2]]))["PartBars"]
+    assert (chart["title"], chart["unit"]) == ("재구매율", "명")
     assert chart["series"] == ["고객 수", "다시 산 고객 수", "재구매율"]
-    assert chart["data"][0] == {"x": "SP", "whole": 10, "part": 5, "ratio": 50}
+    assert chart["data"][0] == {"x": "SP", "whole": 10, "part": 1, "ratio": 10}
+
+
+class Share(NamedTuple):
+    shares: list[float | None]
+    picture: str
+
+
+@pytest.mark.parametrize("case", [
+    Share([0.5, 0.1], "Rings"),
+    Share([1, *[0.1] * (MAX_RINGS - 1)], "Rings"),
+    Share([0.2, 0.1], "PartBars"),
+    Share([0.5, *[0.1] * MAX_RINGS], "PartBars"),
+    Share([0.5, None, 0.1], "PartBars"),
+])
+def test_rings_are_for_a_few_shares_that_are_not_all_small(case: Share) -> None:
+    rows: list[list[Cell]] = [
+        [f"주{n}", 0 if share is None else 100, 0 if share is None else share * 100, share]
+        for n, share in enumerate(case.shares)
+    ]
+    assert case.picture in drawn(answered([STATE, WHOLE, SOME, RATIO], rows))
+
+
+def test_a_ring_tells_its_part_and_whole() -> None:
+    chart = drawn(answered([STATE, WHOLE, SOME, RATIO], [["SP", 10, 5, 0.5], ["RJ", 4, 1, 0.25]]))["Rings"]
+    assert (chart["title"], chart["subtitle"], chart["unit"]) == ("재구매율", "다시 산 고객 수 / 고객 수", "명")
+    assert chart["data"][0] == {"x": "SP", "ratio": 50, "parts": [5, 10]}
+
+
+def test_rates_to_the_next_step_are_rings_and_other_ratios_are_bars() -> None:
+    rows: list[list[Cell]] = [["SP", 0.5], ["RJ", 0.25]]
+    ratio = Column(title="비율", kind="metric", is_ratio=True)
+    chart = drawn(answered([STATE, ratio.model_copy(update={"is_step": True})], rows))["Rings"]
+    assert (chart["subtitle"], chart["data"][0]) == ("고객 주(State)별", {"x": "SP", "ratio": 50, "parts": []})
+    assert "BarChart" in drawn(answered([STATE, ratio], rows))
+
+
+class Scores(NamedTuple):
+    scores: list[float | None]
+    full: int
+    axis: tuple[float, float]
+
+
+@pytest.mark.parametrize("case", [
+    Scores([4.13, 4.18], 5, (3.5, 4.5)),
+    Scores([4.2, 4.4], 5, (4, 5)),
+    Scores([4.8, 5], 5, (4, 5)),
+    Scores([2.5, None, 3.92], 5, (2.5, 4)),
+    Scores([1, 5], 5, (1, 5)),
+    Scores([0, 0.1], 5, (0, 1)),
+    Scores([1.2, 1.3], 2, (1, 2)),
+])
+def test_scores_are_stars_with_a_dot_on_a_narrowed_axis(case: Scores) -> None:
+    score = AVERAGE.model_copy(update={"full_marks": case.full})
+    rows: list[list[Cell]] = [[f"주{n}", value] for n, value in enumerate(case.scores)]
+    chart = drawn(answered([STATE, score], rows))["Ratings"]
+    assert (chart["title"], chart["full"], chart["low"], chart["high"]) == ("평균 리뷰 점수", case.full, *case.axis)
+    assert [point["values"] for point in chart["data"]] == [[value] for value in case.scores]
+
+
+def test_two_scores_to_compare_share_the_axis() -> None:
+    own, base = (
+        AVERAGE.model_copy(update={"title": f"{name}(단위: 점)", "full_marks": 5, "compared": (1, 2)}) for name in ("주", "전국")
+    )
+    chart = drawn(answered([STATE, own, base], [["SP", 4.2, 4.1], ["RJ", 3.8, 4.1]]))["Ratings"]
+    assert (chart["series"], chart["base"], chart["low"], chart["high"]) == (["주", "전국"], 1, 3.5, 4.5)
+    assert chart["data"][0] == {"x": "SP", "values": [4.2, 4.1]}
 
 
 class Chosen(NamedTuple):

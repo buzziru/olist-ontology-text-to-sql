@@ -99,3 +99,19 @@ def test_every_answer_column_has_a_unit() -> None:
 def _ir(metric: dict[str, Any]) -> IR:
     row = {"id": "purchase_number"}
     return IR.model_validate({"metrics": [{"name": "값", **metric}], "dimensions": [row], "filters": [YEAR]})
+
+
+class FullMarks(NamedTuple):
+    metric: dict[str, Any]
+    full: int | None
+
+
+@pytest.mark.parametrize("case", [
+    FullMarks({"id": "average_review_score"}, 5),
+    FullMarks({"aggregate": "median", "per": "order", "of": {"id": "review_score"}}, 5),
+    FullMarks({"id": "product_amount"}, None),
+    FullMarks({"id": "average_review_score", "calc": [YEAR_AGO | {"output": "difference"}]}, None),
+])
+def test_only_scores_have_full_marks(case: FullMarks) -> None:
+    ir = IR.model_validate({"metrics": [case.metric], "filters": [YEAR]})
+    assert unit_of(ir.metrics[0], ONTOLOGY).full_marks == case.full

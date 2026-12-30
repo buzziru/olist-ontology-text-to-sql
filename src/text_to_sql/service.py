@@ -29,7 +29,7 @@ from text_to_sql.llm_http import APIFailed
 from text_to_sql.ontology import Ontology, TimeDimension
 from text_to_sql.originals import Filled, compiled_with, with_originals
 from text_to_sql.response import RESPONSE, Answer, Clarification, GlossaryTerm, Rejection, Response, response_problems
-from text_to_sql.roles import Role, compared_with, has_mean, is_change, is_signed, parts_of, role_of
+from text_to_sql.roles import Role, compared_with, has_mean, is_change, is_signed, is_step, parts_of, role_of
 from text_to_sql.signed import InvalidDialog, Said, read_signed, sign
 from text_to_sql.units import entity_unit
 from text_to_sql.values import Grain
@@ -59,7 +59,8 @@ class Column(BaseModel):
     증감률까지 넣어, 부호가 늘고 준 것을 나타낸다는 뜻이다. `has_mean`이면 행끼리 평균한 값도 뜻이 있다.
     `asked`는 질문이 결과를 이 열로 정렬한 방향이다. `compared`는 나란히 견줄 두 값의 위치이고 뒤의 것이 기준이다.
     `parts`는 이 열과 더하면 전체가 되는 열들의 위치다. `is_added`면 질문에 없어 서버가 더한 분자나 분모다. `made_of`는 비율인
-    이 열의 분자와 분모의 위치이고, 분자가 분모의 일부일 때만 있다.
+    이 열의 분자와 분모의 위치이고, 분자가 분모의 일부일 때만 있다. `full_marks`는 만점이 있는 점수의 만점이고, `is_step`이면
+    다음 단계로 넘어간 비율이다.
     `zero_within`이 있으면 결과에 없는 차원 조합의 값은 0이다. 다만 여기 적힌 위치의 차원값이 같아
     분모를 함께 쓰는 행에 값이 하나도 없으면 빈 값이다.
     """
@@ -86,6 +87,8 @@ class Column(BaseModel):
     parts: tuple[int, ...] = ()
     is_added: bool = False
     made_of: tuple[int, int] | None = None
+    full_marks: int | None = None
+    is_step: bool = False
 
 
 class Across(BaseModel):
@@ -351,7 +354,7 @@ def _folded(table: Table, fold: Folded, compiled: Compiled) -> Table:
         old = table.columns[place]
         columns.append(Column(
             title=display_name(title, compiled.units[place], compiled.displays[place]), kind="metric",
-            is_ratio=old.is_ratio, is_signed=old.is_signed, is_added=old.is_added,
+            is_ratio=old.is_ratio, is_signed=old.is_signed, is_added=old.is_added, full_marks=old.full_marks,
             made_of=(first.index(old.made_of[0]) + 1, first.index(old.made_of[1]) + 1) if old.made_of else None,
         ))
     rows: list[list[Cell]] = [[name, *(row[place] for place in places)] for name, places in zip(fold.names, fold.rows, strict=True)]
@@ -391,6 +394,8 @@ def _metric(place: int, compiled: Compiled, ir: IR, ontology: Ontology) -> Colum
         is_signed=is_signed(ir, place),
         has_mean=has_mean(ir, place, ontology),
         zero_within=compiled.zero_within[place],
+        full_marks=unit.full_marks if display is None or display.unit is None else None,
+        is_step=is_step(ir, place),
     )
     related = role_of(ir, place)
     if related is not None:

@@ -51,6 +51,7 @@ attributes:
       column: review_score
     data_type: number
     unit: 점
+    full_marks: 5
 
   - id: review_comment_title
     name: Review Comment Title

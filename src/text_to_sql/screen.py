@@ -8,7 +8,7 @@ from collections.abc import Iterator, Sequence
 from dataclasses import replace
 from datetime import date
 from itertools import accumulate, pairwise
-from math import isclose
+from math import ceil, floor, isclose
 from typing import Any
 
 from text_to_sql.row_order import is_numeral
@@ -34,6 +34,8 @@ MAX_BARS = 20
 MAX_TOP = 15
 MAX_PARTS = 8
 MAX_SLICES = 6
+MAX_RINGS = 6
+MIN_RING = 20
 MAX_STEPS = 6
 MAX_FIGURES = 4
 MAX_TRENDS = 6
@@ -285,13 +287,16 @@ def _side_by_side(table: Table, lead: int, pair: tuple[int, int]) -> Component:
     metric = table.columns[lead]
     rows, cut = _first(table.rows, lead if metric.asked else pair[0], metric.asked)
     chosen = _named(metric if metric.asked else table.columns[pair[0]])[0]
+    subtitle = f"{len(table.rows)}개 가운데 {chosen} {cut}" if cut else ""
     shown = [table.columns[place] for place in sorted(pair)]
+    if shown[0].full_marks is not None:
+        return _rated(table, rows, sorted(pair), subtitle, sorted(pair).index(pair[1]))
     unit = _named(shown[0])[1]
     title = " · ".join(_named(column)[0] for column in shown)
     return {
         "component": "PairedBars",
         "title": f"{title} ({unit})" if unit else title,
-        "subtitle": f"{len(table.rows)}개 가운데 {chosen} {cut}" if cut else "",
+        "subtitle": subtitle,
         "unit": unit,
         "series": [_named(column)[0] for column in shown],
         "base": sorted(pair).index(pair[1]),
@@ -308,13 +313,18 @@ def _ratio_with(table: Table, lead: int) -> tuple[int, tuple[int, int]] | None:
 
 
 def _within(table: Table, ratio: int, made_of: tuple[int, int]) -> Component:
-    """전체 막대 안에 부분을 겹치고, 그 옆에 둘의 비율을 그린 막대. 질문이 순서를 정하지 않았으면 전체가 큰 것부터 고른다."""
+    """부분과 전체, 둘의 비율. 고리로 견줄 만하면 고리로, 아니면 전체 막대 안에 부분을 겹치고 옆에 비율을 점으로 그린다.
+
+    질문이 순서를 정하지 않았으면 전체가 큰 것부터 고른다.
+    """
     metric, part, whole = (table.columns[place] for place in (ratio, *made_of))
     chosen = next((place for place in (ratio, *made_of) if table.columns[place].asked), made_of[1])
     rows, cut = _first(table.rows, chosen, table.columns[chosen].asked)
+    if _fits_rings([row[ratio] for row in rows]):
+        return _rings(table, ratio, made_of)
     return {
         "component": "PartBars",
-        "title": " · ".join(_named(column)[0] for column in (metric, part, whole)),
+        "title": _named(metric)[0],
         "subtitle": f"{len(table.rows)}개 가운데 {_named(table.columns[chosen])[0]} {cut}" if cut else "",
         "unit": _named(whole)[1],
         "series": [_named(column)[0] for column in (whole, part, metric)],
@@ -323,6 +333,58 @@ def _within(table: Table, ratio: int, made_of: tuple[int, int]) -> Component:
             for row in rows
         ],
     }
+
+
+def _fits_rings(ratios: Sequence[Any]) -> bool:
+    """비율(%)이 적고 큰 값이 있어 고리의 길이로 견줄 수 있는지. 모두 작으면 고리가 거의 비어 서로 비슷해 보인다."""
+    return len(ratios) <= MAX_RINGS and None not in ratios and min(ratios) >= 0 and MIN_RING < max(ratios) <= 100
+
+
+def _rings(table: Table, ratio: int, made_of: tuple[int, int] | None) -> Component:
+    """항목마다 비율만큼 채운 고리. 부분과 전체를 알면 그 아래에 적는다."""
+    names = [_named(table.columns[place]) for place in made_of or ()]
+    return {
+        "component": "Rings",
+        "title": _named(table.columns[ratio])[0],
+        "subtitle": " / ".join(name for name, _ in names) or f"{' · '.join(key.title for key in _keys(table))}별",
+        "unit": names[0][1] if names else "",
+        "data": [
+            {"x": _names(table, row), "ratio": row[ratio], "parts": [row[place] for place in made_of or ()]}
+            for row in table.rows
+        ],
+    }
+
+
+def _rated(table: Table, rows: list[Row], places: list[int], subtitle: str, base: int | None = None) -> Component:
+    """만점이 있는 점수. 별은 만점에서의 수준을, 좁힌 축의 점은 차이를 보인다. 점수가 둘이면 `base`가 견줄 기준이다."""
+    columns = [table.columns[place] for place in places]
+    full = columns[0].full_marks
+    assert full is not None
+    scores: list[Any] = [row[place] for row in rows for place in places if row[place] is not None]
+    low, high = _narrowed(min(scores), max(scores), full)
+    return {
+        "component": "Ratings",
+        "title": " · ".join(_named(column)[0] for column in columns),
+        "subtitle": " · ".join(part for part in (f"{full}점 만점, 점의 축은 {low:g}점부터 {high:g}점까지", subtitle) if part),
+        "unit": "",
+        "full": full,
+        "low": low,
+        "high": high,
+        "series": [_named(column)[0] for column in columns],
+        "base": base,
+        "data": [{"x": _names(table, row), "values": [row[place] for place in places]} for row in rows],
+    }
+
+
+def _narrowed(lowest: float, highest: float, full: int) -> tuple[float, float]:
+    """점수가 모두 드는 0.5점 간격의 범위. 작은 차이가 커 보이지 않게 1점보다 좁히지 않는다."""
+    low, high = floor(lowest * 2) / 2, ceil(highest * 2) / 2
+    while high - low < 1:
+        if high >= full or (low > 0 and lowest - low < high - highest):
+            low -= 0.5
+        else:
+            high += 0.5
+    return low, high
 
 
 def _stacked(table: Table, lead: int, parts: tuple[int, ...]) -> Component | None:
@@ -377,6 +439,12 @@ def _bars(table: Table, place: int) -> Iterator[Component]:
         more = {"upright": True}
     else:
         rows, cut = _first(rows, place, metric.asked)
+        if metric.full_marks is not None:
+            yield _rated(table, rows, [place], f"{len(table.rows)}개 가운데 {cut}" if cut else "")
+            return
+        if metric.is_step and _named(metric)[1] == "%" and _fits_rings(values):
+            yield _rings(table, place, None)
+            return
         if cut:
             more = {"subtitle": f"{len(table.rows)}개 가운데 {cut}"}
         if metric.asked and _has_one_leader([row[place] for row in rows], metric.asked):

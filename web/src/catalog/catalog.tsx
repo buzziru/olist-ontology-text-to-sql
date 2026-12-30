@@ -6,6 +6,8 @@ import {z} from 'zod';
 import {Accordion, Alert, CodeBlock, StatGroup} from '@/a2ui-kit/blocks';
 import {BarChart, Heatmap, LineChart, PairedBars, PartBars, Sparkline, StackedBars, Waterfall} from '@/a2ui-kit/charts';
 import {Donut} from '@/a2ui-kit/donut';
+import {Ratings} from '@/a2ui-kit/ratings';
+import {Rings} from '@/a2ui-kit/rings';
 import {DataTable} from '@/a2ui-kit/table';
 
 /** `src/text_to_sql/screen.py`의 `CATALOG`와 같아야 한다. */
@@ -112,6 +114,25 @@ const kit = [
       }),
     },
     ({props}) => <PartBars {...props} />,
+  ),
+  createComponentImplementation(
+    {
+      name: 'Rings',
+      schema: z.object({
+        title: z.string(),
+        subtitle: z.string(),
+        unit: z.string(),
+        data: z.array(z.object({x: z.string(), ratio: z.number(), parts: z.array(z.number().nullable())})),
+      }),
+    },
+    ({props}) => <Rings {...props} />,
+  ),
+  createComponentImplementation(
+    {
+      name: 'Ratings',
+      schema: series.extend({full: z.number(), low: z.number(), high: z.number(), base: z.number().nullable()}),
+    },
+    ({props}) => <Ratings {...props} />,
   ),
   createComponentImplementation({name: 'StackedBars', schema: series}, ({props}) => <StackedBars {...props} />),
   createComponentImplementation(

@@ -56,6 +56,7 @@ attributes:
       column: r_score
     data_type: number
     unit: 점
+    full_marks: 3
 
   - id: f_score
     name: F Score
@@ -66,6 +67,7 @@ attributes:
       column: f_score
     data_type: number
     unit: 점
+    full_marks: 2
 
   - id: m_score
     name: M Score
@@ -76,6 +78,7 @@ attributes:
       column: m_score
     data_type: number
     unit: 점
+    full_marks: 3
 
   - id: rfm_segment
     name: RFM Segment
@@ -148,4 +151,5 @@ attributes:
       column: first_purchase_review_score
     data_type: number
     unit: 점
+    full_marks: 5
     merges_same_day: true

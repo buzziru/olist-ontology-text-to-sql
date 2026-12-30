@@ -218,7 +218,8 @@ def _with_sources(item: Dimension | BaseMetric | RatioMetric, ontology: Ontology
         for name, text in sources(item, ontology)
         if name not in ontology.rules or not isinstance(item, BaseMetric)
     }
-    unit = {"unit": ontology.dimension_unit(item.id)} if isinstance(item, NumberDimension) else {}
+    attribute = ontology.dimension_attribute(item.id) if isinstance(item, NumberDimension) else None
+    unit = {"unit": attribute.unit} if attribute else {}
     one_per = None if isinstance(item, BaseMetric) else ontology.one_per(item.id)
     single = {"one_per": one_per} if one_per else {}
     return _plain(item, "name", "source", "null_label", "result_notes") | unit | single | {"refers_to": refers_to}

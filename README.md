@@ -35,22 +35,41 @@ flowchart LR
     B --> S[표와 차트]
 ```
 
-"배송 지연율이 높은 고객 주 10곳은?"이라고 물으면 다음 순서로 답한다.
+"2017년 상품 매출 상위 10개 상품 카테고리는?"이라고 물으면 다음 순서로 답한다.
 
-1. LLM이 온톨로지에서 지표 `late_delivery_rate`와 차원 `customer_state`를 골라 IR로 적는다. 아래는 빈 항목을 뺀 것이다.
+1. LLM이 온톨로지에서 지표 `product_amount`(상품 매출)와 차원 `product_category`(상품 카테고리)를 골라 IR로 적는다.
 
    ```json
    {
-     "metrics": [{"id": "late_delivery_rate"}],
-     "dimensions": [{"id": "customer_state"}],
-     "order_by": [{"by": "late_delivery_rate", "direction": "desc"}],
+     "metrics": [{"id": "product_amount"}],
+     "dimensions": [{"id": "product_category"}],
+     "filters": [
+       {"kind": "time_range", "dimension": "purchase_date", "start": "2017-01-01", "end": "2018-01-01"}
+     ],
+     "order_by": [{"by": "product_amount", "direction": "desc"}],
      "limit": {"n": 10}
    }
    ```
 
 2. 검증기가 온톨로지에 있는 항목인지, 함께 쓸 수 있는 조합인지 확인한다. 맞지 않으면 까닭을 붙여 LLM에 다시 묻는다.
-3. 컴파일러가 온톨로지의 정의로 SQL을 만든다. 지연은 "예정일보다 늦은 날짜에 받은 주문"이고, 분모는 배송 시각이 기록된 배송 완료 주문이다. LLM은 이 조건을 적지 않는다.
-4. 서버가 비율에 분자와 분모를 더해 한 번에 조회하고, 결과의 모양에 맞는 차트를 고른다. 화면에는 실행한 SQL과 적용한 조건도 나온다.
+3. 컴파일러가 온톨로지의 정의로 SQL을 만든다. 배송 완료된 주문만 세는 조건과 배송비를 뺀 상품 가격만 더하는 계산은 LLM이 적은 것이 아니라 상품 매출의 정의에서 나온다.
+
+   ```sql
+   SELECT
+     COALESCE(t1.product_category_name_english, '카테고리 없음') AS "product_category",
+     SUM(t0.price) AS "product_amount"
+   FROM gold.fact_order_items AS t0
+   LEFT JOIN gold.dim_products AS t1 ON t0.product_id = t1.product_id
+   WHERE t0.order_status = 'delivered'
+     AND t0.purchased_at >= '2017-01-01' AND t0.purchased_at < '2018-01-01'
+   GROUP BY 1
+   ORDER BY "product_amount" DESC, "product_category"
+   LIMIT 10
+   ```
+
+   읽기 쉽게 줄인 SQL이고, 계산은 실제로 실행한 것과 같다.
+
+4. 서버가 SQL을 실행하고 결과의 모양에 맞는 차트를 고른다. 이 질문은 순위라서 가로 막대로 그리고 1위를 강조한다. 화면에는 실행한 SQL과 적용한 조건도 나온다.
 
 "단골 고객은 몇 명이야?"처럼 기준이 없는 말은 되묻고, 원인처럼 조회 하나로 답할 수 없는 질문은 거절한다. 질문은 5턴까지 이어서 할 수 있다.
 

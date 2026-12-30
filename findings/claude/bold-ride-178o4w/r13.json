@@ -1,0 +1,7 @@
+{"task": "claude/bold-ride-178o4w", "round": 3, "commit": "94d971084699c2f54cf98834f77e39ead1eafa64", "date": "2026-12-30",
+ "evaluator": "code-evaluator", "rubric": ".claude/rubrics/code.md",
+ "inputs": ["src/text_to_sql/screen.py", "tests/test_screen.py"],
+ "findings": [
+  {"id": "F1", "item": "new", "severity": "must", "file": "src/text_to_sql/screen.py", "line": 327, "summary": "정렬한 비율이 모두 비고 행이 20개를 넘으면 `_first`가 빈 목록을 돌려주고 `_fits_rings([])`의 `min()`이 멈춰 답이 실패로 바뀐다(질문: \"2018년 8월에 첫 구매한 고객의 주별 고객 수와 90일 내 재구매율을 재구매율 높은 순으로\", 지역별 재구매 비교. 기준: 화면이 멈추는 오류는 고친다)."},
+  {"id": "F2", "item": "new", "severity": "should", "file": "src/text_to_sql/screen.py", "line": 258, "summary": "행이 20개 이하여도 정렬한 증감 열이 모두 비면 값이 있는 올해 열까지 그리지 않아, 전에 나오던 나란한 막대나 별과 점이 사라진다(질문: \"2016년 판매자 주별 주문 수와 전년 주문 수, 증감률을 증감률 높은 순으로\", 주별 성장 비교)."}
+ ]}

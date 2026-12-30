@@ -910,3 +910,30 @@ def test_days_of_a_month_by_hour_keep_the_hours_across() -> None:
     rows: list[list[Cell]] = [[f"2018-01-{d:02}", h, d + h] for d in range(1, 32) for h in range(24)]
     chart = drawn(answered([day, hour, ORDERS], rows))["Heatmap"]
     assert (len(chart["ys"]), len(chart["xs"])) == (31, 24)
+
+
+class Ranking(NamedTuple):
+    asked: Literal["asc", "desc"] | None
+    counts: list[int | None]
+    is_led: bool
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        Ranking("desc", [9, 5, 2], True),
+        Ranking("asc", [2, 5, 9], True),
+        Ranking("desc", [9, 9, 2], False),
+        Ranking(None, [9, 5, 2], False),
+        Ranking("desc", [5, 3, 9, 2], False),
+        Ranking("desc", [9, 3, 5, 2], False),
+        Ranking("asc", [2, 5, 3], False),
+        Ranking("desc", [9, 5, None], True),
+        Ranking("desc", [None, 5, 2], False),
+    ],
+    ids=str,
+)
+def test_only_a_ranking_with_one_first_place_marks_the_first_bar(case: Ranking) -> None:
+    orders = ORDERS.model_copy(update={"asked": case.asked})
+    chart = drawn(answered([STATE, orders], [[f"s{at}", count] for at, count in enumerate(case.counts)]))["BarChart"]
+    assert chart.get("lead", False) is case.is_led

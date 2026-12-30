@@ -103,7 +103,7 @@ def _parts(reaction: Reaction) -> Iterator[Component]:
 
 def _answer(reply: Answered) -> Iterator[Component]:
     table = _in_percent(reply.table)
-    table = _with_empty_periods_named(table)
+    table = _without_leading_zeros(_with_empty_periods_named(table))
     yield {"component": "Scope", "basis": reply.basis, "conditions": reply.conditions}
     if table.rows:
         yield from _picture(table)
@@ -139,6 +139,22 @@ def _with_empty_periods_named(table: Table) -> Table:
         return [NO_DATA if is_empty and place == 1 - time else value for place, value in enumerate(row)]
 
     return table.model_copy(update={"rows": [named(row) for row in table.rows]})
+
+
+def _without_leading_zeros(table: Table) -> Table:
+    """달력 기간을 열로 펼친 표에서 행마다 값이 처음 나온 칸 앞의 0을 비운다. 결과에 없는 칸을 0으로 채운 것이다."""
+    keys = _keys(table)
+    if table.across is None or len(keys) != 1 or table.across.metric.zero_within is None:
+        return table
+    if keys[0].grain not in _ORDERED or table.across.by.grain not in _ORDERED:
+        return table
+    periods = [str(column.title) for column in table.columns[1:]]
+
+    def blanked(row: list[Cell]) -> list[Cell]:
+        start = min((period for period, value in zip(periods, row[1:], strict=True) if value), default="")
+        return [row[0], *(None if period < start else value for period, value in zip(periods, row[1:], strict=True))]
+
+    return table.model_copy(update={"rows": [blanked(row) for row in table.rows]})
 
 
 def _picture(table: Table) -> Iterator[Component]:
@@ -214,7 +230,7 @@ def _paired(table: Table) -> Iterator[Component]:
         if crossed or one.elapsed or other.elapsed or (one.grain in _ORDERED and other.grain in _ORDERED):
             yield from crossed
             return
-        table = table.model_copy(update={"rows": [row for row in table.rows if row[2] is not None]})
+        table = table.model_copy(update={"rows": [row for row in table.rows if any(value is not None for value in row[2:])]})
     yield from _ranked(table)
 
 
@@ -298,7 +314,8 @@ def _stacked(table: Table, lead: int, parts: tuple[int, ...]) -> Component | Non
 def _bars(table: Table, place: int) -> Iterator[Component]:
     """`place` 열의 막대. 차원이 둘이면 이름을 잇는다.
 
-    많으면 앞의 `MAX_TOP`개만 그린다. 수나 구간처럼 순서가 있는 값은 자르지 않고 그 순서로 세운 막대로 그린다.
+    많으면 `_first`가 고른 것만 그린다. 수나 구간처럼 순서가 있는 값은 자르지 않고 그 순서로 세운 막대로 그리고,
+    그래도 너무 많으면 그리지 않는다.
     값이 모두 같으면 막대로 견줄 것이 없어 그 값을 글로 알린다.
     """
     keys, metric, rows = _keys(table), table.columns[place], table.rows
@@ -422,7 +439,7 @@ def _is_tied(one: Column, other: Column) -> bool:
 def _heatmap(
     one: Column, other: Column, metric: Column, rows: list[list[Any]], *, is_turnable: bool = True,
 ) -> Component | None:
-    """경과 기간, 날짜, 값이 많은 차원 순으로 가로에 둔다. 값이 많은 쪽이 가로에 다 들어가지 않으면 세로에 둔다.
+    """경과 기간, 날짜, 값이 많은 차원 순으로 가로에 둔다. 경과 기간이 아니고 가로에 다 들어가지 않으면 세로에 둔다.
 
     절반 넘게 빈 표는 그리지 않는다. 두 차원이 모두 날짜면 앞 차원을 세로에 두고, 행마다 값이 처음 나온 칸부터 센다.
     세로의 범주가 많으면 값이 큰 `MAX_TOP`줄만 남긴다. 시작한 기간의 값은 훨씬 커서 색의 범위를 정할 때 뺀다.
@@ -431,7 +448,7 @@ def _heatmap(
         return None
     rows = [row for row in rows if NO_DATA not in (row[0], row[1])]
     sizes = [len({row[place] for row in rows}) for place in (0, 1)]
-    ranks = [(bool(column.elapsed), column.grain in _ORDERED, size <= MAX_HEATMAP[1], size)
+    ranks = [(bool(column.elapsed), size <= MAX_HEATMAP[1], column.grain in _ORDERED, size)
              for column, size in zip((one, other), sizes, strict=True)]
     is_calendar = one.grain in _ORDERED and other.grain in _ORDERED
     if is_turnable and not is_calendar and ranks[0] > ranks[1]:

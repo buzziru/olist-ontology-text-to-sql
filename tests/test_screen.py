@@ -638,6 +638,15 @@ def test_the_metric_the_question_sorted_by_is_drawn(keys: list[Column]) -> None:
     assert (chart["title"], [point["y"] for point in chart["data"]]) == ("평균 리뷰 점수 (점)", [5, 4, 2])
 
 
+def test_a_row_without_the_first_metric_is_still_drawn() -> None:
+    names = [*NAMES, "주끝"]
+    rows: list[list[Cell]] = [[name, name, 5, value] for name, value in zip(NAMES, MIXED, strict=True)]
+    metrics = [AVERAGE, ORDERS.model_copy(update={"asked": "desc"})]
+    chart = drawn(answered([STATE, PAYMENT, *metrics], [*rows, ["주끝", "주끝", None, 99]]))["BarChart"]
+    assert chart["data"][0] == {"x": "주끝 · 주끝", "y": 99}
+    assert chart["subtitle"] == f"{len(names)}개 가운데 상위 {MAX_TOP}개"
+
+
 NOW, BEFORE = (Column(title=f"{name}(단위: 건)", kind="metric", compared=(1, 2)) for name in ("올해", "작년"))
 
 
@@ -826,3 +835,30 @@ def test_one_row_is_a_figure_with_its_name(case: OneRow) -> None:
     assert [(item["label"], item["value"], item["unit"]) for item in parts["StatGroup"]["items"]] == [
         (f"주문 수{case.told}", 7, "건"), (f"상품 매출{case.told}", 90.5, "헤알")]
     assert len(parts["DataTable"]["rows"]) == 1
+
+
+@pytest.mark.parametrize("is_start", [True, False])
+def test_a_spread_cohort_is_blank_before_its_first_value(is_start: bool) -> None:
+    months = [f"2017-{month:02}-01" for month in range(1, 5)]
+    first = Column(title="첫 달", kind="dimension", grain=Grain.MONTH, is_start=is_start)
+    metric = ORDERS.model_copy(update={"zero_within": ()})
+    across = Across(by=Column(title="구매 월", kind="dimension", grain=Grain.MONTH), metric=metric)
+    rows: list[list[Cell]] = [
+        [months[0], 900, 5, 0, 6], [months[1], 0, 800, 7, 2], [months[2], 0, 0, 700, 3], [months[3], 0, 0, 0, 600],
+    ]
+    reply = answered([first, *(Column(title=f"{month}(단위: 건)", kind="metric") for month in months)], rows)
+    reply = reply.model_copy(update={"table": reply.table.model_copy(update={"across": across})})
+    parts = drawn(reply)
+    chart = parts["Heatmap"]
+    expected = [[900, 5, 0, 6], [None, 800, 7, 2], [None, None, 700, 3], [None, None, None, 600]]
+    assert chart["values"] == expected
+    assert (chart["low"], chart["high"]) == ((0, 7) if is_start else (0, 900))
+    assert [row[1:] for row in cells(parts)] == expected
+
+
+def test_days_of_a_month_by_hour_keep_the_hours_across() -> None:
+    day = Column(title="구매일", kind="dimension", grain=Grain.DAY)
+    hour = Column(title="구매 시간대", kind="dimension", grain=Grain.HOUR)
+    rows: list[list[Cell]] = [[f"2018-01-{d:02}", h, d + h] for d in range(1, 32) for h in range(24)]
+    chart = drawn(answered([day, hour, ORDERS], rows))["Heatmap"]
+    assert (len(chart["ys"]), len(chart["xs"])) == (31, 24)

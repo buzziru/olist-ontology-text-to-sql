@@ -1,6 +1,7 @@
 """결과의 지표 열이 서로 어떤 사이인지 IR에서 구한다."""
 
 from collections.abc import Sequence
+from datetime import date
 from itertools import combinations
 from typing import Literal
 
@@ -10,9 +11,11 @@ from text_to_sql.ir import (
     Change,
     DimensionFilter,
     DimensionHaving,
+    Divide,
     MetricRef,
     ResultMetric,
     RunningTotal,
+    SegmentFilter,
     TimeRangeFilter,
 )
 from text_to_sql.joins import dimension_nodes
@@ -46,33 +49,37 @@ def role_of(ir: IR, place: int) -> tuple[Role, int] | None:
 def compared_with(ir: IR, place: int, ontology: Ontology) -> tuple[int, int] | None:
     """`place`번째 지표 열이 나란히 견줄 두 값에 들거나 그 증감이면, 두 값의 위치. 뒤의 것이 기준이다.
 
-    같은 지표의 비교 기간 값, 겹치지 않는 두 기간의 값이 그렇다. 평균이나 비율은 결과를 나누지 않은 전체의 값이나 겹치지 않는
+    같은 지표의 비교 기간 값, 겹치지 않는 두 기간의 값이 그렇고 앞선 기간이 기준이다. 평균이나 비율은 결과를 나누지 않은 전체의 값이나 겹치지 않는
     두 조건의 값과도 견준다. 개수나 합은 전체와 견주면 늘 작아서 뺀다.
     """
     metrics = ir.shown_metrics
     metric = metrics[place]
-    calc = metric.calc[:-1] if metric.calc and isinstance(metric.calc[-1], Change) else metric.calc
+    change = metric.calc[-1] if metric.calc and isinstance(metric.calc[-1], Change) else None
+    calc = metric.calc[:-1] if change else metric.calc
     same = [at for at, other in enumerate(metrics) if _is_alike(other, metric)]
     now = next((at for at in same if metrics[at].calc == calc), None)
-    before = next((at for at in same if _is_previous(metrics[at], calc)), None)
+    before = next((at for at in same if _is_previous(metrics[at], calc, change)), None)
     if now is not None and before is not None and _shown_unit(metrics[now]) == _shown_unit(metrics[before]):
         return now, before
-    if not isinstance(metric, MetricRef) or metric.calc:
+    if not all(isinstance(one, Divide) for one in metric.calc):
         return None
+    is_added = _is_added(metric, ontology)
     apart = _apart(ir, place)
-    if len(apart) == 2 and (not _is_added(metric, ontology) or isinstance(_only_filter(ir, apart), TimeRangeFilter)):
-        return apart[0], apart[1]
-    if _is_added(metric, ontology):
-        return None
+    if len(apart) == 2:
+        conditions = [_own_filter(ir, apart, at) for at in apart]
+        starts = [one.start or date.min for one in conditions if isinstance(one, TimeRangeFilter)]
+        if starts:
+            return (apart[0], apart[1]) if starts[0] > starts[1] else (apart[1], apart[0])
+        if not is_added:
+            return apart[0], apart[1]
     for at, other in enumerate(metrics):
-        if not isinstance(other, MetricRef) or other.calc or _shown_unit(other) != _shown_unit(metric):
+        if _shown_unit(other) != _shown_unit(metric) or _as_whole(other) != _as_whole(metric):
             continue
-        if _is_alike(other.model_copy(update={"split_by": metric.split_by}), metric):
-            wholes = [not one.split(ir.dimensions) for one in (metric, other)]
-            if wholes == [False, True]:
-                return place, at
-            if wholes == [True, False]:
-                return at, place
+        wholes = [not one.split(ir.dimensions) for one in (metric, other)]
+        if wholes == [False, True] and not is_added:
+            return place, at
+        if wholes == [True, False] and not _is_added(other, ontology):
+            return at, place
     return None
 
 
@@ -85,7 +92,7 @@ def parts_of(ir: IR, place: int, ontology: Ontology) -> tuple[int, ...]:
     if not isinstance(metric, MetricRef) or metric.calc or not _is_added(metric, ontology):
         return ()
     apart = _apart(ir, place)
-    if not apart or not isinstance(found := _only_filter(ir, apart), DimensionFilter):
+    if not apart or not isinstance(found := _own_filter(ir, apart, place), DimensionFilter):
         return ()
     item = ontology.metrics[metric.id]
     if isinstance(item, RatioMetric):
@@ -98,41 +105,49 @@ def _is_alike(one: ResultMetric, other: ResultMetric) -> bool:
     return _uncalculated(one) == _uncalculated(other)
 
 
-def _is_previous(metric: ResultMetric, calc: Sequence[object]) -> bool:
+def _as_whole(metric: ResultMetric) -> ResultMetric:
+    """결과를 나누는 방법을 뺀 지표. 행마다의 값과 전체의 값이 같은 지표인지 볼 때 쓴다."""
+    calc = [one.model_copy(update={"split_by": {}}) if isinstance(one, Divide) else one for one in metric.calc]
+    return metric.model_copy(update={"calc": calc, "split_by": {}, "name": "", "display": None})
+
+
+def _is_previous(metric: ResultMetric, calc: Sequence[object], change: Change | None) -> bool:
+    """`calc`까지 구한 값의 비교 기간 값인지. `change`가 있으면 그것과 비교 기간이 같아야 한다."""
     match metric.calc:
-        case [*first, Change(output="previous")]:
-            return first == [*calc]
+        case [*first, Change(output="previous") as own]:
+            return first == [*calc] and (change is None or change.model_copy(update={"output": "previous"}) == own)
         case _:
             return False
 
 
-def _is_added(metric: MetricRef, ontology: Ontology) -> bool:
-    """개수나 합이라 부분을 더한 값이 전체인지 본다. 기간마다 구해 평균한 값은 아니다."""
+def _is_added(metric: ResultMetric, ontology: Ontology) -> bool:
+    """개수나 합이라 부분을 더한 값이 전체인지 본다. 기간마다 구해 평균한 값은 아니고, 전체 하나로 나눈 몫은 그렇다."""
+    if any(isinstance(one, Divide) and None not in one.split_by.values() for one in metric.calc):
+        return False
+    if not isinstance(metric, MetricRef):
+        return metric.aggregate == "count_distinct"
     item = ontology.metrics[metric.id]
     return not isinstance(item, RatioMetric) and item.aggregation in ADDED and not metric.each and not metric.top
 
 
+type _Condition = DimensionFilter | TimeRangeFilter | SegmentFilter
+
+
 def _apart(ir: IR, place: int) -> tuple[int, ...]:
-    """`place`번째 열과 지표가 같고, 한 차원에 건 조건 하나만 서로 겹치지 않게 다른 열들의 위치."""
+    """`place`번째 열과 지표가 같고, 한 대상에 건 조건 하나만 서로 겹치지 않게 다른 열들의 위치."""
     metrics = ir.shown_metrics
     metric = metrics[place]
-    if not isinstance(metric, MetricRef):
-        return ()
     for left_out, condition in enumerate(metric.filters):
-        if not isinstance(condition, DimensionFilter | TimeRangeFilter):
+        if not isinstance(condition, DimensionFilter | TimeRangeFilter | SegmentFilter):
             continue
         rest = [one for at, one in enumerate(metric.filters) if at != left_out]
-        found: dict[int, DimensionFilter | TimeRangeFilter] = {}
+        found: dict[int, _Condition] = {}
         for at, other in enumerate(metrics):
-            if not isinstance(other, MetricRef) or other.calc != metric.calc:
-                continue
-            if _shown_unit(other) != _shown_unit(metric):
-                continue
             own = [one for one in other.filters if one not in rest]
-            if len(own) != 1 or len(other.filters) != len(metric.filters):
+            if len(own) != 1 or len(other.filters) != len(metric.filters) or other.calc != metric.calc:
                 continue
             [one] = own
-            if not isinstance(one, DimensionFilter | TimeRangeFilter) or one.dimension != condition.dimension:
+            if _shown_unit(other) != _shown_unit(metric) or not isinstance(one, DimensionFilter | TimeRangeFilter | SegmentFilter):
                 continue
             if _is_alike(other.model_copy(update={"filters": metric.filters}), metric):
                 found[at] = one
@@ -141,24 +156,31 @@ def _apart(ir: IR, place: int) -> tuple[int, ...]:
     return ()
 
 
-def _only_filter(ir: IR, apart: tuple[int, ...]) -> object:
-    """`_apart`가 찾은 열들에서 서로 다른 조건 가운데 첫 열의 것."""
-    one, other = (ir.shown_metrics[at] for at in apart[:2])
-    assert isinstance(one, MetricRef)
-    assert isinstance(other, MetricRef)
-    return next(condition for condition in one.filters if condition not in other.filters)
+def _own_filter(ir: IR, apart: tuple[int, ...], place: int) -> object:
+    """`_apart`가 찾은 열들에서 `place`번째 열에만 있는 조건."""
+    other = next(at for at in apart if at != place)
+    others = ir.shown_metrics[other].filters
+    return next(condition for condition in ir.shown_metrics[place].filters if condition not in others)
 
 
 type _Bound = tuple[float, int]
 
 
-def _is_disjoint(one: DimensionFilter | TimeRangeFilter, other: DimensionFilter | TimeRangeFilter) -> bool:
+def _is_disjoint(one: _Condition, other: _Condition) -> bool:
+    """같은 대상에 건 두 조건이 함께 맞을 수 없는지 본다."""
     if isinstance(one, TimeRangeFilter) and isinstance(other, TimeRangeFilter):
-        if one.last or other.last:
+        if one.last or other.last or one.dimension != other.dimension:
             return False
         return any(first.end and then.start and first.end <= then.start for first, then in ((one, other), (other, one)))
-    if not isinstance(one, DimensionFilter) or not isinstance(other, DimensionFilter):
+    if isinstance(one, SegmentFilter) and isinstance(other, SegmentFilter):
+        return other == one.model_copy(update={"negate": not one.negate})
+    if not isinstance(one, DimensionFilter) or not isinstance(other, DimensionFilter) or one.dimension != other.dimension:
         return False
+    if {one.op, other.op} == {Op.IS_NULL, Op.IS_NOT_NULL}:
+        return True
+    for picked, left_out in ((one, other), (other, one)):
+        if picked.op in (Op.EQ, Op.IN) and left_out.op in (Op.NE, Op.NOT_IN):
+            return {*_listed(picked)} <= {*_listed(left_out)}
     if one.op in (Op.EQ, Op.IN) and other.op in (Op.EQ, Op.IN):
         return not {*_listed(one)} & {*_listed(other)}
     ranges, others = _ranges(one), _ranges(other)

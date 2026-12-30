@@ -109,6 +109,22 @@ def split(metric: dict[str, Any], *conditions: dict[str, Any]) -> list[dict[str,
     return [{**metric, "name": f"part_{place}", "filters": [one]} for place, one in enumerate(conditions)]
 
 
+YEAR = {**CHANGE, "unit": "year"}
+LAST_YEAR = {**SALES, "name": "last_year", "calc": [{**YEAR, "output": "previous"}]}
+YEAR_GROWTH = {**SALES, "name": "year_growth", "calc": [{**YEAR, "output": "pct_change"}]}
+WHOLE = {"split_by": {"customer_state": None}}
+LATE = [{"kind": "segment", "rule": "late_delivery"}]
+IN_TIME = [{**LATE[0], "negate": True}]
+RATE = {"id": "order_count", "filters": LATE, "calc": [{"type": "divide", "metric": "order_count"}]}
+WHOLE_RATE = {**RATE, **WHOLE, "name": "all", "calc": [{"type": "divide", "metric": "order_count", **WHOLE}]}
+PART = {**RATE, "name": "part", "calc": [{"type": "divide", "metric": "order_count", **WHOLE}]}
+MIDDLE = {"aggregate": "median", "per": "order", "of": {"metric": "freight_amount"}, "name": "middle"}
+
+
+def state(op: str, value: object) -> dict[str, Any]:
+    return {"kind": "dimension", "dimension": {"id": "seller_state"}, "op": op, "value": value}
+
+
 FIRST, SECOND = within("2018-01-01", "2018-01-16"), within("2018-01-16", "2018-02-01")
 
 
@@ -125,7 +141,22 @@ class Compared(NamedTuple):
     Compared([DAYS, {**DAYS, "name": "all", "split_by": {"customer_state": None}}], 0, (0, 1)),
     Compared([DAYS, {**DAYS, "name": "all", "split_by": {"customer_state": None}}], 1, (0, 1)),
     Compared([SALES, {**SALES, "name": "all", "split_by": {"customer_state": None}}], 0, None),
-    Compared(split(SALES, FIRST, SECOND), 0, (0, 1)),
+    Compared([PREVIOUS, LAST_YEAR, SALES, YEAR_GROWTH], 3, (2, 1)),
+    Compared([LAST_YEAR, PREVIOUS, SALES, GROWTH], 3, (2, 1)),
+    Compared([LAST_YEAR, PREVIOUS, SALES], 1, (2, 1)),
+    Compared([PREVIOUS, SALES, YEAR_GROWTH], 2, None),
+    Compared([{**RATE, "name": "rate"}, WHOLE_RATE], 0, (0, 1)),
+    Compared([{**RATE, "name": "rate"}, WHOLE_RATE], 1, (0, 1)),
+    Compared([PART, WHOLE_RATE], 0, None),
+    Compared([MIDDLE, {**MIDDLE, **WHOLE, "name": "all"}], 0, (0, 1)),
+    Compared(split(MIDDLE, state("=", "SP"), state("=", "RJ")), 0, (0, 1)),
+    Compared(split(DAYS, state("=", "SP"), state("!=", "SP")), 0, (0, 1)),
+    Compared(split(DAYS, state("in", ["SP", "RJ"]), state("not_in", ["SP", "RJ", "MG"])), 1, (0, 1)),
+    Compared(split(DAYS, state("=", "SP"), state("!=", "RJ")), 0, None),
+    Compared(split(DAYS, state("!=", "SP"), state("!=", "RJ")), 0, None),
+    Compared(split(DAYS, *LATE, *IN_TIME), 0, (0, 1)),
+    Compared(split(SALES, FIRST, SECOND), 0, (1, 0)),
+    Compared(split(SALES, SECOND, FIRST), 0, (0, 1)),
     Compared(split(SALES, FIRST, within("2018-01-10", "2018-02-01")), 0, None),
     Compared(split(DAYS, score("<=", 2), score(">", 2)), 0, (0, 1)),
     Compared(split(DAYS, score("<=", 2), score(">=", 2)), 0, None),
@@ -148,6 +179,7 @@ HOUR = {"kind": "dimension", "dimension": {"id": "purchase_date", "grain": "hour
 @pytest.mark.parametrize("case", [
     Parted(split(ORDERED, score("<", 3), score("=", 3), score(">", 3)), (0, 1, 2)),
     Parted(split(ORDERED, score("in", [1, 2]), score("between", [3, 5])), (0, 1)),
+    Parted(split(ORDERED, score("=", 5), score("!=", 5)), (0, 1)),
     Parted(split(ORDERED, score("<=", 3), score("=", 3), score(">", 3)), ()),
     Parted(split(DAYS, score("<", 3), score(">=", 3)), ()),
     Parted(split(ORDERED, FIRST, SECOND), ()),

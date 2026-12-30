@@ -218,3 +218,13 @@ def test_the_order_in_which_a_condition_is_written_does_not_matter(calc: str) ->
     found = table(is_swapped=True)
     assert found is not None and found == table(is_swapped=False)
     assert not any("행의 조건과 다릅니다" in line for line in found.conditions)
+
+
+def test_the_bounds_of_a_range_keep_their_order() -> None:
+    def within(low: str, high: str) -> Item:
+        return {"kind": "dimension", "dimension": {"id": "customer_state"}, "op": "between", "value": [low, high]}
+
+    metrics = [count(within("AC", "RJ"), name="가 수"), score(within("AC", "RJ"), name="가 점수"),
+               count(within("RJ", "AC"), name="나 수"), score(within("RJ", "AC"), name="나 점수")]
+    found = folded(IR.model_validate({"metrics": metrics}), (), LOADED)
+    assert found is not None and found.rows == ((0, 1), (2, 3))

@@ -63,9 +63,9 @@ const TOOLTIP_VARS = {
 
 type LegendItem = string | { label: string; color?: string; value?: string };
 
-function Legend({ items, className }: { items: LegendItem[]; className?: string }) {
+function Legend({ items }: { items: LegendItem[] }) {
   return (
-    <div className={cn("flex flex-wrap items-center gap-x-3 gap-y-1", className)}>
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
       {items.map((it, i) => {
         const item = typeof it === "string" ? { label: it } : it;
         return (
@@ -88,7 +88,7 @@ function Legend({ items, className }: { items: LegendItem[]; className?: string 
 
 function ChartFrame({ title, unit, subtitle, legend, aside, children, empty }: {
   title: string;
-  unit?: string;
+  unit: string;
   subtitle?: string;
   legend?: LegendItem[];
   aside?: ReactNode;
@@ -509,7 +509,7 @@ export function PartBars({ title, subtitle, unit, series, data }: Omit<SeriesPro
   }, [data, series, colors, unit, isNarrow]);
   const height = data.length * 32 + 40;
   return (
-    <ChartFrame title={title} subtitle={subtitle} legend={series.map((label, i) => ({ label, color: colors[i] }))}>
+    <ChartFrame title={title} unit={unit} subtitle={subtitle} legend={series.map((label, i) => ({ label, color: colors[i] }))}>
       <div ref={ref} className={cn("grid gap-3", !isNarrow && "grid-cols-[minmax(0,5fr)_minmax(0,2fr)]")}>
         <Plot>
           <Chart definition={amounts} height={height} ariaLabel={`${series[0]}, ${series[1]}`} />
@@ -522,11 +522,14 @@ export function PartBars({ title, subtitle, unit, series, data }: Omit<SeriesPro
   );
 }
 
-/** The smallest share (%) that has room for its number on a phone. */
-const WRITTEN_SHARE = 13;
+/** Width in px of a number such as 88% with some air around it. */
+const PERCENT_ROOM = 34;
 
 /** The parts of each category as shares of their sum. */
 export function StackedBars({ title, subtitle, unit, series, data }: SeriesProps) {
+  const [ref, width] = useWidth();
+  const plot = Math.max(1, width - Math.max(...data.map((d) => widthOf(shortName(d.x)))) - 10);
+  const written = (PERCENT_ROOM / plot) * 100;
   const definition = useMemo(() => {
     const rows = data.flatMap((d) => {
       const sum = d.values.reduce<number>((all, value) => all + (value ?? 0), 0);
@@ -538,6 +541,7 @@ export function StackedBars({ title, subtitle, unit, series, data }: SeriesProps
         middle: shares.slice(0, i).reduce((all, share) => all + share, 0) + shares[i] / 2,
         name: series[i],
         color: paletteAt(i),
+        ink: `var(--series-${(i % PALETTE.length) + 1}-ink)`,
       }));
     });
     return defineChart({
@@ -552,13 +556,13 @@ export function StackedBars({ title, subtitle, unit, series, data }: SeriesProps
           layout: stack({ order: series }),
           maxThickness: 22,
         }),
-        text(rows.filter((r) => r.share >= WRITTEN_SHARE), {
+        text(rows.filter((r) => r.share >= written), {
           x: "middle",
           y: "x",
           key: (r) => `${r.x}\u0000${r.name}`,
           text: (r) => `${Math.round(r.share)}%`,
           anchor: () => "middle",
-          fill: () => "var(--a2-surface)",
+          fill: (r) => r.ink,
           fontSize: 12,
           fontWeight: 600,
         }),
@@ -584,12 +588,14 @@ export function StackedBars({ title, subtitle, unit, series, data }: SeriesProps
         },
       },
     });
-  }, [data, series, unit]);
+  }, [data, series, unit, written]);
   return (
-    <ChartFrame title={title} subtitle={subtitle} legend={series.map((label, i) => ({ label, color: paletteAt(i) }))}>
-      <Plot>
-        <Chart definition={definition} height={data.length * 30 + 12} ariaLabel={title} />
-      </Plot>
+    <ChartFrame title={title} unit="" subtitle={subtitle} legend={series.map((label, i) => ({ label, color: paletteAt(i) }))}>
+      <div ref={ref}>
+        <Plot>
+          <Chart definition={definition} height={data.length * 30 + 12} ariaLabel={title} />
+        </Plot>
+      </div>
     </ChartFrame>
   );
 }

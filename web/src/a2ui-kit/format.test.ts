@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {formatMean, formatNumber, formatWithin, headOf, labelsOf, roomFor} from './format.ts';
+import {formatMean, formatNumber, formatWithin, labelsOf, roomFor, withoutUnit} from './format.ts';
 
 test('자리에 들어가는 값은 그대로 적는다', () => {
   assert.equal(formatWithin(10, 96478, '건'), '96,478건');
@@ -26,9 +26,9 @@ test('1보다 작은 평균도 0으로 적지 않는다', () => {
 });
 
 test('제목 끝의 단위만 떼어 낸다', () => {
-  assert.deepEqual(headOf('주문 수 (건)', '건'), {title: '주문 수', unit: '건'});
-  assert.deepEqual(headOf('판매자 수 (판매자 주 기준)', '명'), {title: '판매자 수 (판매자 주 기준)', unit: ''});
-  assert.deepEqual(headOf('비율', ''), {title: '비율', unit: ''});
+  assert.equal(withoutUnit('주문 수 (건)', '건'), '주문 수');
+  assert.equal(withoutUnit('판매자 수 (판매자 주 기준)', '명'), '판매자 수 (판매자 주 기준)');
+  assert.equal(withoutUnit('비율', ''), '비율');
 });
 
 test('막대의 값은 차트 안에서 자릿수를 맞춘다', () => {
@@ -37,6 +37,10 @@ test('막대의 값은 차트 안에서 자릿수를 맞춘다', () => {
   assert.deepEqual(written([76.93, 2.04, 0.01, 0], '%'), ['76.9%', '2.0%', '0.01%', '0.0%']);
   assert.deepEqual(written([0.51, 0.2], '%'), ['0.51%', '0.20%']);
   assert.deepEqual(written([1234.56, null, 3], '헤알'), ['1,235', '-', '3']);
+  assert.deepEqual(written([1200.5, 1.4, 0.6], ''), ['1,200.5', '1.4', '0.6']);
+  assert.deepEqual(written([0.012, 0.014], ''), ['0.012', '0.014']);
+  assert.deepEqual(written([3.8912, 3.8934], '점'), ['3.89', '3.89']);
+  assert.deepEqual(written([5, 5, 2], '건'), ['5', '5', '2']);
 });
 
 test('막대 끝에 값을 적을 자리를 남긴다', () => {

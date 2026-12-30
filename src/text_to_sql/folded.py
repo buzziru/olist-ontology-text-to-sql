@@ -83,9 +83,9 @@ def _alike(ir: IR) -> IR:
 
 
 def _meaning(value: object) -> object:
-    """목록의 순서를 뺀 내용."""
+    """목록의 순서를 뺀 내용. `between`의 값은 [하한, 상한]이라 순서를 남긴다."""
     if isinstance(value, dict):
-        return {key: _meaning(item) for key, item in value.items()}
+        return {key: item if key == "value" and value.get("op") == "between" else _meaning(item) for key, item in value.items()}
     return sorted(map(_meaning, value), key=repr) if isinstance(value, list) else value
 
 

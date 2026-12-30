@@ -28,6 +28,12 @@
   --series-4: #6d5a78;
   --series-5: #769c8a;
   --series-6: #a05a42;
+  --series-1-ink: #ffffff;
+  --series-2-ink: #0b100e;
+  --series-3-ink: #0b100e;
+  --series-4-ink: #ffffff;
+  --series-5-ink: #0b100e;
+  --series-6-ink: #ffffff;
   --a2-surface: var(--surface);
   --a2-line: var(--rule);
   --a2-chart-fg: var(--ink);
@@ -81,6 +87,12 @@
     --series-4: #80698f;
     --series-5: #86a596;
     --series-6: #b0614a;
+    --series-1-ink: #0b100e;
+    --series-2-ink: #ffffff;
+    --series-3-ink: #0b100e;
+    --series-4-ink: #ffffff;
+    --series-5-ink: #0b100e;
+    --series-6-ink: #ffffff;
     --a2-positive: oklch(0.78 0.15 160);
     --a2-negative: oklch(0.7 0.18 18);
     --a2-heat-low: oklch(0.27 0.012 165);

@@ -914,7 +914,7 @@ def test_days_of_a_month_by_hour_keep_the_hours_across() -> None:
 
 class Ranking(NamedTuple):
     asked: Literal["asc", "desc"] | None
-    counts: list[int]
+    counts: list[int | None]
     is_led: bool
 
 
@@ -925,6 +925,11 @@ class Ranking(NamedTuple):
         Ranking("asc", [2, 5, 9], True),
         Ranking("desc", [9, 9, 2], False),
         Ranking(None, [9, 5, 2], False),
+        Ranking("desc", [5, 3, 9, 2], False),
+        Ranking("desc", [9, 3, 5, 2], False),
+        Ranking("asc", [2, 5, 3], False),
+        Ranking("desc", [9, 5, None], True),
+        Ranking("desc", [None, 5, 2], False),
     ],
     ids=str,
 )

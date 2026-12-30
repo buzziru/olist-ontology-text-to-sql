@@ -1,0 +1,4 @@
+{"task": "claude/bold-ride-178o4w", "round": 2, "commit": "3606f217a0e0d15d216c2fc0bffc2fd652d39611", "date": "2026-12-30",
+ "evaluator": "code-evaluator", "rubric": ".claude/rubrics/code.md",
+ "inputs": ["src/text_to_sql/folded.py", "src/text_to_sql/screen.py", "tests/test_folded.py", "tests/test_screen.py", "web/src/a2ui-kit/README.md", "web/src/a2ui-kit/chart-head.tsx", "web/src/a2ui-kit/charts.tsx", "web/src/a2ui-kit/format.test.ts", "web/src/a2ui-kit/format.ts", "web/src/app/globals.css"],
+ "findings": []}

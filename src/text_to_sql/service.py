@@ -21,6 +21,7 @@ from text_to_sql.deadline import ends_within, seconds_left
 from text_to_sql.dialog import Turn, resolve_response, turn_of
 from text_to_sql.display import display_name
 from text_to_sql.execute import fetch_within
+from text_to_sql.folded import Folded, folded
 from text_to_sql.grouped import grouped_names
 from text_to_sql.ir import IR, DimensionRef
 from text_to_sql.llm import LLM, InvalidResponse, StoppedEarly, parse
@@ -239,7 +240,9 @@ class Service:
             case Answer():
                 filled = with_originals(response.ir, self.ontology)
                 compiled = compiled_with(filled, response.ir, self.ontology)
-                table, told = finished(table_of(compiled, self._run(compiled.sql()), filled.ir, self.ontology), filled, compiled)
+                table, conditions, told = finished(
+                    table_of(compiled, self._run(compiled.sql()), filled.ir, self.ontology), filled, compiled, self.ontology
+                )
                 cut = f"결과가 {table.row_count:,}행이라 앞의 {MAX_ROWS:,}행만 보인다."
                 return Answered(
                     dialog=dialog,
@@ -247,7 +250,7 @@ class Service:
                     sql=compiled.sql(),
                     table=table,
                     basis=compiled.basis,
-                    conditions=compiled.conditions,
+                    conditions=conditions,
                     notes=[*([cut] if table.row_count > MAX_ROWS else []), *told, *compiled.notes, *self._captions(compiled)],
                 )
             case Clarification():
@@ -299,9 +302,10 @@ def table_of(compiled: Compiled, found: Sequence[tuple[object, ...]], ir: IR, on
     )
 
 
-def finished(table: Table, filled: Filled, compiled: Compiled) -> tuple[Table, list[str]]:
-    """원값을 더한 IR의 표에서 원값의 자리를 표시하고 등급 번호를 값의 범위가 붙은 이름으로 바꾼 표와, 모든 행에 같은
-    분모를 알리는 말. 합계 행이 있으면 거기에 이미 나온다.
+def finished(table: Table, filled: Filled, compiled: Compiled, ontology: Ontology) -> tuple[Table, list[str], list[str]]:
+    """원값을 더한 IR의 표에서 원값의 자리를 표시하고 등급 번호를 값의 범위가 붙은 이름으로 바꾼 표, 조건, 모든 행에 같은
+    분모를 알리는 말. 합계 행이 있으면 거기에 이미 나온다. 대상마다 같은 지표를
+    한 행에 늘어놓은 결과는 대상을 행으로 접는다.
     """
     told: list[str] = []
     places = {name: place for place, name in enumerate(compiled.columns)}
@@ -326,10 +330,27 @@ def finished(table: Table, filled: Filled, compiled: Compiled) -> tuple[Table, l
         for row in table.rows:
             row[at] = found.get(row[at])
     width = len(table.columns) - filled.asides
-    return table.model_copy(update={
+    table = table.model_copy(update={
         "columns": table.columns[:width], "rows": [row[:width] for row in table.rows],
         "total": table.total and table.total[:width],
-    }), told
+    })
+    if filled.asides or len(table.rows) != 1 or (fold := folded(filled.ir, filled.added, ontology)) is None:
+        return table, compiled.conditions, told
+    return _folded(table, fold, compiled), [*fold.conditions], told
+
+
+def _folded(table: Table, fold: Folded, compiled: Compiled) -> Table:
+    [row], first = table.rows, fold.rows[0]
+    columns = [Column(title="구분", kind="dimension")]
+    for title, place in zip(fold.titles, first, strict=True):
+        old = table.columns[place]
+        columns.append(Column(
+            title=display_name(title, compiled.units[place], compiled.displays[place]), kind="metric",
+            is_ratio=old.is_ratio, is_signed=old.is_signed, is_added=old.is_added,
+            made_of=(first.index(old.made_of[0]) + 1, first.index(old.made_of[1]) + 1) if old.made_of else None,
+        ))
+    rows: list[list[Cell]] = [[name, *(row[place] for place in places)] for name, places in zip(fold.names, fold.rows, strict=True)]
+    return Table(columns=columns, rows=rows, row_count=len(rows), total=None)
 
 
 def _rounded(value: Cell) -> str:

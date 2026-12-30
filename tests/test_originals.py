@@ -39,7 +39,8 @@ def answered(raw: Item) -> tuple[Table, list[str]]:
     filled = with_originals(ir, LOADED)
     compiled = compiled_with(filled, ir, LOADED)
     with duckdb.connect(str(DB_PATH), read_only=True) as con:
-        return finished(table_of(compiled, con.execute(compiled.sql()).fetchall(), filled.ir, LOADED), filled, compiled)
+        table, _, told = finished(table_of(compiled, con.execute(compiled.sql()).fetchall(), filled.ir, LOADED), filled, compiled, LOADED)
+    return table, told
 
 
 class Shown(NamedTuple):
@@ -134,3 +135,18 @@ def test_grades_are_named_by_the_values_they_hold() -> None:
 def test_ranks_written_as_grades_keep_their_numbers() -> None:
     table, _ = answered(asked({"id": "seller_count"}, by=({**GRADE, "ntile": 100000},), filters=[IN_2017]))
     assert [row[0] for row in table.rows[:3]] == [1, 2, 3]
+
+
+def test_groups_in_one_row_become_rows_with_their_parts() -> None:
+    late: Item = {"kind": "segment", "rule": "late_delivery"}
+    low: Item = {"kind": "dimension", "dimension": {"id": "review_score"}, "op": "<=", "value": 2}
+    metrics: list[Item] = []
+    for name, group in (("늦은 주문", late), ("제때 온 주문", {**late, "negate": True})):
+        divide = {"type": "divide", "metric": "order_count", "filters": [group]}
+        metrics += [{**ORDERS, "filters": [group], "name": f"{name} 수"},
+                    {**ORDERS, "filters": [group, low], "name": f"{name} 낮은 점수 비율", "calc": [divide]}]
+    table, _ = answered(asked(*metrics, by=()))
+    assert [row[0] for row in table.rows] == ["늦은 주문", "제때 온 주문"] and table.row_count == 2
+    assert [column.made_of for column in table.columns] == [None, None, None, (2, 1)]
+    for _, whole, part, ratio in table.rows:
+        assert isinstance(whole, int) and isinstance(part, int) and ratio == pytest.approx(part / whole)

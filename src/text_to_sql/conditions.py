@@ -200,7 +200,7 @@ def _narrowed(
     use: MetricUse, measure: Measure, ir: IR, titles: dict[str, str], ontology: Ontology
 ) -> list[str]:
     """지표 하나에만 걸린 조건과, 결과의 차원과 다르게 나눈 기준."""
-    found = [_filter(item, ontology) for item in use.filters if item not in ir.filters]
+    found = [filter_text(item, ontology) for item in use.filters if item not in ir.filters]
     for ref, other in measure.split_by.items():
         found.append(f"{titles[ref]} 구분 없이" if other is None else f"{label_of(ontology.dimensions[other])} 기준")
     if measure.top is not None:
@@ -225,7 +225,7 @@ def _common_conditions(ir: IR, ontology: Ontology) -> Iterator[str]:
     pair = next((ref for ref in ir.dimensions if isinstance(ref, PairDimension)), None)
     for item in ir.filters:
         both = "짝의 양쪽 모두 " if pair is not None and narrows_pair(item, ontology) else ""
-        yield f"{both}{_filter(item, ontology)}"
+        yield f"{both}{filter_text(item, ontology)}"
     if pair is not None and pair.same:
         yield f"짝의 양쪽이 같은 것: {', '.join(label_of(ontology.dimensions[id_]) for id_ in pair.same)}"
 
@@ -236,7 +236,7 @@ def _column_conditions(ir: IR, titles: dict[str, str], ontology: Ontology) -> It
         roles = [None, *("뺀" if isinstance(operand, Minus) else "나눈" for operand in operands_of(metric))]
         found: list[str] = []
         for role, use in zip(roles, ir.column_uses(metric), strict=True):
-            own = [_filter(item, ontology) for item in use.filters if item not in ir.filters]
+            own = [filter_text(item, ontology) for item in use.filters if item not in ir.filters]
             if parts := [*own, *_params(use.params)]:
                 column = title if role is None else f"{title} 계산에서 {role} {measured_title(use.metric, ontology)}"
                 found.append(f"{column}에만: {', '.join(parts)}")
@@ -330,7 +330,7 @@ def _row_conditions(ir: IR, titles: dict[str, str], ontology: Ontology) -> Itera
         yield f"결과 행: {f'{per}마다 ' if per else ''}{order} {ir.limit.n}개".replace("  ", " ")
 
 
-def _filter(item: Filter, ontology: Ontology) -> str:
+def filter_text(item: Filter, ontology: Ontology) -> str:
     match item:
         case TimeRangeFilter():
             return f"{label_of(ontology.dimensions[item.dimension])}: {_range(item, ontology)}"
@@ -356,12 +356,12 @@ def _metric_filter(item: MetricFilter, ontology: Ontology) -> str:
 def _perentity_name(item: PerEntity, ontology: Ontology) -> tuple[str, list[str]]:
     """개체마다 구한 값의 이름과 그 집계에 걸린 조건."""
     value = measured_title(item.metric, ontology)
-    inside = [*(_filter(nested, ontology) for nested in item.filters), *_params(item.params), *_orders(item.orders)]
+    inside = [*(filter_text(nested, ontology) for nested in item.filters), *_params(item.params), *_orders(item.orders)]
     for operand, sign, role in ((item.minus, "-", "뺀"), (item.divide, "÷", "나눈")):
         if operand is None:
             continue
         value = f"{value} {sign} {measured_title(operand.metric, ontology)}"
-        own = [_filter(nested, ontology) for nested in operand.filters or []] or ["조건 없음"] * (
+        own = [filter_text(nested, ontology) for nested in operand.filters or []] or ["조건 없음"] * (
             operand.filters is not None and bool(item.filters)
         )
         inside += [f"{role} 값에만 {part}" for part in (*own, *_params(operand.params))]

@@ -35,6 +35,7 @@ MAX_TOP = 15
 MAX_PARTS = 8
 MAX_SLICES = 6
 MAX_STEPS = 6
+MAX_FIGURES = 4
 MAX_TRENDS = 6
 MAX_COLUMNS = 12
 MAX_WIDE = 3
@@ -107,7 +108,7 @@ def _answer(reply: Answered) -> Iterator[Component]:
     yield {"component": "Scope", "basis": reply.basis, "conditions": reply.conditions}
     if table.rows:
         yield from _picture(table)
-        if len(table.rows) > 1 or _keys(table):
+        if len(table.rows) > 1 or _keys(table) or len(table.columns) > MAX_FIGURES:
             yield from _wide_tables(table, reply.ir) or [_shown_table(table)]
     else:
         yield _alert("info", "결과가 없습니다", "조건에 맞는 데이터가 없습니다.")

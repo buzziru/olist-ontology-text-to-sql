@@ -8,7 +8,7 @@ from rule_sql import LOADED
 
 from text_to_sql.config import DB_PATH
 from text_to_sql.ontology import CategoryDimension
-from text_to_sql.screen import MAX_BARS, MAX_HEATMAP, MAX_STEPS, MAX_TOP, MAX_TRENDS, TONES, messages
+from text_to_sql.screen import MAX_BARS, MAX_FIGURES, MAX_HEATMAP, MAX_STEPS, MAX_TOP, MAX_TRENDS, TONES, messages
 from text_to_sql.service import (
     Across,
     Answered,
@@ -688,6 +688,11 @@ def test_the_whole_picks_the_rows_unless_the_question_did(case: Chosen) -> None:
         columns[case.asked] = columns[case.asked].model_copy(update={"asked": case.direction})
     chart = drawn(answered(columns, rows))["PartBars"]
     assert (chart["data"][0]["x"], chart["subtitle"]) == (case.first, case.subtitle)
+
+
+def test_only_many_figures_come_with_a_table() -> None:
+    few, many = (drawn(answered([ORDERS] * count, [[*range(count)]])) for count in (MAX_FIGURES, MAX_FIGURES + 1))
+    assert "DataTable" not in few and "DataTable" in many
 
 
 def test_added_values_do_not_replace_what_other_pictures_draw() -> None:

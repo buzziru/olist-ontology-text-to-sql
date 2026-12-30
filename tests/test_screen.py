@@ -268,7 +268,7 @@ def test_two_shares_are_not_one_whole() -> None:
 def test_rows_that_overlap_are_not_a_whole() -> None:
     state = STATE.model_copy(update={"dimension": "customer_state"})
     for key in (STATE, state):
-        parts = drawn(answered([key, SALES], [["SP", 6], ["RJ", 6]], total=[None, 10]))
+        parts = drawn(answered([key, SALES], [["SP", 6], ["RJ", 5]], total=[None, 10]))
         assert "BarChart" in parts
         assert not {"Waterfall", "Donut"} & parts.keys()
     assert "Donut" in drawn(answered([state, SALES], [["SP", 6], ["RJ", 4]], total=[None, 10]))
@@ -290,8 +290,8 @@ def test_many_periods_or_ranges_are_not_a_waterfall() -> None:
     months: list[list[Cell]] = [[f"2017-{i:02}-01", i, 1] for i in range(1, count + 1)]
     assert {"LineChart", "Sparkline"} <= drawn(answered([MONTH, SALES, change], months)).keys()
     ranges = Column(title="구간", kind="dimension")
-    rows: list[list[Cell]] = [[f"{i} 이상", 1] for i in range(count)]
-    parts = drawn(answered([ranges, SALES], rows, total=[None, count]))
+    rows: list[list[Cell]] = [[f"{i} 이상", i + 1] for i in range(count)]
+    parts = drawn(answered([ranges, SALES], rows, total=[None, sum(range(count + 1))]))
     assert "BarChart" in parts
     assert "Waterfall" not in parts
 
@@ -529,7 +529,7 @@ def test_small_parts_are_gathered() -> None:
 
 
 def test_only_parts_of_a_whole_are_a_donut() -> None:
-    for parts in (counted([3, 2], makes_whole=False), counted([1] * 9), counted([3, -1]), counted([3, 0])):
+    for parts in (counted([3, 2], makes_whole=False), counted([2, *[1] * 8]), counted([3, -1]), counted([3, 0])):
         assert "Donut" not in parts
         assert "BarChart" in parts
 
@@ -635,8 +635,36 @@ def test_many_categories_are_the_first_bars(case: Asked) -> None:
     assert len(parts["DataTable"]["rows"]) == MAX_BARS + 2
 
 
+class Same(NamedTuple):
+    metric: Column
+    value: float
+    told: str
+
+
+@pytest.mark.parametrize("columns", [[STATE], [STATE, PAYMENT]], ids=["기준 하나", "성긴 두 기준"])
+@pytest.mark.parametrize("case", [
+    Same(ORDERS, 1, "주문 수: 21개 모두 1건"), Same(ORDERS, 1200, "주문 수: 21개 모두 1,200건"), Same(ORDERS, 0, "주문 수: 21개 모두 0건"),
+    Same(Column(title="비중", kind="metric", is_ratio=True), 0.5, "비중: 21개 모두 50%"),
+    Same(Column(title="비중", kind="metric", is_ratio=True), 0.00001234, "비중: 21개 모두 0.0012%"),
+    Same(SALES, 0.1 + 0.2, "상품 매출: 21개 모두 0.3헤알"),
+])
+def test_bars_of_one_size_are_told_in_a_line(columns: list[Column], case: Same) -> None:
+    rows: list[list[Cell]] = [[*[name] * len(columns), case.value] for name in NAMES]
+    parts = drawn(answered([*columns, case.metric], rows))
+    assert "BarChart" not in parts
+    assert parts["Alert"]["title"] == case.told
+    assert len(parts["DataTable"]["rows"]) == len(NAMES)
+
+
+def test_a_missing_value_is_not_the_same_value() -> None:
+    parts = drawn(answered([STATE, ORDERS], [["SP", 1], ["RJ", 1], ["MG", None]]))
+    assert "BarChart" in parts
+    assert "Alert" not in parts
+
+
 def test_a_few_categories_have_no_cut() -> None:
-    chart = drawn(answered([STATE, ORDERS], [[name, 1] for name in NAMES[:MAX_BARS]]))["BarChart"]
+    rows: list[list[Cell]] = [[name, place] for place, name in enumerate(NAMES[:MAX_BARS])]
+    chart = drawn(answered([STATE, ORDERS], rows))["BarChart"]
     assert len(chart["data"]) == MAX_BARS
     assert not {"subtitle", "upright"} & chart.keys()
 
@@ -670,7 +698,7 @@ def test_two_tied_columns_are_one_bar() -> None:
 @pytest.mark.parametrize("other", [STATE, MONTH], ids=["범주", "기간"])
 def test_mostly_empty_pairs_are_bars(other: Column) -> None:
     months = [f"2017-{place:02}" for place in range(1, 11)]
-    rows: list[list[Cell]] = [[f"a{month}", f"{month}-01", 1] for month in months]
+    rows: list[list[Cell]] = [[f"a{month}", f"{month}-01", place] for place, month in enumerate(months)]
     parts = drawn(answered([PAYMENT, other, ORDERS], rows))
     assert "Heatmap" not in parts
     ending = "" if other is MONTH else "-01"

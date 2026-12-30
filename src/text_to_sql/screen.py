@@ -206,9 +206,16 @@ def _bars(keys: list[Column], metric: Column, rows: list[Row], ir: dict[str, Any
     """범주별 막대. 차원이 둘이면 이름을 잇는다.
 
     많으면 앞의 `MAX_TOP`개만 그린다. 수나 구간처럼 순서가 있는 값은 자르지 않고 그 순서로 세운 막대로 그린다.
+    값이 모두 같으면 막대로 견줄 것이 없어 그 값을 글로 알린다.
     """
     place = len(keys)
     if not _is_number(rows, place):
+        return
+    values: list[Any] = [row[place] for row in rows]
+    if len(rows) > 1 and None not in values and all(isclose(value, values[0], abs_tol=1e-12) for value in values):
+        name, unit = _named(metric)
+        told = f"{name}: {len(rows)}개 모두 {_written(values[0])}{unit}"
+        yield _alert("info", told, "값이 모두 같아 막대를 그리지 않았습니다.")
         return
     more: Component = {}
     if len(rows) > MAX_BARS and place == 1 and _is_in_order(keys[0], [row[0] for row in rows]):
@@ -229,6 +236,11 @@ def _bars(keys: list[Column], metric: Column, rows: list[Row], ir: dict[str, Any
         for row in rows
     ]
     yield {**_chart("BarChart", metric, data), **more}
+
+
+def _written(value: float) -> str:
+    """소수 둘째 자리까지 적는다. 그러면 0이 되는 값은 유효숫자 두 자리로 적는다."""
+    return f"{value:.2g}" if value and not round(value, 2) else f"{round(value, 2):,}".removesuffix(".0")
 
 
 def _asked_direction(ir: dict[str, Any]) -> str | None:

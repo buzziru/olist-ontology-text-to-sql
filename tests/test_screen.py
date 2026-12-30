@@ -713,9 +713,20 @@ def test_cohort_by_calendar_month_is_counted_from_its_first_month() -> None:
     rows: list[list[Cell]] = [
         [f"2017-{start:02}-01", f"2017-{month:02}-01", 1]
         for start in range(1, 10) for month in range(start, 10) if (start, month) != (1, 3)]
-    chart = drawn(answered([first, MONTH, customers], rows))["Heatmap"]
-    assert chart["values"][0] == [1, 1, 0, *[1] * 6]
-    assert chart["values"][8] == [*[None] * 8, 1]
+    parts = drawn(answered([first, MONTH, customers], rows))
+    assert parts["Heatmap"]["values"][0] == [1, 1, 0, *[1] * 6]
+    assert parts["Heatmap"]["values"][8] == [*[None] * 8, 1]
+    assert [row[1:] for row in cells(parts)] == parts["Heatmap"]["values"]
+
+
+def test_long_cohort_is_a_table_as_wide_as_its_heatmap() -> None:
+    first = Column(title="첫 구매 월", kind="dimension", grain=Grain.MONTH)
+    months = [f"{year}-{month:02}-01" for year in (2017, 2018) for month in range(1, 13)]
+    rows: list[list[Cell]] = [[start, month, 1] for start in months for month in months if start <= month]
+    parts = drawn(answered([first, MONTH, ORDERS], rows))
+    columns = [column["label"] for column in parts["DataTable"]["columns"]]
+    assert columns == ["첫 구매 월", *(month[:7] for month in months)]
+    assert [row[1:] for row in cells(parts)] == parts["Heatmap"]["values"]
 
 
 class OneRow(NamedTuple):

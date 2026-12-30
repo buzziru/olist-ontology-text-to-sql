@@ -664,7 +664,8 @@ def _wide_tables(table: Table, ir: dict[str, Any]) -> list[Component]:
     """차원 둘로 나눈 결과를 지표마다 가로세로 표로 만든다. 맞지 않으면 비어 있고, 이때는 조회한 모양대로 보인다.
 
     늘 함께 나누는 두 열(도시와 그 주, 카테고리 짝)은 바꾸지 않는다.
-    기간은 행에, 경과 기간과 값이 적은 쪽은 열에 둔다. 그래서 열이 너무 많으면 둘을 바꾼다.
+    기간은 행에, 경과 기간과 값이 적은 쪽은 열에 둔다. 그래서 열이 너무 많으면 둘을 바꾼다. 두 차원이 모두 날짜면
+    히트맵처럼 앞 차원을 행에 두고, 행마다 값이 처음 나온 칸부터 센다. 그 앞의 칸은 0이 아니라 빈칸이다.
     결과의 행을 지표나 개수로 골랐으면 바꾸지 않는다. 빠진 칸이 데이터가 없는 칸처럼 보인다.
     """
     if ir.get("limit") or any("dimension" not in item for item in ir.get("having") or []):
@@ -678,18 +679,25 @@ def _wide_tables(table: Table, ir: dict[str, Any]) -> list[Component]:
         [value for value in _ordered(table.rows, place, key, ir) if value != NO_DATA] for place, key in enumerate(keys)
     ]
     ranks = [(bool(key.elapsed), key.grain not in _ORDERED, -len(own)) for key, own in zip(keys, values, strict=True)]
-    side = 0 if ranks[0] > ranks[1] else 1
-    if len(values[side]) > (MAX_HEATMAP[1] if keys[side].elapsed else MAX_COLUMNS):
+    is_calendar = all(key.grain in _ORDERED for key in keys)
+    starts = _starts([row[:3] for row in table.rows]) if is_calendar else {}
+    side = 0 if ranks[0] > ranks[1] and not is_calendar else 1
+    is_long = is_calendar or bool(keys[side].elapsed)
+    if len(values[side]) > (MAX_HEATMAP[1] if is_long else MAX_COLUMNS) and not is_calendar:
         side = 1 - side
+        is_long = bool(keys[side].elapsed)
     down, across = values[1 - side], values[side]
     if len(found) < len(table.rows) or not 2 <= len(across) <= MAX_HEATMAP[1] or len(down) < 2:
         return []
-    if len(across) > MAX_COLUMNS and not keys[side].elapsed or 2 * len(found) < len(down) * len(across):
+    places = sum(str(x) >= starts.get(y, "") for y in down for x in across)
+    if len(across) > MAX_COLUMNS and not is_long or 2 * len(found) < places:
         return []
 
     def cell(y: Cell, x: Cell, place: int) -> Cell:
         pair = (x, y) if side == 0 else (y, x)
         row = found.get(pair)
+        if row is None and str(x) < starts.get(y, ""):
+            return None
         return row[place] if row else _missing(table.columns[place], table.rows, pair, place)
 
     headings = [Column(title=_label(x, keys[side]), kind="metric") for x in across]

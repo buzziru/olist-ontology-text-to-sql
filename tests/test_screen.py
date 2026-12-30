@@ -8,7 +8,7 @@ from rule_sql import LOADED
 
 from text_to_sql.config import DB_PATH
 from text_to_sql.ontology import CategoryDimension
-from text_to_sql.screen import MAX_BARS, MAX_HEATMAP, MAX_STEPS, MAX_TRENDS, TONES, messages
+from text_to_sql.screen import MAX_BARS, MAX_HEATMAP, MAX_STEPS, MAX_TOP, MAX_TRENDS, TONES, messages
 from text_to_sql.service import (
     Across,
     Answered,
@@ -27,6 +27,7 @@ STATE = Column(title="고객 주(State)", kind="dimension", empty="주 없음")
 MONTH = Column(title="구매 월", kind="dimension", grain=Grain.MONTH)
 WEEKDAY = Column(title="구매 요일", kind="dimension", grain=Grain.DAY_OF_WEEK)
 ORDERS = Column(title="주문 수(단위: 건)", kind="metric")
+ELAPSED = Column(title="경과 개월", kind="dimension", elapsed="month")
 
 
 def answered(
@@ -92,13 +93,12 @@ def test_period_without_data_is_a_gap_and_not_a_line() -> None:
 
 
 ONLY_TABLES: dict[str, Answered] = {
-    "범주가 많음": answered([STATE, ORDERS], [[str(i), i] for i in range(MAX_BARS + 1)]),
-    "선이 많음": answered([STATE, MONTH, ORDERS], [
-        [str(i), month, 1] for i in range(MAX_HEATMAP[0] + 1) for month in ("2017-01-01", "2017-02-01")]),
+    "순서가 있는 값이 많음": answered([STATE, ORDERS], [[str(i), i] for i in range(MAX_HEATMAP[0] + 1)]),
+    "경과 기간별로 성긴 범주": answered([STATE, ELAPSED, ORDERS], [[f"주{i}", i, 1] for i in range(1, 11)]),
+    "기간끼리 성김": answered([MONTH, MONTH, ORDERS], [
+        [f"2017-{i:02}-01", f"2017-{i + step:02}-01", 1] for i in range(1, 9) for step in (0, 1)]),
     "차원 셋": answered([STATE, MONTH, WEEKDAY, ORDERS], [["SP", "2017-01-01", "월", 1], ["RJ", "2017-02-01", "화", 2]]),
     "행이 잘림": answered([STATE, ORDERS], [["SP", 1], ["RJ", 2]], row_count=2000),
-    "범주 하나": answered([STATE, ORDERS], [["SP", 1]]),
-    "기간 하나": answered([STATE, MONTH, ORDERS], [["SP", "2017-01-01", 1]]),
     "글인 지표": answered([STATE, ORDERS], [["SP", "가"], ["RJ", "나"]]),
 }
 
@@ -142,7 +142,6 @@ def test_other_replies() -> None:
 
 
 STATUS = Column(title="주문 상태", kind="dimension", dimension="order_status")
-ELAPSED = Column(title="경과 개월", kind="dimension", elapsed="month")
 SALES = Column(title="상품 매출(단위: 헤알)", kind="metric", makes_whole=True)
 
 
@@ -604,3 +603,135 @@ def test_pair_of_one_dimension_is_not_a_heatmap() -> None:
     assert "Heatmap" in crossed
     assert "Heatmap" not in pair
     assert cells(pair) == rows
+
+
+NAMES = [f"주{place:02}" for place in range(MAX_BARS + 1)]
+AVERAGE = Column(title="평균 리뷰 점수(단위: 점)", kind="metric")
+
+
+class Asked(NamedTuple):
+    ir: dict[str, Any]
+    shown: list[int]
+    told: str
+
+
+BY_COUNT: dict[str, Any] = {"metrics": [{"id": "order_count", "name": "주문"}, {"id": "average_review_score"}]}
+LARGEST = [20, 19, 18, 17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6]
+
+
+@pytest.mark.parametrize("case", [
+    Asked({}, LARGEST, "상위"),
+    Asked({**BY_COUNT, "order_by": [{"by": "average_review_score"}]}, LARGEST, "상위"),
+    Asked({**BY_COUNT, "order_by": [{"by": "customer_state"}, {"by": "주문"}]}, LARGEST, "상위"),
+    Asked({**BY_COUNT, "order_by": [{"by": "주문", "direction": "desc"}]}, LARGEST, "상위"),
+    Asked({**BY_COUNT, "order_by": [{"by": "주문"}]}, list(range(MAX_TOP)), "하위"),
+])
+def test_many_categories_are_the_first_bars(case: Asked) -> None:
+    values = [*range(0, MAX_BARS + 1, 2), *range(1, MAX_BARS + 1, 2)]
+    rows: list[list[Cell]] = [[name, value, 5] for name, value in zip(NAMES, values, strict=True)]
+    parts = drawn(answered([STATE, ORDERS, AVERAGE], [*rows, ["빈 주", None, 5]], ir=case.ir))
+    assert [point["y"] for point in parts["BarChart"]["data"]] == case.shown
+    assert parts["BarChart"]["subtitle"] == f"{MAX_BARS + 2}개 가운데 {case.told} {MAX_TOP}개"
+    assert len(parts["DataTable"]["rows"]) == MAX_BARS + 2
+
+
+def test_a_few_categories_have_no_cut() -> None:
+    chart = drawn(answered([STATE, ORDERS], [[name, 1] for name in NAMES[:MAX_BARS]]))["BarChart"]
+    assert len(chart["data"]) == MAX_BARS
+    assert not {"subtitle", "upright"} & chart.keys()
+
+
+@pytest.mark.parametrize("key", [
+    Column(title="시간대", kind="dimension", grain=Grain.HOUR),
+    Column(title="할부 횟수", kind="dimension", dimension="payment_installments", empty="결제 기록 없음"),
+])
+def test_many_numbers_are_columns_in_their_own_order(key: Column) -> None:
+    rows: list[list[Cell]] = [[None, 1], *([value, value * 7 % 24] for value in range(23, -1, -1))]
+    parts = drawn(answered([key, ORDERS], rows, ir={**BY_COUNT, "order_by": [{"by": "주문", "direction": "desc"}]}))
+    chart = parts["BarChart"]
+    assert [point["x"] for point in chart["data"]] == [*map(str, range(24)), key.empty or "값 없음"]
+    assert chart["upright"]
+    assert "subtitle" not in chart
+
+
+def pair_of(tied: str | None) -> list[Column]:
+    return [Column(title=title, kind="dimension", tied=tied) for title in ("도시", "주")]
+
+
+def test_two_tied_columns_are_one_bar() -> None:
+    parts = drawn(answered([*pair_of("customer_city"), ORDERS], [["a", "SP", 1], ["a", "RJ", 3], ["b", None, 2]]))
+    assert [(point["x"], point["y"]) for point in parts["BarChart"]["data"]] == [
+        ("a · SP", 1), ("a · RJ", 3), ("b · 값 없음", 2)]
+    many: list[list[Cell]] = [[name, "SP" if place % 2 else "RJ", place] for place, name in enumerate(NAMES)]
+    chart = drawn(answered([*pair_of("customer_city"), ORDERS], many))["BarChart"]
+    assert (chart["data"][0]["x"], chart["subtitle"]) == ("주20 · RJ", "21개 가운데 상위 15개")
+
+
+@pytest.mark.parametrize("other", [STATE, MONTH], ids=["범주", "기간"])
+def test_mostly_empty_pairs_are_bars(other: Column) -> None:
+    months = [f"2017-{place:02}" for place in range(1, 11)]
+    rows: list[list[Cell]] = [[f"a{month}", f"{month}-01", 1] for month in months]
+    parts = drawn(answered([PAYMENT, other, ORDERS], rows))
+    assert "Heatmap" not in parts
+    ending = "" if other is MONTH else "-01"
+    assert [point["x"] for point in parts["BarChart"]["data"]] == [f"a{month} · {month}{ending}" for month in months]
+
+
+class Size(NamedTuple):
+    states: int
+    shown: tuple[int, int]
+
+
+@pytest.mark.parametrize("is_spread", [True, False])
+@pytest.mark.parametrize("case", [Size(5, (4, 5)), Size(27, (27, 4)), Size(40, (MAX_TOP, 4))])
+def test_heatmap_keeps_its_columns_narrow_and_its_rows_few(case: Size, is_spread: bool) -> None:
+    kinds = ["card", "boleto", "voucher", "debit"]
+    if is_spread:
+        reply = answered([STATE, *(Column(title=kind, kind="metric") for kind in kinds)],
+                         [[f"주{place:02}", place, place, place, place] for place in range(case.states)])
+        reply.table.across = Across(by=PAYMENT, metric=ORDERS)
+    else:
+        reply = answered([STATE, PAYMENT, ORDERS],
+                         [[f"주{place:02}", kind, place] for place in range(case.states) for kind in kinds])
+    chart = drawn(reply)["Heatmap"]
+    assert (len(chart["ys"]), len(chart["xs"])) == case.shown
+    if case.states == 40:
+        assert chart["ys"][0] == "주39"
+        assert chart["subtitle"].endswith("40개 가운데 평균이 큰 15개")
+
+
+def test_rows_of_a_heatmap_that_are_periods_are_not_cut() -> None:
+    days: list[list[Cell]] = [[f"2017-{month:02}-{day:02}", f"k{kind}", 1]
+                              for month in (1, 2) for day in range(1, 29) for kind in range(7)]
+    day = Column(title="구매 날짜", kind="dimension", grain=Grain.DAY)
+    assert "Heatmap" not in drawn(answered([day, PAYMENT, ORDERS], days))
+
+
+def test_cohort_by_calendar_month_is_counted_from_its_first_month() -> None:
+    first = Column(title="첫 구매 월", kind="dimension", grain=Grain.MONTH)
+    customers = ORDERS.model_copy(update={"zero_within": ()})
+    rows: list[list[Cell]] = [
+        [f"2017-{start:02}-01", f"2017-{month:02}-01", 1]
+        for start in range(1, 10) for month in range(start, 10) if (start, month) != (1, 3)]
+    chart = drawn(answered([first, MONTH, customers], rows))["Heatmap"]
+    assert chart["values"][0] == [1, 1, 0, *[1] * 6]
+    assert chart["values"][8] == [*[None] * 8, 1]
+
+
+class OneRow(NamedTuple):
+    keys: list[Column]
+    names: list[Cell]
+    told: str
+
+
+@pytest.mark.parametrize("case", [
+    OneRow([MONTH], ["2017-11-01"], " · 2017-11"),
+    OneRow(pair_of("customer_city"), ["sao paulo", "SP"], " · sao paulo · SP"),
+    OneRow([STATE], [None], " · 주 없음"),
+    OneRow([STATE], [True], ""),
+])
+def test_one_row_is_a_figure_with_its_name(case: OneRow) -> None:
+    parts = drawn(answered([*case.keys, ORDERS, SALES], [[*case.names, 7, 90.5]]))
+    assert [(item["label"], item["value"], item["unit"]) for item in parts["StatGroup"]["items"]] == [
+        (f"주문 수{case.told}", 7, "건"), (f"상품 매출{case.told}", 90.5, "헤알")]
+    assert len(parts["DataTable"]["rows"]) == 1

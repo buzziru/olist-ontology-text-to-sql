@@ -31,6 +31,7 @@ _log = logging.getLogger(__name__)
 CATALOG = "https://github.com/buzziru/olist-ontology-text-to-sql/web/catalog/v1"
 MAX_LINES = 6
 MAX_BARS = 20
+MAX_TOP = 15
 MAX_PARTS = 8
 MAX_SLICES = 6
 MAX_STEPS = 6
@@ -105,7 +106,7 @@ def _answer(reply: Answered) -> Iterator[Component]:
     table = _with_empty_periods_named(table)
     yield {"component": "Scope", "basis": reply.basis, "conditions": reply.conditions}
     if table.rows:
-        yield from _picture(table)
+        yield from _picture(table, reply.ir)
         if len(table.rows) > 1 or _keys(table):
             yield from _wide_tables(table, reply.ir) or [_shown_table(table)]
     else:
@@ -140,19 +141,15 @@ def _with_empty_periods_named(table: Table) -> Table:
     return table.model_copy(update={"rows": [named(row) for row in table.rows]})
 
 
-def _picture(table: Table) -> Iterator[Component]:
+def _picture(table: Table, ir: dict[str, Any]) -> Iterator[Component]:
     """결과의 모양에 맞는 그림. 맞는 것이 없으면 표로만 보인다.
 
-    숫자 하나는 큰 숫자, 기간별은 선, 범주별은 막대다. 더하면 전체가 되는 범주가 적으면 도넛이다. 지표가 여럿인 기간별은
+    한 행은 큰 숫자, 기간별은 선, 범주별은 막대다. 더하면 전체가 되는 범주가 적으면 도넛이다. 지표가 여럿인 기간별은
     지표마다 작은 추이를 더한다. 증감, 누적, 범주가 많은 몫은 폭포로, 두 차원으로 나눈 값은 히트맵으로 그린다.
     """
     keys = _keys(table)
-    if not keys and len(table.rows) == 1:
-        items = [
-            {"label": _named(column)[0], "unit": _named(column)[1], "value": value, "signed": column.is_signed}
-            for column, value in zip(table.columns, table.rows[0], strict=True)
-        ]
-        yield {"component": "StatGroup", "items": items}
+    if len(table.rows) == 1 and table.across is None:
+        yield _figures(table, len(keys))
         return
     if table.row_count > len(table.rows) or len(table.rows) < 2:
         return
@@ -164,7 +161,7 @@ def _picture(table: Table) -> Iterator[Component]:
                 for row in table.rows
                 for column, value in zip(table.columns[1:], row[1:], strict=True)
             ]
-            yield from _crossed(keys[0], across.by, across.metric, rows)
+            yield from _crossed(keys[0], across.by, across.metric, rows, ir)
         return
     table = _without_fixed(table)
     keys = _keys(table)
@@ -185,13 +182,68 @@ def _picture(table: Table) -> Iterator[Component]:
             yield from _line(table.columns[metric], time, {"": [(row[0], row[metric]) for row in rows]})
         case [key] if table.columns[1].makes_whole and _is_in_parts(table, key, 1) and _adds_up(table, 1):
             yield _donut(table, key, 1)
-        case [_] if len(table.rows) <= MAX_BARS and _is_number(table.rows, metric):
-            data = [{"x": _label(row[0], keys[0]), "y": row[metric]} for row in table.rows]
-            yield _chart("BarChart", table.columns[metric], data)
+        case [key]:
+            yield from _bars([key], table.columns[metric], table.rows, ir)
         case [one, other]:
-            yield from _crossed(one, other, table.columns[metric], [row[:3] for row in table.rows])
+            yield from _crossed(one, other, table.columns[metric], [row[:3] for row in table.rows], ir)
         case _:
             return
+
+
+def _figures(table: Table, keys: int) -> Component:
+    """행 하나의 지표마다 큰 숫자와 그 행의 이름. 참, 거짓은 이름이 되지 않아 적지 않는다."""
+    [row] = table.rows
+    names = [_label(value, key) for value, key in zip(row[:keys], table.columns, strict=False)
+             if not isinstance(value, bool)]
+    return {"component": "StatGroup", "items": [
+        {"label": " · ".join([_named(column)[0], *names]), "unit": _named(column)[1], "value": value,
+         "signed": column.is_signed}
+        for column, value in zip(table.columns[keys:], row[keys:], strict=True)
+    ]}
+
+
+def _bars(keys: list[Column], metric: Column, rows: list[Row], ir: dict[str, Any]) -> Iterator[Component]:
+    """범주별 막대. 차원이 둘이면 이름을 잇는다.
+
+    많으면 앞의 `MAX_TOP`개만 그린다. 수나 구간처럼 순서가 있는 값은 자르지 않고 그 순서로 세운 막대로 그린다.
+    """
+    place = len(keys)
+    if not _is_number(rows, place):
+        return
+    more: Component = {}
+    if len(rows) > MAX_BARS and place == 1 and _is_in_order(keys[0], [row[0] for row in rows]):
+        if len(rows) > MAX_HEATMAP[0]:
+            return
+        places = {value: at for at, value in enumerate(_values(rows, 0, keys[0]))}
+        rows = sorted(rows, key=lambda row: places[row[0]])
+        more = {"upright": True}
+    elif len(rows) > MAX_BARS:
+        asked = _asked_direction(ir)
+        found: list[list[Any]] = [row for row in rows if row[place] is not None]
+        found.sort(key=lambda row: row[place] if asked == "asc" else -row[place])
+        top = found[:MAX_TOP]
+        more = {"subtitle": f"{len(rows)}개 가운데 {'하위' if asked == 'asc' else '상위'} {len(top)}개"}
+        rows = top
+    data = [
+        {"x": " · ".join(_label(value, key) for value, key in zip(row, keys, strict=False)), "y": row[place]}
+        for row in rows
+    ]
+    yield {**_chart("BarChart", metric, data), **more}
+
+
+def _asked_direction(ir: dict[str, Any]) -> str | None:
+    """질문이 첫 지표로 결과를 정렬했으면 그 방향."""
+    shown = [metric for metric in ir.get("metrics") or [] if not metric.get("hidden")]
+    order = ir.get("order_by") or []
+    if not shown or not order or order[0]["by"] != (shown[0].get("name") or shown[0].get("id")):
+        return None
+    return order[0].get("direction") or "asc"
+
+
+def _is_in_order(key: Column, values: Sequence[Cell]) -> bool:
+    """값에 정해진 순서가 있는지 본다. 기간, 구간, 수(할부 횟수)가 그렇다."""
+    ordered = key.grain or key.elapsed or key.names
+    return bool(ordered) or all(value in (None, NO_DATA) or is_numeral(value) for value in values)
 
 
 def _adds_up(table: Table, place: int) -> bool:
@@ -237,9 +289,14 @@ def _without_fixed(table: Table) -> Table:
     })
 
 
-def _crossed(one: Column, other: Column, metric: Column, rows: list[Row]) -> Iterator[Component]:
-    """차원 둘로 나눈 값. 범주가 적은 기간별이면 선이고, 아니면 히트맵이다. 늘 함께 나누는 두 열은 그리지 않는다."""
+def _crossed(
+    one: Column, other: Column, metric: Column, rows: list[Row], ir: dict[str, Any],
+) -> Iterator[Component]:
+    """차원 둘로 나눈 값. 범주가 적은 기간별이면 선이고, 아니면 히트맵이다. 늘 함께 나누는 두 열과, 히트맵으로 그리기에
+    맞지 않는 두 차원은 이름을 이은 막대다. 두 차원이 모두 기간이거나 경과 기간이 있으면 잇지 않는다.
+    """
     if _is_tied(one, other):
+        yield from _bars([one, other], metric, rows, ir)
         return
     if (one.grain in _ORDERED) != (other.grain in _ORDERED) and not (one.elapsed or other.elapsed):
         time, group = (0, 1) if one.grain in _ORDERED else (1, 0)
@@ -251,9 +308,24 @@ def _crossed(one: Column, other: Column, metric: Column, rows: list[Row]) -> Ite
         if len(lines.keys() - {NO_DATA}) <= MAX_LINES:
             yield from _line(metric, keys[time], lines)
             return
-    heatmap = _heatmap(one, other, metric, rows) and _heatmap(one, other, metric, _with_zeros(metric, rows))
+    filled = _with_zeros(metric, rows)
+    if one.grain in _ORDERED and other.grain in _ORDERED:
+        starts = _starts(rows)
+        filled = [row for row in filled if row[0] in starts and str(row[1]) >= starts[row[0]]]
+    heatmap = _heatmap(one, other, metric, rows) and _heatmap(one, other, metric, filled)
     if heatmap is not None:
         yield heatmap
+    elif not (one.elapsed or other.elapsed or (one.grain in _ORDERED and other.grain in _ORDERED)):
+        yield from _bars([one, other], metric, [row for row in rows if row[2] is not None], ir)
+
+
+def _starts(rows: list[Row]) -> dict[Cell, str]:
+    """기간 둘로 나눈 값에서 앞 기간마다 값이 처음 나온 뒤 기간. 코호트는 첫 구매 전의 칸이 있을 수 없다."""
+    starts: dict[Cell, str] = {}
+    for one, other, value in rows:
+        if value is not None and other is not None:
+            starts[one] = min(starts.get(one, str(other)), str(other))
+    return starts
 
 
 def _is_tied(one: Column, other: Column) -> bool:
@@ -263,22 +335,37 @@ def _is_tied(one: Column, other: Column) -> bool:
 def _heatmap(
     one: Column, other: Column, metric: Column, rows: list[list[Any]], *, is_turnable: bool = True,
 ) -> Component | None:
-    """경과 기간, 날짜, 값이 많은 차원 순으로 가로에 둔다. 절반 넘게 빈 표는 그리지 않는다."""
+    """경과 기간, 날짜, 값이 많은 차원 순으로 가로에 둔다. 값이 많은 쪽이 가로에 다 들어가지 않으면 세로에 둔다.
+
+    절반 넘게 빈 표는 그리지 않는다. 두 차원이 모두 날짜면 앞 차원을 세로에 두고, 행마다 값이 처음 나온 칸부터 센다.
+    세로의 범주가 많으면 값이 큰 `MAX_TOP`줄만 남긴다.
+    """
     if not _is_number(rows, 2):
         return None
     rows = [row for row in rows if NO_DATA not in (row[0], row[1])]
     sizes = [len({row[place] for row in rows}) for place in (0, 1)]
-    ranks = [(bool(column.elapsed), column.grain in _ORDERED, size)
+    ranks = [(bool(column.elapsed), column.grain in _ORDERED, size <= MAX_HEATMAP[1], size)
              for column, size in zip((one, other), sizes, strict=True)]
-    if is_turnable and ranks[0] > ranks[1]:
+    is_calendar = one.grain in _ORDERED and other.grain in _ORDERED
+    if is_turnable and not is_calendar and ranks[0] > ranks[1]:
         one, other, rows = other, one, [[row[1], row[0], row[2]] for row in rows]
     ys, xs = (_values(rows, place, column) for place, column in ((0, one), (1, other)))
-    if min(len(ys), len(xs)) < 2 or len(ys) > MAX_HEATMAP[0] or len(xs) > MAX_HEATMAP[1]:
+    if min(len(ys), len(xs)) < 2 or len(xs) > MAX_HEATMAP[1]:
         return None
     found = {(row[0], row[1]): row[2] for row in rows}
-    filled = [value for value in found.values() if value is not None]
-    if 2 * len(filled) < len(xs) * len(ys):
+    starts = _starts(rows) if is_calendar else {}
+    places = sum(str(x) >= starts.get(y, "") for y in ys for x in xs)
+    if 2 * sum(value is not None for value in found.values()) < places:
         return None
+    cut = ""
+    if len(ys) > MAX_HEATMAP[0]:
+        if _is_in_order(one, ys):
+            return None
+        way, weights = _weights(metric, rows)
+        cut = f" · {len(ys)}개 가운데 {way} 큰 {MAX_TOP}개"
+        ys = sorted(ys, key=lambda y: -weights[y])[:MAX_TOP]
+        found = {pair: value for pair, value in found.items() if pair[0] in ys}
+    filled = [value for value in found.values() if value is not None]
     scaled = [value for (_, x), value in found.items() if value is not None and not (other.elapsed and _is_zero(x))]
     if not scaled:
         return None
@@ -286,7 +373,7 @@ def _heatmap(
     return {
         "component": "Heatmap",
         "title": _headed(metric),
-        "subtitle": f"{_named(one)[0]} × {_named(other)[0]}",
+        "subtitle": f"{_named(one)[0]} × {_named(other)[0]}{cut}",
         "label": name,
         "unit": unit,
         "xs": [_label(x, other) for x in xs],
@@ -296,6 +383,16 @@ def _heatmap(
         "high": max(scaled),
         "clipped": max(filled) > max(scaled),
     }
+
+
+def _weights(metric: Column, rows: list[Row]) -> tuple[str, dict[Cell, float]]:
+    """세로 차원의 값마다 그 줄의 크기. 개수나 합이면 줄의 합이고, 비율이나 평균처럼 더하지 못하면 평균이다."""
+    values: dict[Cell, list[Any]] = {}
+    for y, _, value in rows:
+        values.setdefault(y, []).extend([] if value is None else [value])
+    if metric.zero_within is not None and not metric.is_ratio and _named(metric)[1] != "%":
+        return "합이", {y: sum(own) for y, own in values.items()}
+    return "평균이", {y: sum(own) / len(own) if own else float("-inf") for y, own in values.items()}
 
 
 def _is_named(key: Column, rows: Sequence[Row]) -> bool:

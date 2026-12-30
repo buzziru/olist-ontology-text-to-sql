@@ -287,8 +287,69 @@ export function LineChart(props: ChartProps & { mean?: { label: string; value: n
   );
 }
 
-export function BarChart(props: ChartProps) {
-  const { data: rows, title, unit } = props;
+const cutTo = (name: string, room: number) => (name.length > room ? `${name.slice(0, room - 1)}…` : name);
+
+/** Shortens a name. Of two names joined by the server both stay in sight, and a short one leaves its room to the other. */
+const shortName = (name: string) => {
+  const [one, other, ...rest] = name.split(" · ");
+  if (other === undefined || rest.length > 0) return cutTo(name, 24);
+  const half = 12;
+  return [cutTo(one, Math.max(half, 2 * half - other.length)), cutTo(other, Math.max(half, 2 * half - one.length))].join(" · ");
+};
+
+/** `upright` draws columns from left to right for values that have an order of their own. */
+export function BarChart(props: ChartProps & { subtitle?: string; upright?: boolean }) {
+  return props.upright ? <Columns {...props} /> : <Bars {...props} />;
+}
+
+function Columns({ data: rows, title, subtitle, unit }: ChartProps & { subtitle?: string }) {
+  const { ref, step } = useColumns(rows.map((r) => r.x));
+  const places = useMemo(() => new Map(rows.map((r, i) => [r.x, i])), [rows]);
+  const definition = useMemo(
+    () =>
+      defineChart({
+        svgAnimation: true,
+        marks: [barY(rows, { x: "x", y: "y", fill: paletteAt(0), radius: { end: 3 }, maxThickness: 22 })],
+        scales: {
+          x: {
+            scale: scaleBand<string>().domain(xDomain(rows)).padding(0.2),
+            axis: {
+              ...xTicks,
+              ticks: { ...xTicks.ticks, format: (v: string) => ((places.get(v) ?? 0) % step === 0 ? v : "") },
+              tickLabels: { ...xTicks.tickLabels, thin: false },
+            },
+          },
+          y: { scale: scaleLinear, nice: true, grid: GRID, axis: VALUE_AXIS },
+        },
+        theme: THEME,
+        focus: "nearest-x",
+        maxFocusDistance: Number.POSITIVE_INFINITY,
+        tooltip: {
+          use: tooltip,
+          content: (points) => ({
+            title: points[0]?.datum.x ?? "",
+            rows: points.map((p) => ({
+              label: title,
+              value: formatNumber(p.datum.y, { unit }),
+              color: paletteAt(0),
+            })),
+          }),
+        },
+      }),
+    [rows, places, title, unit, step],
+  );
+  return (
+    <ChartFrame title={title} subtitle={subtitle} empty={rows.length === 0}>
+      <div ref={ref}>
+        <Plot>
+          <Chart definition={definition} height={260} ariaLabel={title} />
+        </Plot>
+      </div>
+    </ChartFrame>
+  );
+}
+
+function Bars({ data: rows, title, subtitle, unit }: ChartProps & { subtitle?: string }) {
   const definition = useMemo(
     () =>
       defineChart({
@@ -303,7 +364,7 @@ export function BarChart(props: ChartProps) {
               ticks: {
                 size: 0,
                 padding: 10,
-                format: (v: string) => (v.length > 24 ? `${v.slice(0, 23)}…` : v),
+                format: shortName,
               },
             },
           },
@@ -324,7 +385,7 @@ export function BarChart(props: ChartProps) {
     [rows, title, unit],
   );
   return (
-    <ChartFrame title={title} empty={rows.length === 0}>
+    <ChartFrame title={title} subtitle={subtitle} empty={rows.length === 0}>
       <Plot>
         <Chart definition={definition} height={rows.length * 30 + 40} ariaLabel={title} />
       </Plot>
@@ -527,7 +588,8 @@ const STEP = {
 
 const shortened = (label: string) => (label.length > 18 ? `${label.slice(0, 17)}…` : label);
 
-/** Whether the labels fit side by side, and whether the columns are too narrow for full-size values. */
+/** Whether the labels fit side by side, how many columns apart they fit, and whether the columns are too narrow for
+ * full-size values. */
 function useColumns(labels: string[]) {
   const ref = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
@@ -539,7 +601,8 @@ function useColumns(labels: string[]) {
   }, []);
   const longest = Math.max(...labels.map((label) => shortened(label).length));
   const column = (width - 60) / labels.length;
-  return { ref, fits: longest * 7.5 < column, narrow: column < 56 };
+  const step = width > 60 ? Math.ceil((longest * 7.5 + 4) / column) : 1;
+  return { ref, step, fits: longest * 7.5 < column, narrow: column < 56 };
 }
 
 export function Waterfall({ title, unit, steps }: { title: string; unit: string; steps: Step[] }) {

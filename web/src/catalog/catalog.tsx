@@ -81,7 +81,10 @@ const kit = [
     },
     ({props}) => <LineChart {...props} />,
   ),
-  createComponentImplementation({name: 'BarChart', schema: chart}, ({props}) => <BarChart {...props} />),
+  createComponentImplementation(
+    {name: 'BarChart', schema: chart.extend({subtitle: z.string().optional(), upright: z.boolean().optional()})},
+    ({props}) => <BarChart {...props} />,
+  ),
   createComponentImplementation(
     {
       name: 'Heatmap',

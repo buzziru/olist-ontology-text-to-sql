@@ -1,0 +1,8 @@
+{"task": "claude/bold-ride-178o4w", "round": 3, "commit": "f5ce7c2617b1cd8052425809114db2c2e26aa63b", "date": "2026-12-30",
+ "evaluator": "code-evaluator", "rubric": ".claude/rubrics/code.md",
+ "inputs": ["src/text_to_sql/folded.py", "tests/test_folded.py", "tests/test_originals_neighbors.py"],
+ "findings": [
+  {"id": "F1", "item": "new", "severity": "must", "file": "src/text_to_sql/folded.py", "line": 139, "summary": "대상만의 조건이 둘 이상이고 빼거나 나눌 지표에 첫 대상의 조건 일부만 모든 행에 똑같이 걸렸으면(예: 모든 행에서 2017년 매출을 뺌) 한 열에 놓으면서, _without이 그 조건을 지우고 _left_open은 '구분'을 걸지 않았다고만 적어 실제로 걸린 조건이 표와 조건 줄에서 사라진다(기준: 빼거나 나눌 지표에 걸지 않은 조건은 알린다)."},
+  {"id": "F2", "item": "new", "severity": "must", "file": "src/text_to_sql/folded.py", "line": 139, "summary": "_left_open이 IR 전체의 filters를 보지 않아, 공통 조건을 IR의 filters와 지표의 filters에 함께 적고 나눌 지표에는 다시 적지 않으면 실제로 걸린 조건을 '걸지 않은 조건'으로 적는다(기준: 빼거나 나눌 지표에 걸지 않은 조건은 알린다)."},
+  {"id": "F3", "item": "R2", "severity": "should", "file": "tests/test_folded.py", "line": 108, "summary": "새 테스트의 대상은 모두 대상만의 조건이 하나라, 직전 지적 F1이 든 '조건이 둘 이상이고 그 일부만 건 계산'을 실행하는 사례가 없고 이번 F1도 잡지 못한다."}
+ ]}

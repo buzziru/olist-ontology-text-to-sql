@@ -1,0 +1,7 @@
+{"task": "claude/bold-ride-178o4w", "round": 1, "commit": "a6c7cf8a71e05cb9b661dbf5c3b9bf9aac25e8c4", "date": "2026-12-30",
+ "evaluator": "code-evaluator", "rubric": ".claude/rubrics/code.md",
+ "inputs": ["eval/dev.jsonl", "eval/dialogs/dev.jsonl", "eval/dialogs/dev_correction.jsonl", "ontology/concepts/Customer.yaml", "ontology/concepts/Order.yaml", "ontology/concepts/Review.yaml", "scripts/save_examples.py", "src/text_to_sql/catalog.py", "src/text_to_sql/ontology.py", "src/text_to_sql/roles.py", "src/text_to_sql/screen.py", "src/text_to_sql/service.py", "src/text_to_sql/units.py", "tests/test_ontology_models.py", "tests/test_screen.py", "tests/test_units.py", "web/src/a2ui-kit/README.md", "web/src/a2ui-kit/charts.tsx", "web/src/a2ui-kit/ratings.tsx", "web/src/a2ui-kit/rings.tsx", "web/src/app/globals.css", "web/src/catalog/catalog.tsx", "web/src/examples/saved.json"],
+ "findings": [
+  {"id": "F1", "item": "new", "severity": "must", "file": "src/text_to_sql/units.py", "line": 69, "summary": "Change(output=previous)는 지난 기간의 점수 그대로인데 full_marks를 지워, '고객 주별 평균 리뷰 점수를 2017년 1~8월과 2018년 1~8월로 나란히 보여줘'(점수가 떨어진 주를 골라 점검하는 데 쓴다)의 IR이 MD13처럼 전년 값을 첫 열에 두면 screen.py 293행이 첫 열만 보고 PairedBars 막대를 그려, 두 점수의 비교는 한 줄에 점 두 개라는 기준과 어긋난다."},
+  {"id": "F2", "item": "new", "severity": "must", "file": "src/text_to_sql/screen.py", "line": 435, "summary": "순서가 있는 차원의 행이 20개를 넘으면 full_marks를 보기 전에 세로 막대로 빠져, '주문 시간대별 평균 리뷰 점수를 보여줘'(만족도가 낮은 시간대를 찾아 상담 인력을 정하는 데 쓴다)의 24행이 BarChart로 나와, 점수를 막대로 그리던 자리는 별과 점으로 그린다는 기준과 어긋난다."}
+ ]}

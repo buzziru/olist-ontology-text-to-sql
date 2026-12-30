@@ -10,6 +10,7 @@
 - 키는 Doppler의 `BIGQUERY_KEY`(계정 `olist-bigquery-worker`)이고 `scripts/with_bigquery_key.sh`로 넘긴다. 세션 환경에 `bigquery.googleapis.com`과 `oauth2.googleapis.com`을 허용해 뒀다.
 - 두 DB의 비교: 정답 IR 280개와 이웃 824개가 모두 같다. 2026-12-29에 쓴 조회량은 약 118GB다(월 무료 한도 1TiB).
 - Vercel 미리보기는 PR을 연 뒤에 커밋을 올려야 만들어진다.
+- **웹 배포가 막혀 있다(2026-12-30 확인).** Vercel 무료 한도(하루 배포 100번)를 `records` 브랜치 푸시(24시간에 102번)가 다 썼다. Ignored Build Step으로 취소된 것도 센다. PR 97의 웹은 공개 화면에 배포되지 않았고(마지막 성공 `fc31019`), 서버만 새 코드다. PR 98을 먼저 병합하면 서버가 보내는 `Ratings`, `Rings`를 옛 웹이 모른다. 한도가 풀린 뒤 병합한다. `records`의 배포를 끄는 일(`vercel.json`의 `git.deploymentEnabled`)은 사용자에게 물었다.
 
 ## 다음에 할 일(순서대로, 사용자가 정함)
 

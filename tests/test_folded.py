@@ -1,8 +1,9 @@
 from collections.abc import Callable
-from itertools import product
+from itertools import combinations, product
 from typing import Any, NamedTuple
 
 import pytest
+from pydantic import ValidationError
 from rule_sql import LOADED
 
 from text_to_sql.folded import folded
@@ -118,49 +119,53 @@ def test_a_column_holds_the_same_calculation_of_each_group(calc: str, groups: tu
         assert (found is not None) == (one == two), (one, two)
         if found is not None:
             assert found.rows == ((0, 1), (2, 3)) and len({*found.conditions}) == len(found.conditions)
-            assert any(" 계산에서 " in line for line in found.conditions) == (one != "대상과 기간"), found.conditions
+            assert any("행의 조건과 다릅니다" in line for line in found.conditions) == (one != "대상과 기간"), found.conditions
 
 
-class Told(NamedTuple):
-    first: list[Item]
-    second: list[Item]
-    operands: tuple[list[Item], list[Item]]
-    everywhere: list[Item]
-    text: str | None
-    calcs: tuple[str, ...] = ("divide", "minus")
+def subsets(*conditions: Item) -> list[list[Item]]:
+    return [[*some] for size in range(len(conditions) + 1) for some in combinations(conditions, size)]
 
 
-IN_2017 = "구매 시점: 2017-01-01부터 2017-12-31까지"
-IN_SP = "고객 주(State): SP"
-
-
-@pytest.mark.parametrize("case", [
-    Told([year(2017), SP], [year(2018), RJ], ([year(2017)], [year(2017)]), [], IN_2017),
-    Told([year(2018), RJ], [year(2017), SP], ([year(2017)], [year(2017)]), [], IN_2017),
-    Told([SP, LATE], [RJ, IN_TIME], ([SP], [SP]), [], IN_SP),
-    Told([SP, LATE], [RJ, IN_TIME], ([], []), [], "없음"),
-    Told([SP, LATE], [RJ, IN_TIME], ([SP, LATE], [RJ, IN_TIME]), [], None),
-    Told([SP, year(2017)], [RJ, year(2017)], ([SP], [RJ]), [], "구분의 조건"),
-    Told([SP, year(2017)], [RJ, year(2017)], ([year(2017)], [year(2017)]), [], IN_2017),
-    Told([SP, year(2017)], [RJ, year(2017)], ([SP], [RJ]), [year(2017)], None),
-    Told([SP, year(2017)], [RJ, year(2017)], ([], []), [year(2017)], IN_2017),
-    Told([SP], [RJ], ([], []), [year(2017)], IN_2017),
-    Told([SP], [RJ], ([SP], [RJ]), [year(2017)], None),
-    Told([SP], [RJ], ([SP, year(2017)], [RJ, year(2017)]), [], f"구분의 조건, {IN_2017}", ("minus",)),
-], ids=str)
-def test_the_conditions_of_what_is_subtracted_or_divided_by_are_told_as_applied(case: Told) -> None:
-    """한 지표에 건 조건을 그대로 적는다. 행의 조건과 같으면 적지 않는다."""
-    for calc in case.calcs:
+@pytest.mark.parametrize("calc", ["divide", "minus"])
+@pytest.mark.parametrize("everywhere", [[], [year(2017)]], ids=["", "기간이 결과 전체에 걸림"])
+@pytest.mark.parametrize("extra", [[], [LOW]], ids=["", "지표에 조건이 더 걸림"])
+def test_operands_that_do_not_follow_their_rows_are_told(calc: str, everywhere: list[Item], extra: list[Item]) -> None:
+    """행과 빼거나 나눌 지표에 거는 조건의 조합마다, 어느 행에서든 둘이 다르면 한 문장으로 알린다."""
+    sides = subsets(year(2017), SP), [*subsets(year(2018), RJ), *subsets(year(2017), RJ)[1:]]
+    told = {True: 0, False: 0}
+    for groups, operands in product(product(*sides), product(*sides)):
         listed: list[Item] = []
-        for name, group, filters in zip(("가", "나"), (case.first, case.second), case.operands, strict=True):
-            base: Item = {"id": "product_amount", "filters": group}
+        for name, group, filters in zip(("가", "나"), groups, operands, strict=True):
             calcs = [{"type": calc, "metric": "freight_amount", "filters": filters}]
-            listed += [{**base, "name": f"{name} 값"}, {**base, "name": f"{name} 계산", "calc": calcs}]
-        found = folded(IR.model_validate({"metrics": listed, "filters": case.everywhere}), (), LOADED)
-        assert found is not None
-        told = [line.partition("의 조건: ")[2] for line in found.conditions if " 계산에서 " in line]
-        assert told == ([] if case.text is None else [case.text]), found.conditions
-        assert sum(line == IN_2017 for line in found.conditions) <= 1
+            listed += [{**AMOUNT, "filters": group, "name": f"{name} 값"},
+                       {**AMOUNT, "filters": [*group, *extra], "name": f"{name} 계산", "calc": calcs}]
+        try:
+            ir = IR.model_validate({"metrics": listed, "filters": everywhere})
+        except ValidationError:
+            continue
+        if (found := folded(ir, (), LOADED)) is None:
+            continue
+        differs = any(
+            any(one not in [*filters, *everywhere] for one in group) or any(one not in [*group, *everywhere] for one in filters)
+            for group, filters in zip(groups, operands, strict=True)
+        )
+        lines = [line for line in found.conditions if "행의 조건과 다릅니다" in line]
+        role = "나눈" if calc == "divide" else "뺀"
+        assert lines == ([f"계산: {role} 배송비의 조건이 행의 조건과 다릅니다. 실행한 SQL에서 확인하세요."] if differs else []), listed
+        told[differs] += 1
+    assert min(told.values()) > 0
+
+
+@pytest.mark.parametrize("is_followed", [True, False])
+def test_the_whole_and_its_parts_in_three_rows(is_followed: bool) -> None:
+    listed: list[Item] = []
+    for name, group in (("가", []), ("나", [SP]), ("다", [RJ])):
+        filters = [year(2017), *group]
+        calcs = [{**PER_ORDER, "filters": filters if is_followed else group}]
+        listed += [{**AMOUNT, "filters": filters, "name": f"{name} 값"}, {**AMOUNT, "filters": filters, "name": f"{name} 계산", "calc": calcs}]
+    found = folded(IR.model_validate({"metrics": listed}), (), LOADED)
+    assert found is not None and len(found.rows) == 3
+    assert any("행의 조건과 다릅니다" in line for line in found.conditions) != is_followed
 
 
 def month(number: int) -> Item:

@@ -1,7 +1,7 @@
 """한 행에 늘어선 지표를, 지표마다 건 조건을 행으로 하는 표로 바꿀 수 있는지 IR에서 본다."""
 
 import re
-from collections.abc import Collection, Iterator, Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from os.path import commonprefix
 
@@ -47,8 +47,7 @@ def folded(ir: IR, added: Collection[str], ontology: Ontology) -> Folded | None:
             ]
             conditions = [
                 *conditions_of(ir.model_copy(update={"metrics": asked}), ontology), *(filter_text(one, ontology) for one in _left(common, ir.filters)),
-                *(line for place, title in zip(rows[0], titles, strict=True)
-                  for line in _operand_conditions(metrics[place], title, _left(groups[0], common), common, ir, ontology)),
+                *_other_conditions(metrics, rows, groups, titles, ir, ontology),
                 *_periods(metrics, rows, names, titles, ir, ontology),
                 *(f"{name}: {text}" for name, text in zip(shared, told, strict=False)),
             ]
@@ -134,7 +133,7 @@ def _unnamed(metric: MetricRef, group: list[Filter], calc: Sequence[Calc]) -> Me
 
 
 def _untold(metric: MetricRef, title: str) -> MetricRef:
-    """따로 적을 조건을 지운 지표. 빼거나 나눌 지표의 조건은 `_operand_conditions`가, 비교 기간은 `_periods`가 적는다."""
+    """따로 적을 조건을 지운 지표. 빼거나 나눌 지표의 조건은 `_other_conditions`가, 비교 기간은 `_periods`가 알린다."""
     calc = [
         one.model_copy(update={"filters": []}) if isinstance(one, Minus | Divide) else one
         for one in metric.calc if not isinstance(one, Change)
@@ -155,23 +154,20 @@ def _periods(
     return [f"{name}: {line}" for name, lines in zip(names, found, strict=True) for line in lines]
 
 
-def _operand_conditions(
-    metric: MetricRef, title: str, own: list[Filter], common: list[Filter], ir: IR, ontology: Ontology
-) -> Iterator[str]:
-    """빼거나 나눌 지표를 셀 때 실제로 건 조건. 행의 조건을 그대로 걸었으면 내지 않는다."""
-    _, *uses = ir.column_uses(metric)
-    for one, use in zip(operands_of(metric), uses, strict=True):
-        applied = _unique_items(use.filters)
-        rest, is_own = _left(applied, own), _holds(applied, own)
-        if is_own and _holds(rest, common) and not _left(rest, [*common, *ir.filters]):
-            continue
-        told = [*(["구분의 조건"] if is_own and own else []), *(filter_text(item, ontology) for item in (rest if is_own else applied))]
-        role = "뺀" if isinstance(one, Minus) else "나눈"
-        yield f"{title} 계산에서 {role} {measured_title(use.metric, ontology)}의 조건: {', '.join(told) or '없음'}"
-
-
-def _unique_items(filters: list[Filter]) -> list[Filter]:
-    return [item for at, item in enumerate(filters) if item not in filters[:at]]
+def _other_conditions(
+    metrics: Sequence[MetricRef], rows: Sequence[Sequence[int]], groups: Sequence[list[Filter]], titles: Sequence[str], ir: IR, ontology: Ontology
+) -> list[str]:
+    """빼거나 나눌 지표의 조건이 행의 조건과 다른 행이 있으면 알리는 말."""
+    found: list[str] = []
+    for places, group in zip(rows, groups, strict=True):
+        row = [*ir.filters, *group]
+        for place, title in zip(places, titles, strict=True):
+            _, *uses = ir.column_uses(metrics[place])
+            for one, use in zip(operands_of(metrics[place]), uses, strict=True):
+                if not (_holds(use.filters, row) and _holds(row, use.filters)):
+                    role = "뺀" if isinstance(one, Minus) else "나눈"
+                    found.append(f"{title}: {role} {measured_title(use.metric, ontology)}의 조건이 행의 조건과 다릅니다. 실행한 SQL에서 확인하세요.")
+    return [*dict.fromkeys(found)]
 
 
 def _left(filters: list[Filter], group: list[Filter]) -> list[Filter]:

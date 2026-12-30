@@ -1076,7 +1076,7 @@ Q29는 관측 기간과 관계없이 재구매한 고객 수를 세므로 Q29의
     {"id": "product_amount", "name": "cumulative_share", "calc": [{"type": "share"}, {"type": "running_total", "along": "grade"}]}
   ],
   "dimensions": [
-    {"metric": "product_amount", "per": "customer", "bins": [100, 300, 1000], "name": "grade"}
+    {"metric": "product_amount", "per": "customer", "bins": [100, 300, 1000], "labels": ["100헤알 미만", "100~300헤알", "300~1000헤알", "1000헤알 이상"], "name": "grade"}
   ]
 }}
 ```

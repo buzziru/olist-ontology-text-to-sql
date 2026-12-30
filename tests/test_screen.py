@@ -656,6 +656,49 @@ def test_two_values_to_compare_are_side_by_side() -> None:
     assert chart["data"] == [{"x": "SP", "values": [5, 3]}, {"x": "RJ", "values": [2, None]}]
 
 
+WHOLE = Column(title="고객 수(단위: 명)", kind="metric", is_added=True)
+SOME = Column(title="다시 산 고객 수(단위: 명)", kind="metric", is_added=True)
+RATIO = Column(title="재구매율", kind="metric", is_ratio=True, made_of=(2, 1))
+
+
+def test_a_part_is_drawn_in_the_whole_beside_their_ratio() -> None:
+    chart = drawn(answered([STATE, WHOLE, SOME, RATIO], [["SP", 10, 5, 0.5], ["RJ", 4, 1, 0.25]]))["PartBars"]
+    assert (chart["title"], chart["unit"]) == ("재구매율 · 다시 산 고객 수 · 고객 수", "명")
+    assert chart["series"] == ["고객 수", "다시 산 고객 수", "재구매율"]
+    assert chart["data"][0] == {"x": "SP", "whole": 10, "part": 5, "ratio": 50}
+
+
+class Chosen(NamedTuple):
+    asked: int | None
+    direction: Literal["asc", "desc"] | None
+    first: str
+    subtitle: str
+
+
+@pytest.mark.parametrize("case", [
+    Chosen(None, None, "큼", f"{MAX_BARS + 1}개 가운데 고객 수 상위 {MAX_TOP}개"),
+    Chosen(3, "desc", "작음", f"{MAX_BARS + 1}개 가운데 재구매율 상위 {MAX_TOP}개"),
+    Chosen(1, "asc", "작음", f"{MAX_BARS + 1}개 가운데 고객 수 하위 {MAX_TOP}개"),
+])
+def test_the_whole_picks_the_rows_unless_the_question_did(case: Chosen) -> None:
+    rows: list[list[Cell]] = [["큼", 1000, 1, 0.001], ["작음", 1, 1, 1.0]]
+    rows += [[f"주{n}", 10 + n, 5, 5 / (10 + n)] for n in range(MAX_BARS - 1)]
+    columns = [STATE, WHOLE, SOME, RATIO]
+    if case.asked is not None:
+        columns[case.asked] = columns[case.asked].model_copy(update={"asked": case.direction})
+    chart = drawn(answered(columns, rows))["PartBars"]
+    assert (chart["data"][0]["x"], chart["subtitle"]) == (case.first, case.subtitle)
+
+
+def test_added_values_do_not_replace_what_other_pictures_draw() -> None:
+    month = Column(title="구매 월", kind="dimension", grain=Grain.MONTH)
+    rows: list[list[Cell]] = [["2017-01-01", 10, 5, 0.5], ["2017-02-01", 4, 1, 0.25]]
+    line = drawn(answered([month, WHOLE, SOME, RATIO], rows))["LineChart"]
+    assert [point["y"] for point in line["data"]] == [50, 25]
+    figures = drawn(answered([WHOLE, SOME, RATIO.model_copy(update={"made_of": (1, 0)})], [[10, 5, 0.5]]))["StatGroup"]
+    assert [item["value"] for item in figures["items"]] == [50, 10, 5]
+
+
 def test_growth_picks_the_rows_of_the_two_values() -> None:
     growth = Column(title="증감률", kind="metric", is_ratio=True, compared=(1, 2), asked="asc")
     rows: list[list[Cell]] = [[name, 5, 3, value / 100] for name, value in zip(NAMES, MIXED, strict=True)]

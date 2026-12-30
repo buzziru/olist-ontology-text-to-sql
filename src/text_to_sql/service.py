@@ -239,7 +239,7 @@ class Service:
             case Answer():
                 filled = with_originals(response.ir, self.ontology)
                 compiled = compiled_with(filled, response.ir, self.ontology)
-                table = finished(table_of(compiled, self._run(compiled.sql()), filled.ir, self.ontology), filled, compiled)
+                table, told = finished(table_of(compiled, self._run(compiled.sql()), filled.ir, self.ontology), filled, compiled)
                 cut = f"결과가 {table.row_count:,}행이라 앞의 {MAX_ROWS:,}행만 보인다."
                 return Answered(
                     dialog=dialog,
@@ -248,7 +248,7 @@ class Service:
                     table=table,
                     basis=compiled.basis,
                     conditions=compiled.conditions,
-                    notes=[*([cut] if table.row_count > MAX_ROWS else []), *compiled.notes, *self._captions(compiled)],
+                    notes=[*([cut] if table.row_count > MAX_ROWS else []), *told, *compiled.notes, *self._captions(compiled)],
                 )
             case Clarification():
                 return Clarified(dialog=dialog, terms=list(self._terms(response)))
@@ -299,27 +299,37 @@ def table_of(compiled: Compiled, found: Sequence[tuple[object, ...]], ir: IR, on
     )
 
 
-def finished(table: Table, filled: Filled, compiled: Compiled) -> Table:
-    """원값을 더한 IR의 표에서 원값의 자리를 표시하고, 등급 번호를 값의 범위가 붙은 이름으로 바꾼다."""
+def finished(table: Table, filled: Filled, compiled: Compiled) -> tuple[Table, list[str]]:
+    """원값을 더한 IR의 표에서 원값의 자리를 표시하고 등급 번호를 값의 범위가 붙은 이름으로 바꾼 표와, 모든 행에 같은
+    분모를 알리는 말. 합계 행이 있으면 거기에 이미 나온다.
+    """
+    told: list[str] = []
     places = {name: place for place, name in enumerate(compiled.columns)}
     for name in filled.added:
         table.columns[places[name]].is_added = True
     for parts in filled.parts:
-        if parts.is_within:
+        if parts.is_within and not parts.is_same and parts.whole:
             table.columns[places[parts.ratio]].made_of = places[parts.part], places[parts.whole]
+        elif parts.is_same and parts.whole and table.total is None:
+            at = places[parts.whole]
+            value = next((row[at] for row in table.rows if row[at] is not None), None)
+            if value is not None:
+                title = table.columns[places[parts.part]].title.partition("(단위: ")[0]
+                told.append(f"전체 {title}: {_rounded(value)}{compiled.units[at - compiled.dimensions].name}")
     for grade, ends in filled.ranges.items():
         at, low, high = places[grade], places[ends[0]], places[ends[1]]
+        if all(row[low] == row[high] for row in table.rows):
+            continue
         unit = compiled.units[low - compiled.dimensions].name
         found = {row[at]: f"{row[at]}등급 ({_rounded(row[low])}~{_rounded(row[high])}{unit})" for row in table.rows if row[at] is not None}
         table.columns[at].names = [found[number] for number in sorted(found, key=str)]
         for row in table.rows:
             row[at] = found.get(row[at])
-    if filled.ranges:
-        width = len(table.columns) - 2 * len(filled.ranges)
-        table.columns = table.columns[:width]
-        table.rows = [row[:width] for row in table.rows]
-        table.total = table.total and table.total[:width]
-    return table
+    width = len(table.columns) - filled.asides
+    return table.model_copy(update={
+        "columns": table.columns[:width], "rows": [row[:width] for row in table.rows],
+        "total": table.total and table.total[:width],
+    }), told
 
 
 def _rounded(value: Cell) -> str:

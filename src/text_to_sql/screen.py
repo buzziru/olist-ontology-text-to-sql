@@ -163,10 +163,11 @@ def _picture(table: Table) -> Iterator[Component]:
     한 행은 큰 숫자, 기간별은 선, 범주별은 막대다. 더하면 전체가 되는 범주가 적으면 도넛이다. 지표가 여럿인 기간별은
     지표마다 작은 추이를 더한다. 증감, 누적, 범주가 많은 몫은 폭포로, 두 차원으로 나눈 값은 히트맵으로 그린다.
     """
-    keys = _keys(table)
     if len(table.rows) == 1 and table.across is None:
-        yield _figures(table, len(keys))
+        yield _figures(table, len(_keys(table)))
         return
+    full, table = _without_fixed(table), _without_added(table)
+    keys = _keys(table)
     if table.row_count > len(table.rows) or len(table.rows) < 2:
         return
     if table.across is not None:
@@ -178,7 +179,8 @@ def _picture(table: Table) -> Iterator[Component]:
                 for column, value in zip(table.columns[1:], row[1:], strict=True)
             ]
             columns = [keys[0], across.by, across.metric]
-            yield from _paired(Table(columns=columns, rows=rows, row_count=len(rows), total=None))
+            crossed = Table(columns=columns, rows=rows, row_count=len(rows), total=None)
+            yield from _paired(crossed, crossed)
         return
     table = _without_fixed(table)
     keys = _keys(table)
@@ -200,26 +202,26 @@ def _picture(table: Table) -> Iterator[Component]:
         case [key] if table.columns[1].makes_whole and _is_in_parts(table, key, 1) and _adds_up(table, 1):
             yield _donut(table, key, 1)
         case [_]:
-            yield from _ranked(table)
+            yield from _ranked(table, full)
         case [_, _]:
-            yield from _paired(table)
+            yield from _paired(table, full)
         case _:
             return
 
 
 def _figures(table: Table, keys: int) -> Component:
-    """행 하나의 지표마다 큰 숫자와 그 행의 이름. 참, 거짓은 이름이 되지 않아 적지 않는다."""
+    """행 하나의 지표마다 큰 숫자와 그 행의 이름. 질문이 물은 값이 앞이다. 참, 거짓은 이름이 되지 않아 적지 않는다."""
     [row] = table.rows
     names = [_label(value, key) for value, key in zip(row[:keys], table.columns, strict=False)
              if not isinstance(value, bool)]
     return {"component": "StatGroup", "items": [
         {"label": " · ".join([_named(column)[0], *names]), "unit": _named(column)[1], "value": value,
          "signed": column.is_signed}
-        for column, value in zip(table.columns[keys:], row[keys:], strict=True)
+        for column, value in sorted(zip(table.columns[keys:], row[keys:], strict=True), key=lambda item: item[0].is_added)
     ]}
 
 
-def _paired(table: Table) -> Iterator[Component]:
+def _paired(table: Table, full: Table) -> Iterator[Component]:
     """차원 둘로 나눈 값. 늘 함께 나누는 두 열과, 선이나 히트맵으로 그리기에 맞지 않는 두 차원은 이름을 이은 막대다.
 
     두 차원이 모두 기간이거나 경과 기간이 있으면 잇지 않는다.
@@ -230,27 +232,34 @@ def _paired(table: Table) -> Iterator[Component]:
         if crossed or one.elapsed or other.elapsed or (one.grain in _ORDERED and other.grain in _ORDERED):
             yield from crossed
             return
-        table = table.model_copy(update={"rows": [row for row in table.rows if any(value is not None for value in row[2:])]})
-    yield from _ranked(table)
+        table, full = _without_empty(table), _without_empty(full)
+    yield from _ranked(table, full)
 
 
-def _ranked(table: Table) -> Iterator[Component]:
-    """범주별 막대. 질문이 정렬한 지표가 있으면 그 지표를, 없으면 첫 지표를 그린다. 견줄 값이나 구성이 있으면 함께 그린다."""
+def _without_empty(table: Table) -> Table:
+    return table.model_copy(update={"rows": [row for row in table.rows if any(value is not None for value in row[2:])]})
+
+
+def _ranked(table: Table, full: Table) -> Iterator[Component]:
+    """범주별 막대. 질문이 정렬한 지표가 있으면 그 지표를, 없으면 첫 지표를 그린다. 견줄 값이나 구성이 있으면 함께 그린다.
+
+    `full`은 서버가 더한 원값까지 있는 표다.
+    """
     keys = len(_keys(table))
-    own = [place for place, column in enumerate(table.columns) if place >= keys and not column.is_added]
-    lead = next((place for place in own if table.columns[place].asked), own[0])
+    lead = next((place for place, column in enumerate(table.columns) if column.asked), keys)
     metric = table.columns[lead]
     is_long = len(table.rows) > MAX_BARS and keys == 1 and _is_in_order(table.columns[0], [row[0] for row in table.rows])
     if not is_long and _is_number(table.rows, lead):
         if metric.compared is not None and all(_is_number(table.rows, place) for place in metric.compared):
             yield _side_by_side(table, lead, metric.compared)
             return
-        if metric.made_of is not None and all(_is_number(table.rows, place) for place in metric.made_of):
-            yield _within(table, lead, metric.made_of)
-            return
         stacked = _stacked(table, lead, metric.parts) if metric.parts else None
         if stacked is not None:
             yield stacked
+            return
+        ratio = _ratio_with(full, [at for at, column in enumerate(full.columns) if not column.is_added][lead])
+        if ratio is not None:
+            yield _within(full, *ratio)
             return
     yield from _bars(table, lead)
 
@@ -289,14 +298,23 @@ def _side_by_side(table: Table, lead: int, pair: tuple[int, int]) -> Component:
     }
 
 
+def _ratio_with(table: Table, lead: int) -> tuple[int, tuple[int, int]] | None:
+    """`lead` 열이 들어 있는 비율, 부분, 전체의 위치."""
+    for place, column in enumerate(table.columns):
+        if column.made_of and lead in (place, *column.made_of) and all(_is_number(table.rows, at) for at in column.made_of):
+            return place, column.made_of
+    return None
+
+
 def _within(table: Table, ratio: int, made_of: tuple[int, int]) -> Component:
-    """전체 막대 안에 부분을 겹치고, 그 옆에 둘의 비율을 그린 막대."""
+    """전체 막대 안에 부분을 겹치고, 그 옆에 둘의 비율을 그린 막대. 질문이 순서를 정하지 않았으면 전체가 큰 것부터 고른다."""
     metric, part, whole = (table.columns[place] for place in (ratio, *made_of))
-    rows, cut = _first(table.rows, ratio, metric.asked)
+    chosen = next((place for place in (ratio, *made_of) if table.columns[place].asked), made_of[1])
+    rows, cut = _first(table.rows, chosen, table.columns[chosen].asked)
     return {
         "component": "PartBars",
         "title": " · ".join(_named(column)[0] for column in (metric, part, whole)),
-        "subtitle": f"{len(table.rows)}개 가운데 {_named(metric)[0]} {cut}" if cut else "",
+        "subtitle": f"{len(table.rows)}개 가운데 {_named(table.columns[chosen])[0]} {cut}" if cut else "",
         "unit": _named(whole)[1],
         "series": [_named(column)[0] for column in (whole, part, metric)],
         "data": [
@@ -400,6 +418,30 @@ def _donut(table: Table, key: Column, place: int) -> Component:
     return {"component": "Donut", "title": _headed(metric), "unit": _named(metric)[1], "slices": slices, "total": total}
 
 
+def _without_added(table: Table) -> Table:
+    """질문에 없어 서버가 더한 원값을 뺀 표. 비율을 그리는 그림이 원값을 그리지 않게 한다."""
+    kept = [place for place, column in enumerate(table.columns) if not column.is_added]
+    if len(kept) == len(table.columns):
+        return table
+    moved = {place: at for at, place in enumerate(kept)}
+
+    def pair(column: Column) -> tuple[int, int] | None:
+        places = [moved[place] for place in column.compared or () if place in moved]
+        return (places[0], places[1]) if len(places) == 2 else None
+
+    columns = [
+        column.model_copy(update={
+            "of": moved.get(column.of) if column.of is not None else None, "compared": pair(column), "made_of": None,
+            "parts": tuple(moved[place] for place in column.parts if place in moved),
+        })
+        for column in (table.columns[place] for place in kept)
+    ]
+    return table.model_copy(update={
+        "columns": columns, "rows": [[row[place] for place in kept] for row in table.rows],
+        "total": table.total and [table.total[place] for place in kept],
+    })
+
+
 def _without_fixed(table: Table) -> Table:
     """차원이 둘 이상이면 모든 행에서 값이 같은 차원을 뺀다. 그림에서는 구분하는 것이 없다."""
     keys = len(_keys(table))
@@ -415,6 +457,7 @@ def _without_fixed(table: Table) -> Table:
         return column.model_copy(update={
             "compared": pair and (pair[0] - len(fixed), pair[1] - len(fixed)),
             "parts": tuple(place - len(fixed) for place in column.parts),
+            "made_of": column.made_of and (column.made_of[0] - len(fixed), column.made_of[1] - len(fixed)),
         })
 
     return table.model_copy(update={

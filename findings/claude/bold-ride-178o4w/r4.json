@@ -1,0 +1,18 @@
+{"task": "claude/bold-ride-178o4w", "round": 1, "commit": "398023e63d78dd8a9dff6690e785e65a66bd5021", "date": "2026-12-30",
+ "evaluator": "code-evaluator", "rubric": ".claude/rubrics/code.md",
+ "inputs": ["eval/dev.jsonl", "src/text_to_sql/compiler.py", "src/text_to_sql/conditions.py", "src/text_to_sql/dialog.py", "src/text_to_sql/folded.py", "src/text_to_sql/originals.py", "src/text_to_sql/roles.py", "src/text_to_sql/screen.py", "src/text_to_sql/service.py", "tests/test_folded.py", "tests/test_originals.py", "tests/test_roles.py", "tests/test_screen.py", "web/src/a2ui-kit/README.md", "web/src/a2ui-kit/charts.tsx", "web/src/a2ui-kit/table.tsx", "web/src/catalog/catalog.tsx"],
+ "findings": [
+  {"id": "F1", "item": "new", "severity": "must", "file": "src/text_to_sql/service.py", "line": 328, "summary": "등급이 다른 차원과 함께 쓰이면 최솟값과 최댓값이 행(등급 × 다른 차원)마다 다른데 등급 번호 하나에 마지막 행의 값을 덮어써, 모든 행의 등급 이름이 실제와 다른 범위로 나온다(기준: 등급의 범위는 실제 최솟값, 최댓값과 같다)."},
+  {"id": "F2", "item": "new", "severity": "must", "file": "src/text_to_sql/originals.py", "line": 191, "summary": "등급 범위를 재는 min/max에 IR의 filters가 걸려, 2017년 매출로 나눈 등급의 2018년 실적처럼 결과의 조건이 등급의 조건과 다르면 그 조건에 행이 있는 개체만의 범위가 등급의 범위로 나온다(기준: 실제 최솟값, 최댓값과 같다)."},
+  {"id": "F3", "item": "new", "severity": "must", "file": "src/text_to_sql/originals.py", "line": 146, "summary": "each가 있는 온톨로지 비율(월평균 지연율)은 기간마다의 비율을 평균한 값인데 분자와 분모를 따로 평균해 더하므로 분자 ÷ 분모가 비율과 다르다(기준: 분자 ÷ 분모가 비율과 같다)."},
+  {"id": "F4", "item": "new", "severity": "must", "file": "src/text_to_sql/originals.py", "line": 165, "summary": "divide의 split_by가 비어 있으면 나누어질 지표의 split_by를 분모에 넣지만 컴파일러는 빈 split_by를 결과 차원 그대로 나누므로, 보이는 분모가 실제로 나눈 값과 다르다(기준: 분자 ÷ 분모가 비율과 같다)."},
+  {"id": "F5", "item": "new", "severity": "must", "file": "src/text_to_sql/originals.py", "line": 174, "summary": "나누는 지표의 id만 같으면 부분이 전체에 든다고 보아, split_by나 each의 stat이 달라 분자가 분모의 일부가 아닌 비율도 전체 막대 안에 겹쳐 그린다(기준: 부분이 전체에 드는 비율만 겹친 막대로 그린다)."},
+  {"id": "F6", "item": "new", "severity": "must", "file": "src/text_to_sql/originals.py", "line": 115, "summary": "분자와 분모가 서로 다른 지표인 비율(배송비 ÷ 상품 매출)은 순서를 묻지 않아도 분모가 아니라 비율이 큰 순으로 놓아, 기준과 이 함수의 docstring(첫 지표가 비율이면 분모가 큰 순)에 어긋난다."},
+  {"id": "F7", "item": "new", "severity": "must", "file": "src/text_to_sql/originals.py", "line": 97, "summary": "등급 범위용 min/max 지표도 결과 행을 만들어, 조건을 건 지표를 등급과 다른 차원으로 나누면 원래 없던 값 0이나 빈 값의 행이 늘고 오름차순 limit이면 고른 행까지 바뀐다(지시문의 기준: 전부터 있던 값과 행이 그대로다)."},
+  {"id": "F8", "item": "new", "severity": "must", "file": "src/text_to_sql/folded.py", "line": 96, "summary": "_without이 나누는 지표에 집단의 조건이 걸렸는지를 지우고 비교해, 집단으로 나눈 값과 전체로 나눈 값을 같은 지표로 보고 한 열에 놓으며 조건 줄에도 그 차이가 나오지 않는다(기준: 같은 지표를 물은 결과만 접는다)."},
+  {"id": "F9", "item": "new", "severity": "should", "file": "src/text_to_sql/service.py", "line": 328, "summary": "등급에는 있지만 범위 지표(등급의 orders)로 집계할 행이 없는 조합이 있으면 최솟값이 None이라 _rounded의 assert에서 답 전체가 실패한다."},
+  {"id": "F10", "item": "new", "severity": "should", "file": "src/text_to_sql/service.py", "line": 329, "summary": "등급 이름을 번호의 글자순(key=str)으로 정렬해 10등급 이상이면 1, 10, 2 순서가 되고, 다른 차원과 나눈 히트맵과 가로세로 표가 이 순서로 나온다."},
+  {"id": "F11", "item": "new", "severity": "should", "file": "src/text_to_sql/service.py", "line": 327, "summary": "비율로 매긴 등급은 단위 이름이 '비율'이라 `1등급 (0.25~0.91비율)`로 나오고, 다른 열처럼 %로 바꾸지 않는다."},
+  {"id": "F12", "item": "R2", "severity": "should", "file": "tests/test_originals.py", "line": 122, "summary": "등급 범위 테스트가 등급 하나에 결과와 등급의 조건이 같은 IR뿐이라, 다른 차원이 함께 있거나 조건이 다른 결과에서 범위가 틀려도 잡지 못한다."},
+  {"id": "F13", "item": "R4", "severity": "should", "file": "src/text_to_sql/originals.py", "line": 24, "summary": "MAX_TITLE은 이 파일 안에서만 쓰는데 `_` 없이 적어 src/CLAUDE.md의 이름 규약에 어긋난다."}
+ ]}

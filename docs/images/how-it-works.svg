@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 300" role="img" aria-label="한국어 질문을 LLM이 IR로 옮기고, 검증기와 컴파일러가 온톨로지의 정의로 SQL을 만들어 BigQuery에서 조회한 뒤 표와 차트로 보여 주는 흐름" font-family="-apple-system, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', sans-serif">
+<defs><marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="#8a8982" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
+<rect width="900" height="300" rx="12" fill="#ffffff"/>
+<rect x="16" y="84" width="118" height="60" rx="8" fill="#f1efe8" stroke="#b4b2a9" stroke-width="0.75"/>
+<text x="75.0" y="110.0" text-anchor="middle" font-size="14" font-weight="500" fill="#2c2c2a">한국어 질문</text>
+<text x="75.0" y="129.0" text-anchor="middle" font-size="12" font-weight="400" fill="#5f5e5a">사용자가 입력</text>
+<rect x="166" y="84" width="118" height="60" rx="8" fill="#faece7" stroke="#d85a30" stroke-width="0.75"/>
+<text x="225.0" y="110.0" text-anchor="middle" font-size="14" font-weight="500" fill="#4a1b0c">LLM</text>
+<text x="225.0" y="129.0" text-anchor="middle" font-size="12" font-weight="400" fill="#993c1d">지표와 조건 선택</text>
+<rect x="316" y="84" width="118" height="60" rx="8" fill="#e1f5ee" stroke="#1d9e75" stroke-width="0.75"/>
+<text x="375.0" y="110.0" text-anchor="middle" font-size="14" font-weight="500" fill="#04342c">검증기</text>
+<text x="375.0" y="129.0" text-anchor="middle" font-size="12" font-weight="400" fill="#0f6e56">쓸 수 있는지 확인</text>
+<rect x="466" y="84" width="118" height="60" rx="8" fill="#e1f5ee" stroke="#1d9e75" stroke-width="0.75"/>
+<text x="525.0" y="110.0" text-anchor="middle" font-size="14" font-weight="500" fill="#04342c">컴파일러</text>
+<text x="525.0" y="129.0" text-anchor="middle" font-size="12" font-weight="400" fill="#0f6e56">SQL 생성</text>
+<rect x="616" y="84" width="118" height="60" rx="8" fill="#f1efe8" stroke="#b4b2a9" stroke-width="0.75"/>
+<text x="675.0" y="110.0" text-anchor="middle" font-size="14" font-weight="500" fill="#2c2c2a">BigQuery</text>
+<text x="675.0" y="129.0" text-anchor="middle" font-size="12" font-weight="400" fill="#5f5e5a">조회 실행</text>
+<rect x="766" y="84" width="118" height="60" rx="8" fill="#e1f5ee" stroke="#1d9e75" stroke-width="0.75"/>
+<text x="825.0" y="110.0" text-anchor="middle" font-size="14" font-weight="500" fill="#04342c">화면</text>
+<text x="825.0" y="129.0" text-anchor="middle" font-size="12" font-weight="400" fill="#0f6e56">표와 차트</text>
+<path d="M137 114.0H162" fill="none" stroke="#8a8982" stroke-width="1.25" marker-end="url(#a)"/>
+<path d="M287 114.0H312" fill="none" stroke="#8a8982" stroke-width="1.25" marker-end="url(#a)"/>
+<text x="300.0" y="106.0" text-anchor="middle" font-size="12" font-weight="400" fill="#6b6a64">IR</text>
+<path d="M437 114.0H462" fill="none" stroke="#8a8982" stroke-width="1.25" marker-end="url(#a)"/>
+<text x="450.0" y="106.0" text-anchor="middle" font-size="12" font-weight="400" fill="#6b6a64">IR</text>
+<path d="M587 114.0H612" fill="none" stroke="#8a8982" stroke-width="1.25" marker-end="url(#a)"/>
+<text x="600.0" y="106.0" text-anchor="middle" font-size="12" font-weight="400" fill="#6b6a64">SQL</text>
+<path d="M737 114.0H762" fill="none" stroke="#8a8982" stroke-width="1.25" marker-end="url(#a)"/>
+<text x="750.0" y="106.0" text-anchor="middle" font-size="12" font-weight="400" fill="#6b6a64">결과</text>
+<path d="M375.0 81V52Q375.0 44 367.0 44H233.0Q225.0 44 225.0 52V80" fill="none" stroke="#8a8982" stroke-width="1.25" marker-end="url(#a)"/>
+<text x="300.0" y="36" text-anchor="middle" font-size="12" font-weight="400" fill="#6b6a64">맞지 않으면 이유를 붙여 다시 요청</text>
+<rect x="166" y="206" width="418" height="62" rx="8" fill="#eeedfe" stroke="#7f77dd" stroke-width="0.75"/>
+<text x="375.0" y="233.0" text-anchor="middle" font-size="14" font-weight="500" fill="#26215c">온톨로지</text>
+<text x="375.0" y="252.0" text-anchor="middle" font-size="12" font-weight="400" fill="#534ab7">지표, 차원, 업무 규칙의 정의</text>
+<path d="M225.0 203V148" fill="none" stroke="#8a8982" stroke-width="1.25" marker-end="url(#a)"/>
+<text x="233.0" y="179.0" font-size="12" fill="#6b6a64">고를 항목</text>
+<path d="M375.0 203V148" fill="none" stroke="#8a8982" stroke-width="1.25" marker-end="url(#a)"/>
+<text x="383.0" y="179.0" font-size="12" fill="#6b6a64">확인 기준</text>
+<path d="M525.0 203V148" fill="none" stroke="#8a8982" stroke-width="1.25" marker-end="url(#a)"/>
+<text x="533.0" y="179.0" font-size="12" fill="#6b6a64">계산식과 조건</text>
+</svg>

@@ -11,6 +11,8 @@ type Item = dict[str, Any]
 
 LATE: Item = {"kind": "segment", "rule": "late_delivery"}
 IN_TIME: Item = {**LATE, "negate": True}
+AMOUNT: Item = {"id": "product_amount"}
+PER_ORDER: Item = {"type": "divide", "metric": "order_count"}
 LOW: Item = {"kind": "dimension", "dimension": {"id": "review_score"}, "op": "<=", "value": 2}
 
 
@@ -79,6 +81,10 @@ def test_conditions_are_told_once_for_each_row() -> None:
     {"metrics": [count(LATE), score(LATE)]},
     {"metrics": [count(), score()]},
     {"metrics": [count(LATE), score(LATE), count(IN_TIME, name="제때"), score(IN_TIME, name="제때 점수")], "dimensions": [{"id": "customer_state"}]},
-], ids=["지표 하나", "짝이 맞지 않음", "집단 하나", "조건 없음", "차원이 있음"])
+    {"metrics": [
+        {**AMOUNT, "filters": [LATE], "name": "a"}, {**AMOUNT, "filters": [LATE], "name": "b", "calc": [PER_ORDER]},
+        {**AMOUNT, "filters": [IN_TIME], "name": "c"}, {**AMOUNT, "filters": [IN_TIME], "name": "d", "calc": [{**PER_ORDER, "filters": [IN_TIME]}]},
+    ]},
+], ids=["지표 하나", "짝이 맞지 않음", "집단 하나", "조건 없음", "차원이 있음", "나눌 지표의 조건이 다름"])
 def test_other_results_stay_as_they_are(raw: Item) -> None:
     assert folded(IR.model_validate(raw), (), LOADED) is None

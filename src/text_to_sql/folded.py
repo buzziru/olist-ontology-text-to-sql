@@ -61,7 +61,10 @@ def _rows(metrics: Sequence[MetricRef], groups: Sequence[list[Filter]]) -> tuple
         if len(fits) != 1:
             return ()
         found[fits[0]].append(place)
-    measures = [[_without(metrics[place], group) for place in places] for places, group in zip(found, groups, strict=True)]
+    measures = [
+        [(_without(metrics[place], group), _divided_within(metrics[place], group)) for place in places]
+        for places, group in zip(found, groups, strict=True)
+    ]
     first = measures[0]
     if len(groups) < 2 or len(first) < 2 or any(len(one) != len(first) or any(item not in one for item in first) for one in measures):
         return ()
@@ -100,6 +103,11 @@ def _without(metric: MetricRef, group: list[Filter]) -> MetricRef:
     ]
     filters = [one for one in metric.filters if one not in group]
     return metric.model_copy(update={"filters": filters, "calc": calc, "name": None, "display": None, "hidden": False})
+
+
+def _divided_within(metric: MetricRef, group: list[Filter]) -> list[bool]:
+    """나눌 지표마다, 그 지표도 `group`의 조건에 든 것만 셌는지."""
+    return [_holds(one.filters, group) for one in metric.calc if isinstance(one, Divide)]
 
 
 def _holds(filters: list[Filter], group: list[Filter]) -> bool:

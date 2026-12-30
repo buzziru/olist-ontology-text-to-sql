@@ -6,6 +6,7 @@ from text_to_sql.ir import (
     Change,
     DimensionRef,
     Divide,
+    EntityDimension,
     EntityMetric,
     MetricRef,
     Rank,
@@ -99,13 +100,13 @@ def _counted_concept(metric: BaseMetric, ontology: Ontology) -> str:
 
 def _aggregate_unit(value: ValueAggregate | ValueDivisor, ontology: Ontology) -> Unit:
     if isinstance(value.of, EntityMetric):
-        return _entity_unit(value.of, ontology)
+        return entity_unit(value.of, ontology)
     if value.aggregate == "count_distinct":
         return Unit("개", value.of.id)
     return _value_unit(value.of, ontology)
 
 
-def _entity_unit(entity: EntityMetric, ontology: Ontology) -> Unit:
+def entity_unit(entity: EntityMetric | EntityDimension, ontology: Ontology) -> Unit:
     unit = _operand_unit(entity.metric, ontology)
     return unit.divided_by(_operand_unit(entity.divide.metric, ontology)) if entity.divide else unit
 

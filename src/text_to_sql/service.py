@@ -31,6 +31,7 @@ from text_to_sql.originals import Filled, compiled_with, with_originals
 from text_to_sql.response import RESPONSE, Answer, Clarification, GlossaryTerm, Rejection, Response, response_problems
 from text_to_sql.roles import Role, compared_with, has_mean, is_change, is_signed, parts_of, role_of
 from text_to_sql.signed import InvalidDialog, Said, read_signed, sign
+from text_to_sql.units import entity_unit
 from text_to_sql.values import Grain
 
 MAX_TURNS = 5
@@ -57,7 +58,7 @@ class Column(BaseModel):
     값이고, `is_change`면 그 값이 비교 기간보다 늘거나 준 양이다. `is_signed`는
     증감률까지 넣어, 부호가 늘고 준 것을 나타낸다는 뜻이다. `has_mean`이면 행끼리 평균한 값도 뜻이 있다.
     `asked`는 질문이 결과를 이 열로 정렬한 방향이다. `compared`는 나란히 견줄 두 값의 위치이고 뒤의 것이 기준이다.
-    `parts`는 이 열과 더하면 전체가 되는 열들의 위치다. `is_added`면 질문에 없어 서버가 더한 원값이다. `made_of`는 비율인
+    `parts`는 이 열과 더하면 전체가 되는 열들의 위치다. `is_added`면 질문에 없어 서버가 더한 분자나 분모다. `made_of`는 비율인
     이 열의 분자와 분모의 위치이고, 분자가 분모의 일부일 때만 있다.
     `zero_within`이 있으면 결과에 없는 차원 조합의 값은 0이다. 다만 여기 적힌 위치의 차원값이 같아
     분모를 함께 쓰는 행에 값이 하나도 없으면 빈 값이다.
@@ -240,9 +241,7 @@ class Service:
             case Answer():
                 filled = with_originals(response.ir, self.ontology)
                 compiled = compiled_with(filled, response.ir, self.ontology)
-                table, conditions, told = finished(
-                    table_of(compiled, self._run(compiled.sql()), filled.ir, self.ontology), filled, compiled, self.ontology
-                )
+                table, conditions, told = finished(self._run(compiled.sql()), filled, compiled, self.ontology)
                 cut = f"결과가 {table.row_count:,}행이라 앞의 {MAX_ROWS:,}행만 보인다."
                 return Answered(
                     dialog=dialog,
@@ -302,11 +301,16 @@ def table_of(compiled: Compiled, found: Sequence[tuple[object, ...]], ir: IR, on
     )
 
 
-def finished(table: Table, filled: Filled, compiled: Compiled, ontology: Ontology) -> tuple[Table, list[str], list[str]]:
-    """원값을 더한 IR의 표에서 원값의 자리를 표시하고 등급 번호를 값의 범위가 붙은 이름으로 바꾼 표, 조건, 모든 행에 같은
-    분모를 알리는 말. 합계 행이 있으면 거기에 이미 나온다. 대상마다 같은 지표를
-    한 행에 늘어놓은 결과는 대상을 행으로 접는다.
+def finished(
+    fetched: Sequence[tuple[object, ...]], filled: Filled, compiled: Compiled, ontology: Ontology
+) -> tuple[Table, list[str], list[str]]:
+    """`compiled_with`의 SQL로 조회한 행으로 만든, 화면에 보일 표와 조건, 모든 행에 같은 분모를 알리는 말.
+
+    더한 분자와 분모의 자리를 표시하고, 등급 번호를 값의 범위가 붙은 이름으로 바꾼다. 합계 행이 있으면 분모가 거기에
+    이미 나오므로 알리지 않는다. 대상마다 같은 지표를 한 행에 늘어놓은 결과는 대상을 행으로 접는다.
     """
+    rows, ranges = filled.split(fetched)
+    table = table_of(compiled, rows, filled.ir, ontology)
     told: list[str] = []
     places = {name: place for place, name in enumerate(compiled.columns)}
     for name in filled.added:
@@ -320,15 +324,16 @@ def finished(table: Table, filled: Filled, compiled: Compiled, ontology: Ontolog
             if value is not None:
                 title = table.columns[places[parts.part]].title.partition("(단위: ")[0]
                 told.append(f"전체 {title}: {_rounded(value)}{compiled.units[at - compiled.dimensions].name}")
-    for grade, ends in filled.ranges.items():
-        at, low, high = places[grade], places[ends[0]], places[ends[1]]
-        if all(row[low] == row[high] for row in table.rows):
+    for grade in filled.ranges:
+        ends, at, unit = ranges.get(grade.ref, {}), places[grade.ref], entity_unit(grade, ontology)
+        if all(low == high for low, high in ends.values()):
             continue
-        unit = compiled.units[low - compiled.dimensions].name
-        found = {row[at]: f"{row[at]}등급 ({_rounded(row[low])}~{_rounded(row[high])}{unit})" for row in table.rows if row[at] is not None}
-        table.columns[at].names = [found[number] for number in sorted(found, key=str)]
+        times, sign = (100, "%") if unit.is_ratio else (1, unit.name)
+        names = {number: f"{number}등급 ({_rounded(low * times)}~{_rounded(high * times)}{sign})" for number, (low, high) in ends.items()}
+        shown = {row[at] for row in table.rows}
+        table.columns[at].names = [names[number] for number in sorted(names) if number in shown]
         for row in table.rows:
-            row[at] = found.get(row[at])
+            row[at] = names.get(number) if isinstance(number := row[at], int) else number
     width = len(table.columns) - filled.asides
     table = table.model_copy(update={
         "columns": table.columns[:width], "rows": [row[:width] for row in table.rows],

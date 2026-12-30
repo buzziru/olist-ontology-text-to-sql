@@ -1,27 +1,28 @@
-"""비율의 분자와 분모, 등급의 값 범위를 IR에 더한다. 한 번의 조회로 함께 받으려는 것이다."""
+"""비율의 분자와 분모, 등급마다의 값 범위를 LLM이 적은 IR의 조회에 더한다."""
 
-from collections.abc import Iterator, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass, replace
 
+from sqlglot import exp
+
+from text_to_sql.aggregate import grade_ends
 from text_to_sql.compiler import Compiled, compile_ir
 from text_to_sql.conditions import entity_name, titles_of
 from text_to_sql.ir import (
     IR,
     Divide,
     EntityDimension,
-    EntityMetric,
     MetricRef,
     PairDimension,
     ResultMetric,
     Share,
     Step,
-    ValueAggregate,
 )
-from text_to_sql.ontology import Ontology, RatioMetric
-from text_to_sql.units import unit_of
+from text_to_sql.ontology import BaseMetric, Ontology, RatioMetric
+from text_to_sql.units import metric_unit, unit_of
 from text_to_sql.validate import Problems, validate
 
-MAX_TITLE = 30
+_MAX_TITLE = 30
 
 
 @dataclass(frozen=True)
@@ -41,21 +42,32 @@ class Parts:
 
 @dataclass(frozen=True)
 class Filled:
-    """원값을 더한 IR. `added`는 LLM이 결과로 내지 않은 지표의 이름이다. `ranges`는 등급 차원마다 가장 작은 값과 큰 값을
-    낸 지표의 이름이다. `asides`개의 지표는 맨 뒤에 있고 표의 열이 되지 않는다.
+    """분자와 분모를 더한 IR. `added`는 LLM이 결과로 내지 않은 지표의 이름이다. `ranges`는 값의 범위를 함께 구할 등급
+    차원이다. `asides`개의 지표는 맨 뒤에 있고 표의 열이 되지 않는다.
     """
 
     ir: IR
     added: frozenset[str]
     parts: tuple[Parts, ...]
-    ranges: dict[str, tuple[str, str]]
+    ranges: tuple[EntityDimension, ...]
     asides: int
+
+    def split(self, rows: Sequence[tuple[object, ...]]) -> tuple[list[tuple[object, ...]], dict[str, dict[int, tuple[float, float]]]]:
+        """조회한 행을 결과의 행과, 등급 차원마다 번호로 찾는 가장 작은 값과 큰 값으로 나눈다."""
+        width = len(self.ranges)
+        if not width or not rows:
+            return [*rows], {}
+        ends: dict[str, dict[int, tuple[float, float]]] = {}
+        for ref, text in zip(self.ranges, rows[0][-width:], strict=True):
+            grades = [item.split() for item in str(text or "").split(",") if item]
+            ends[ref.ref] = {int(number): (float(low), float(high)) for number, low, high in grades}
+        return [row[:-width] for row in rows], ends
 
 
 def with_originals(ir: IR, ontology: Ontology) -> Filled:
-    """검증을 통과한 IR에 원값을 더한다. 열로 펼치는 결과에는 더하지 않고, 더하면 검증에 걸리는 것은 뺀다."""
+    """검증을 통과한 IR에 분자와 분모를 더한다. 열로 펼치는 결과에는 더하지 않고, 더하면 검증에 걸리는 것은 뺀다."""
     if ir.spread is not None:
-        return Filled(ir, frozenset(), (), {}, 0)
+        return Filled(ir, frozenset(), (), (), 0)
     filled, added, parts, asides = ir, set[str](), list[Parts](), list[ResultMetric]()
     for metric in ir.shown_metrics:
         operands = _operands(metric, ir, ontology)
@@ -88,14 +100,10 @@ def with_originals(ir: IR, ontology: Ontology) -> Filled:
         shown = {item.ref for item in filled.shown_metrics}
         added |= {item.ref for item in tried.shown_metrics} - shown
         filled = tried
-        parts.append(Parts(metric.ref, names["part"], names.get("whole"), _is_within(metric, ontology), is_same))
-    ranges: dict[str, tuple[str, str]] = {}
-    for dimension in ir.dimensions:
-        if isinstance(dimension, EntityDimension) and dimension.ntile is not None and not dimension.labels:
-            ends = [*_ends(dimension, [*filled.metrics, *asides], ir)]
-            if _is_valid(filled.model_copy(update={"metrics": [*filled.metrics, *asides, *ends]}), ontology):
-                asides += ends
-                ranges[dimension.ref] = ends[0].ref, ends[1].ref
+        parts.append(Parts(metric.ref, names["part"], names.get("whole"), _is_within(part, whole, ontology), is_same))
+    ranges = tuple(
+        ref for ref in ir.dimensions if isinstance(ref, EntityDimension) and ref.ntile is not None and not ref.labels
+    )
     filled = filled.model_copy(update={"metrics": [*filled.metrics, *asides]})
     return Filled(filled, frozenset(added), tuple(parts), ranges, len(asides))
 
@@ -105,17 +113,20 @@ def _is_valid(ir: IR, ontology: Ontology) -> bool:
 
 
 def compiled_with(filled: Filled, ir: IR, ontology: Ontology) -> Compiled:
-    """원값을 더한 IR의 SQL. 기준과 조건, 안내는 LLM이 적은 `ir`의 것이다.
+    """분자와 분모를 더한 IR의 SQL. 기준과 조건, 안내는 LLM이 적은 `ir`의 것이다. 등급의 값 범위는 `ranges`의
+    차례대로 마지막 열들에 있고 `columns`에는 없다.
 
-    질문이 순서를 정하지 않은 행은 첫 지표가 큰 순이다. 첫 지표가 비율이면 분모가 큰 순이다. 비율이 큰 순이면
-    분모가 아주 작은 행이 앞에 온다.
+    질문이 순서를 정하지 않은 행은 첫 지표가 큰 순이다. 첫 지표가 행마다 분모가 다른 비율이면 분모가 큰 순이다.
+    비율이 큰 순이면 분모가 아주 작은 행이 앞에 온다.
     """
     own, whole = compile_ir(ir, ontology), compile_ir(filled.ir, ontology)
     first = ir.shown_metrics[0].ref
-    of_first = next((parts for parts in filled.parts if parts.ratio == first and parts.is_within and not parts.is_same), None)
-    leads = of_first.whole if of_first and of_first.whole else first
+    of_first = next((parts.whole for parts in filled.parts if parts.ratio == first), None)
+    denominator = next((item for item in filled.ir.shown_metrics if item.ref == of_first), None)
+    leads = denominator.ref if denominator is not None and denominator.split(ir.dimensions) else first
+    ends = [exp.alias_(grade_ends(ref, ontology).subquery(), f"__ends_{place}") for place, ref in enumerate(filled.ranges)]
     return replace(
-        whole, basis=own.basis, conditions=own.conditions, notes=own.notes, without_values=own.without_values,
+        whole, query=whole.query.select(*ends), basis=own.basis, conditions=own.conditions, notes=own.notes, without_values=own.without_values,
         left_out=own.left_out, leads=[item.ref for item in filled.ir.shown_metrics].index(leads),
     )
 
@@ -130,7 +141,7 @@ def _title(metric: MetricRef, ratio: ResultMetric, ir: IR, ontology: Ontology, *
     title = titled({"top": None})
     if metric.top:
         title = f"상위 {entity_name(metric.top.per, ontology)} {metric.top.n}개의 {title}"
-    if len(title) <= MAX_TITLE:
+    if len(title) <= _MAX_TITLE:
         return title
     of = f"{titles_of(ir, ontology)[ratio.ref]}의 {'분모' if is_whole else '분자'}"
     return f"{titled({'top': None, 'filters': [], 'each': None})} ({of})"
@@ -145,7 +156,7 @@ def _operands(metric: ResultMetric, ir: IR, ontology: Ontology) -> tuple[MetricR
         return None
     plain = metric.model_copy(update={"name": None, "display": None, "calc": []})
     match metric.calc:
-        case [] if isinstance(item := ontology.metrics[metric.id], RatioMetric):
+        case [] if metric.each is None and isinstance(item := ontology.metrics[metric.id], RatioMetric):
             part, whole = (
                 plain.model_copy(update={
                     "id": id_,
@@ -162,33 +173,34 @@ def _operands(metric: ResultMetric, ir: IR, ontology: Ontology) -> tuple[MetricR
         case [Divide(metric=str() as id_) as by]:
             return plain, plain.model_copy(update={
                 "id": id_, "orders": by.orders, "params": by.params, "filters": by.filters, "each": by.each,
-                "top": by.top, "split_by": by.split_by or plain.split_by,
+                "top": by.top, "split_by": by.split_by,
             })
         case _:
             return None
 
 
-def _is_within(metric: ResultMetric, ontology: Ontology) -> bool:
-    match metric.calc:
-        case [Divide(metric=str() as id_)]:
-            return isinstance(metric, MetricRef) and id_ == metric.id
-        case _:
-            return True
+def _is_within(part: MetricRef, whole: MetricRef | None, ontology: Ontology) -> bool:
+    """분자가 분모로 센 것의 일부인지. 단위가 남지 않는 온톨로지 비율은 분자가 분모의 일부로 정의돼 있다."""
+    if whole is None or part.each or whole.each:
+        return False
+    item = ontology.metrics[part.id]
+    is_defined = any(
+        isinstance(ratio, RatioMetric) and (ratio.numerator, ratio.denominator) == (part.id, whole.id)
+        and metric_unit(ratio.id, ontology).is_ratio
+        for ratio in ontology.metrics.values()
+    )
+    is_same = part.id == whole.id and part.params == whole.params
+    return (
+        (is_defined or is_same) and isinstance(item, BaseMetric) and item.aggregation.adds_up
+        and whole.top in (None, part.top) and whole.orders in (part.orders, "all")
+        and all(one in part.filters for one in whole.filters)
+        and all(target is None or target == part.split_by.get(ref) for ref, target in whole.split_by.items())
+        and all(ref in whole.split_by for ref in part.split_by)
+    )
 
 
 def _measures(metric: ResultMetric) -> ResultMetric:
     return metric.model_copy(update={"name": None, "display": None, "hidden": False})
-
-
-def _ends(grade: EntityDimension, metrics: Sequence[ResultMetric], ir: IR) -> Iterator[ValueAggregate]:
-    """등급을 매긴 값의 최솟값과 최댓값. 등급에 쓴 조건 가운데 개체를 고른 것은 결과의 행을 이미 골랐으므로 뺀다."""
-    value = EntityMetric(
-        orders=grade.orders, metric=grade.metric, params=grade.params, minus=grade.minus, divide=grade.divide,
-        filters=[item for item in grade.filters if item.kind != "metric"],
-    )
-    for aggregate in ("min", "max"):
-        name = _untaken(f"{grade.ref}_{aggregate}", metrics, ir)
-        yield ValueAggregate(orders=grade.orders, aggregate=aggregate, per=grade.per, of=value, name=name)
 
 
 def _untaken(name: str, metrics: Sequence[ResultMetric], ir: IR) -> str:

@@ -105,7 +105,7 @@ def _dimension_title(ref: Dimension, ontology: Ontology) -> str:
             return _dimension(ref, ontology) + (" 구간" if ref.bins else "")
         case EntityDimension():
             made = " 구간" if ref.bins or ref.top_percent else " 등급" if ref.ntile or ref.cumulative_share else ""
-            return f"{entity_name(ref.per, ontology)}별 {_perentity_name(ref, ontology)[0]}{made}"
+            return f"{entity_name(ref.per, ontology)}별 {_per_entity(ref, ontology)[0]}{made}"
         case SecondOfPair():
             return f"{label_of(ontology.dimensions[ref.pair])} 2"
         case PairDimension():
@@ -115,7 +115,7 @@ def _dimension_title(ref: Dimension, ontology: Ontology) -> str:
 def _value_title(metric: ValueAggregate, ontology: Ontology) -> str:
     if not isinstance(metric.of, EntityMetric):
         return measured_title(metric, ontology)
-    value, _ = _perentity_name(metric.of, ontology)
+    value, _ = _per_entity(metric.of, ontology)
     return f"{entity_name(metric.per, ontology)}마다 구한 {value}의 {metric.summary}"
 
 
@@ -245,7 +245,7 @@ def _column_conditions(ir: IR, titles: dict[str, str], ontology: Ontology) -> It
                 column = title if role is None else f"{title} 계산에서 {role} 값"
                 found.append(f"{column}: 행마다 값이 큰 {entity_name(measure.top.per, ontology)} {measure.top.n}개만 더함")
         if isinstance(metric, ValueAggregate) and isinstance(metric.of, EntityMetric):
-            value, inside = _perentity_name(metric.of, ontology)
+            value, inside = _per_entity(metric.of, ontology)
             entity = entity_name(metric.per, ontology)
             inside.append("집계할 행이 없으면 뺌")
             found.append(f"{title}: {entity}마다 구한 {value}의 {metric.summary}{_in_brackets(inside)}")
@@ -281,7 +281,7 @@ def _periods_compared(ir: IR, titles: dict[str, str], ontology: Ontology) -> lis
 
 def _entity_group(ref: EntityDimension, titles: dict[str, str], ontology: Ontology) -> str:
     entity = entity_name(ref.per, ontology)
-    metric, inside = _perentity_name(ref, ontology)
+    metric, inside = _per_entity(ref, ontology)
     group = f"{entity}별 {metric}"
     if ref.cumulative_share is not None:
         edges = ", ".join(f"{edge:g}%" for edge in ref.cumulative_share)
@@ -348,12 +348,12 @@ def filter_text(item: Filter, ontology: Ontology) -> str:
 
 
 def _metric_filter(item: MetricFilter, ontology: Ontology) -> str:
-    value, inside = _perentity_name(item, ontology)
+    value, inside = _per_entity(item, ontology)
     compared = _compared(item.op, item.value, None, ontology)
     return f"{entity_name(item.per, ontology)}마다 {value}: {compared}{_in_brackets(inside)}"
 
 
-def _perentity_name(item: PerEntity, ontology: Ontology) -> tuple[str, list[str]]:
+def _per_entity(item: PerEntity, ontology: Ontology) -> tuple[str, list[str]]:
     """개체마다 구한 값의 이름과 그 집계에 걸린 조건."""
     value = measured_title(item.metric, ontology)
     inside = [*(filter_text(nested, ontology) for nested in item.filters), *_params(item.params), *_orders(item.orders)]

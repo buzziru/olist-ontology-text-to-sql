@@ -244,7 +244,7 @@ def _without_empty(table: Table) -> Table:
 def _ranked(table: Table, full: Table) -> Iterator[Component]:
     """범주별 막대. 질문이 정렬한 지표가 있으면 그 지표를, 없으면 첫 지표를 그린다. 견줄 값이나 구성이 있으면 함께 그린다.
 
-    `full`은 서버가 더한 원값까지 있는 표다.
+    `full`은 서버가 더한 분자와 분모까지 있는 표다.
     """
     keys = len(_keys(table))
     lead = next((place for place, column in enumerate(table.columns) if column.asked), keys)
@@ -420,7 +420,7 @@ def _donut(table: Table, key: Column, place: int) -> Component:
 
 
 def _without_added(table: Table) -> Table:
-    """질문에 없어 서버가 더한 원값을 뺀 표. 비율을 그리는 그림이 원값을 그리지 않게 한다."""
+    """질문에 없어 서버가 더한 분자와 분모를 뺀 표. 비율을 그리는 그림이 그 둘을 그리지 않게 한다."""
     kept = [place for place, column in enumerate(table.columns) if not column.is_added]
     if len(kept) == len(table.columns):
         return table

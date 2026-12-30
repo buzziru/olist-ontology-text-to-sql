@@ -9,7 +9,7 @@ from text_to_sql.dialog import turn_of
 from text_to_sql.ir import IR
 from text_to_sql.originals import compiled_with, with_originals
 from text_to_sql.response import Answer
-from text_to_sql.service import Table, finished, table_of
+from text_to_sql.service import Table, finished
 from text_to_sql.validate import Problems, validate
 
 type Item = dict[str, Any]
@@ -41,7 +41,7 @@ def answered(raw: Item) -> tuple[Table, list[str]]:
     filled = with_originals(ir, LOADED)
     compiled = compiled_with(filled, ir, LOADED)
     with duckdb.connect(str(DB_PATH), read_only=True) as con:
-        table, _, told = finished(table_of(compiled, con.execute(compiled.sql()).fetchall(), filled.ir, LOADED), filled, compiled, LOADED)
+        table, _, told = finished(con.execute(compiled.sql()).fetchall(), filled, compiled, LOADED)
     return table, told
 
 

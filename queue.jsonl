@@ -1122,3 +1122,9 @@
 {"kind":"round","date":"2026-12-30","at":"2026-12-30T04:29:37.117Z","task":"feat/bigquery-server","n":1,"counts":[2,4]}
 {"kind":"round","date":"2026-12-30","at":"2026-12-30T04:33:48.748Z","task":"feat/bigquery-server","n":2,"counts":[0,0]}
 {"kind":"pr","date":"2026-12-30","at":"2026-12-30T04:34:25.444Z","task":"feat/bigquery-server","harness":false}
+{"kind":"round","date":"2026-12-31","at":"2026-12-31T02:10:13.916Z","task":"feat/originals-for-every-calc","n":1,"counts":[5,3]}
+{"kind":"round","date":"2026-12-31","at":"2026-12-31T02:22:53.896Z","task":"feat/originals-for-every-calc","n":2,"counts":[1,0]}
+{"kind":"round","date":"2026-12-31","at":"2026-12-31T02:28:11.029Z","task":"feat/originals-for-every-calc","n":3,"counts":[0,1]}
+{"kind":"pr","date":"2026-12-31","at":"2026-12-31T02:28:35.145Z","task":"feat/originals-for-every-calc","harness":false}
+{"kind":"round","date":"2026-12-31","at":"2026-12-31T02:47:24.620Z","task":"docs/close-at-bigquery","n":1,"counts":[0,0]}
+{"kind":"pr","date":"2026-12-31","at":"2026-12-31T02:49:37.240Z","task":"docs/close-at-bigquery","harness":false}

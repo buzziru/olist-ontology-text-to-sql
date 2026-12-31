@@ -1,0 +1,4 @@
+{"task": "docs/close-at-bigquery", "round": 1, "commit": "3f83c1a66c21be12d7869a7c6e7c418a290f78b7", "date": "2026-12-31",
+ "evaluator": "code-evaluator", "rubric": ".claude/rubrics/code.md",
+ "inputs": ["scripts/bigquery_matched.txt", "scripts/redraw_examples.py", "scripts/save_examples.py", "src/text_to_sql/conditions.py", "src/text_to_sql/folded.py", "src/text_to_sql/originals.py", "src/text_to_sql/service.py", "tests/test_api.py", "tests/test_originals.py", "tests/test_saved_examples.py", "web/src/examples/saved.json"],
+ "findings": []}

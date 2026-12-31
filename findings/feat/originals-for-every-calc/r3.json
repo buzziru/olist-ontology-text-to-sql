@@ -1,0 +1,6 @@
+{"task": "feat/originals-for-every-calc", "round": 3, "commit": "7a6b10bd5ef0c8cfafe7639ace40b4aa8b60750b", "date": "2026-12-31",
+ "evaluator": "code-evaluator", "rubric": ".claude/rubrics/code.md",
+ "inputs": ["src/text_to_sql/originals.py", "tests/test_originals.py"],
+ "findings": [
+  {"id": "F1", "item": "new", "severity": "should", "file": "src/text_to_sql/originals.py", "line": 518, "summary": "개체 안의 행을 고르는 조건을 목록 그대로 견주어, 같은 조건을 다른 순서로 적으면 기준이 표에서 빠진다: '2018년에 상파울루주 고객에게 판 주문이 50건 이상인 판매자별 평균 리뷰 점수'(재계약할 판매자를 고르는 질문)에서 IR의 filters가 [기간, 고객 주, 지표 조건]이고 지표 조건의 filters가 [고객 주, 기간]이면 같은 행을 셌는데도 주문 수가 나오지 않는다. LLM이 실제로 순서를 바꿔 적는지는 확인하지 못해 should로 둔다."}
+ ]}

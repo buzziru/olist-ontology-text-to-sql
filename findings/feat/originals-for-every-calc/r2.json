@@ -1,0 +1,6 @@
+{"task": "feat/originals-for-every-calc", "round": 2, "commit": "d25c089e5119843415b1aec4b46fdff2458aaec6", "date": "2026-12-31",
+ "evaluator": "code-evaluator", "rubric": ".claude/rubrics/code.md",
+ "inputs": ["scripts/bigquery_matched.txt", "src/text_to_sql/compiler.py", "src/text_to_sql/originals.py", "src/text_to_sql/screen.py", "src/text_to_sql/service.py", "src/text_to_sql/validate.py", "tests/test_originals.py", "tests/test_originals_neighbors.py", "web/src/a2ui-kit/charts.tsx", "web/src/a2ui-kit/ratings.tsx", "web/src/catalog/catalog.tsx"],
+ "findings": [
+  {"id": "F1", "item": "new", "severity": "must", "file": "src/text_to_sql/originals.py", "line": 484, "summary": "기준 '결과의 차원인 대상에 건 지표 조건이 표에 있다'에 어긋난다: condition.filters가 결과의 나머지 조건 전체와 똑같아야만 기준을 더해, 같은 대상에 건 다른 조건이 하나만 있어도 빠진다. '재계약할 판매자를 고르려고 하니 주문이 100건 이상이고 주문당 상품 매출이 200헤알을 넘는 판매자별 평균 리뷰 점수'(dimensions seller, per seller인 metric 조건 둘, 각 filters는 비어 있음)는 rest에 서로의 조건이 남아 주문 수와 주문당 매출이 둘 다 표에 없고, '상파울루주 판매자 가운데 주문당 매출이 500헤알을 넘는 판매자별 평균 리뷰 점수'(filters seller_state=SP와 metric 조건)도 같다. 이런 조건은 남은 판매자의 값을 바꾸지 않으므로 열로 적을 수 있다."}
+ ]}

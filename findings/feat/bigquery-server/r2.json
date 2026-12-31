@@ -1,0 +1,4 @@
+{"task": "feat/bigquery-server", "round": 2, "commit": "3594e2e241207e57b94483e98a28a9dd463ae8ff", "date": "2026-12-30",
+ "evaluator": "code-evaluator", "rubric": ".claude/rubrics/code.md",
+ "inputs": ["src/text_to_sql/bigquery_database.py", "src/text_to_sql/upload.py", "tests/test_bigquery_database.py", "tests/test_upload.py"],
+ "findings": []}

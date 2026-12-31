@@ -13,14 +13,15 @@ import duckdb
 from pydantic import BaseModel, Field
 
 from text_to_sql.adds_up import makes_whole
-from text_to_sql.aggregate import DIALECT, ordered_names
+from text_to_sql.aggregate import ordered_names
 from text_to_sql.ask import Reply, ask
-from text_to_sql.catalog import dimension_values, system_prompt
+from text_to_sql.bigquery_sql import sql_for
+from text_to_sql.catalog import Values, dimension_values, system_prompt
 from text_to_sql.compiler import Compiled
 from text_to_sql.deadline import ends_within, seconds_left
 from text_to_sql.dialog import Turn, resolve_response, turn_of
 from text_to_sql.display import display_name
-from text_to_sql.execute import fetch_within
+from text_to_sql.execute import Database, DuckDatabase, OverBudget, QueryFailed, TooSlow
 from text_to_sql.folded import Folded, folded
 from text_to_sql.grouped import grouped_names
 from text_to_sql.ir import IR, DimensionRef
@@ -36,9 +37,13 @@ from text_to_sql.values import Grain
 
 MAX_TURNS = 5
 MAX_ROWS = 1000
-MAX_SECONDS = 10
+MAX_SECONDS = 15
 ANSWER_SECONDS = 90
 LATER = "지금은 답을 받지 못했습니다. 잠시 뒤에 다시 물어봐 주세요."
+OVER_BUDGET = {
+    "query": "이 질문은 읽을 데이터가 너무 많아 조회하지 않았습니다. 기간이나 조건을 좁혀 물어봐 주세요.",
+    "daily": "오늘 쓸 수 있는 조회량을 모두 썼습니다. 예시 질문은 계속 볼 수 있습니다.",
+}
 NOT_RUN = "이 질문은 조회하지 못했습니다. 다르게 물어봐 주세요."
 
 type Cell = str | int | float | bool | None
@@ -143,7 +148,7 @@ class Rejected(_Reply):
     reason: str
 
 
-type Cause = Literal["no_ir", "llm", "slow", "sql", "bug", "dialog"]
+type Cause = Literal["no_ir", "llm", "slow", "budget", "sql", "bug", "dialog"]
 
 
 class Failed(BaseModel):
@@ -168,15 +173,16 @@ class Handled:
 
 @dataclass
 class Service:
-    """`con`은 읽기 전용이고 `enable_external_access`를 끈 연결이어야 한다."""
+    """`values`는 LLM에 알려 줄 차원의 값이다."""
 
-    con: duckdb.DuckDBPyConnection
+    db: Database
     ontology: Ontology
     llm: LLM
     key: bytes
+    values: Values
 
     def __post_init__(self) -> None:
-        self._system = system_prompt(self.ontology, dimension_values(self.con, self.ontology))
+        self._system = system_prompt(self.ontology, self.values)
 
     def react(self, question: str, dialog: str | None) -> Handled:
         """`dialog`는 앞 답에 든 것이다. `ANSWER_SECONDS`초 안에 답이나 실패 안내를 낸다."""
@@ -205,12 +211,15 @@ class Service:
         except (StoppedEarly, APIFailed):
             _log.exception("LLM의 답을 받지 못함")
             return failed("llm", LATER)
-        except duckdb.InterruptException:
+        except TooSlow:
             if seconds_left() <= 0:
                 return failed("slow", LATER)
             return failed(
                 "slow", f"조회가 {MAX_SECONDS}초 안에 끝나지 않아 멈췄습니다. 기간이나 조건을 좁혀 물어봐 주세요.")
-        except duckdb.Error:
+        except OverBudget as error:
+            _log.exception("조회량의 상한을 넘음")
+            return failed("budget", OVER_BUDGET[error.limit])
+        except QueryFailed:
             _log.exception("SQL을 실행하지 못함")
             return failed("sql", NOT_RUN)
         except Exception:
@@ -227,29 +236,31 @@ class Service:
             if problems or response_problems(response, self.ontology):
                 raise InvalidDialog("지금 온톨로지와 맞지 않는 응답이 있다")
             try:
-                turns.append(turn_of(item.question, item.text, response, self._run, self.ontology))
+                turns.append(turn_of(item.question, item.text, response, self._run, self.ontology, self.db.dialect))
+            except OverBudget:
+                raise
             except Exception as error:
                 _log.exception("앞 답을 다시 조회하지 못함")
                 raise InvalidDialog("앞 답을 다시 조회하지 못했다") from error
         return turns
 
     def _run(self, sql: str) -> list[tuple[object, ...]]:
-        with self.con.cursor() as cursor:
-            if (left := seconds_left()) <= 0:
-                raise duckdb.InterruptException("정한 시간이 지났다")
-            return fetch_within(cursor, sql, min(MAX_SECONDS, left))
+        if (left := seconds_left()) <= 0:
+            raise TooSlow("정한 시간이 지났다")
+        return self.db.fetch(sql, min(MAX_SECONDS, left))
 
     def _shown(self, reply: Reply[Response], response: Response, dialog: str | None) -> Reaction:
         match response:
             case Answer():
                 filled = with_originals(response.ir, self.ontology)
                 compiled = compiled_with(filled, response.ir, self.ontology)
-                table, conditions, told = finished(self._run(compiled.sql()), filled, compiled, self.ontology)
+                sql = compiled.sql(self.db.dialect)
+                table, conditions, told = finished(self._run(sql), filled, compiled, self.ontology)
                 cut = f"결과가 {table.row_count:,}행이라 앞의 {MAX_ROWS:,}행만 보인다."
                 return Answered(
                     dialog=dialog,
                     ir=json.loads(reply.text)["ir"],
-                    sql=compiled.sql(),
+                    sql=sql,
                     table=table,
                     basis=compiled.basis,
                     conditions=conditions,
@@ -263,10 +274,10 @@ class Service:
     def _captions(self, compiled: Compiled) -> Iterator[str]:
         """값이 비어 뺀 대상과 가짓수에 넣지 않은 빈 값의 안내. 수가 0이면 내지 않는다."""
         for item in compiled.left_out:
-            if count := self._count(item.query.sql(dialect=DIALECT)):
+            if count := self._count(sql_for(item.query, self.db.dialect)):
                 yield f"{item.column}: {item.caption(count)}"
         for item in compiled.without_values:
-            if count := self._count(item.query.sql(dialect=DIALECT)):
+            if count := self._count(sql_for(item.query, self.db.dialect)):
                 yield item.caption(count)
 
     def _count(self, sql: str) -> int:
@@ -282,6 +293,11 @@ class Service:
                 yield TermToClarify(term=item.term, question=listed.question, options=options)
             else:
                 yield TermToClarify(term=item.term, question=item.question, options=item.options)
+
+
+def local_service(con: duckdb.DuckDBPyConnection, ontology: Ontology, llm: LLM, key: bytes) -> Service:
+    """DuckDB에서 답하는 서비스. `con`은 읽기 전용이고 `enable_external_access`를 끈 연결이어야 한다."""
+    return Service(DuckDatabase(con), ontology, llm, key, dimension_values(con, ontology))
 
 
 def table_of(compiled: Compiled, found: Sequence[tuple[object, ...]], ir: IR, ontology: Ontology) -> Table:

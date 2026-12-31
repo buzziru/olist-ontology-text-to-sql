@@ -2,7 +2,7 @@
 
 클라우드 세션에서는 `gh pr`이 막히므로 REST API를 쓴다.
 
-uv run --no-sync python .claude/harness/open_pr.py --head <브랜치> --title <제목> --body-file <파일>
+uv run --no-sync python .claude/harness/open_pr.py --head <브랜치> --title <제목> --body-file <파일> [--base <앞 PR의 브랜치>]
 """
 
 import argparse
@@ -47,6 +47,7 @@ def main() -> int:
     parser.add_argument("--head", required=True)
     parser.add_argument("--title", required=True)
     parser.add_argument("--body-file", required=True, type=Path)
+    parser.add_argument("--base", default="main")
     args = parser.parse_args()
 
     body = args.body_file.resolve()
@@ -56,7 +57,7 @@ def main() -> int:
     origin = subprocess.run(
         ["git", "remote", "get-url", "origin"], cwd=ROOT, capture_output=True, text=True, check=True,
     )
-    request = {"title": args.title, "head": args.head, "base": "main", "body": body.read_text(encoding="utf-8")}
+    request = {"title": args.title, "head": args.head, "base": args.base, "body": body.read_text(encoding="utf-8")}
     made = subprocess.run(
         ["gh", "api", f"repos/{slug(origin.stdout)}/pulls", "--input", "-", "--jq", ".html_url"],
         cwd=ROOT, input=json.dumps(request).encode(), capture_output=True,

@@ -28,7 +28,7 @@ from text_to_sql.limits import COLLECTION as COUNTED
 from text_to_sql.limits import VISITOR_LIMIT, MemoryCounter
 from text_to_sql.llm import LLM, Message, Received, StoppedEarly
 from text_to_sql.question_log import COLLECTION, KEPT, Entry, FirestoreLog, MemoryLog, QuestionLog
-from text_to_sql.service import Service
+from text_to_sql.service import local_service
 from text_to_sql.signed import Said, sign
 
 ROOT = Path(__file__).parents[1]
@@ -61,7 +61,7 @@ def ir(**parts: object) -> str:
 
 
 def client(con: duckdb.DuckDBPyConnection, llm: LLM, log: QuestionLog) -> TestClient:
-    return TestClient(create_app(Service(con, ONTOLOGY, llm, b"key"), MemoryCounter(), log, [], commit="c0ffee"))
+    return TestClient(create_app(local_service(con, ONTOLOGY, llm, b"key"), MemoryCounter(), log, [], commit="c0ffee"))
 
 
 class Case(NamedTuple):

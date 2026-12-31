@@ -3,7 +3,7 @@ import re
 from collections.abc import Callable, Iterator, Sequence
 from datetime import date
 from pathlib import Path
-from typing import Any, NamedTuple
+from typing import Any, Literal, NamedTuple
 
 import duckdb
 import pytest
@@ -17,11 +17,12 @@ from text_to_sql import service as service_module
 from text_to_sql.api import create_app
 from text_to_sql.config import DB_PATH
 from text_to_sql.deadline import seconds_left
+from text_to_sql.execute import OverBudget, QueryFailed, TooSlow
 from text_to_sql.limits import VISITOR_LIMIT, MemoryCounter, Refusal
 from text_to_sql.llm import LLM, Message, Received, StoppedEarly
 from text_to_sql.llm_http import APIFailed
 from text_to_sql.question_log import MemoryLog, QuestionLog
-from text_to_sql.service import ANSWER_SECONDS, MAX_SECONDS, MAX_TURNS, Service
+from text_to_sql.service import ANSWER_SECONDS, MAX_SECONDS, MAX_TURNS, Service, local_service
 
 type Json = dict[str, Any]
 
@@ -47,7 +48,7 @@ def con() -> Iterator[duckdb.DuckDBPyConnection]:
 
 
 def client(con: duckdb.DuckDBPyConnection, llm: LLM, log: QuestionLog | None = None) -> TestClient:
-    service = Service(con, ONTOLOGY, llm, b"key")
+    service = local_service(con, ONTOLOGY, llm, b"key")
     return TestClient(create_app(service, MemoryCounter(), log or MemoryLog(), [SITE], commit="c0ffee"))
 
 
@@ -130,7 +131,7 @@ def test_columns_that_are_not_crossed_are_shown_as_they_are(con: duckdb.DuckDBPy
 def test_slow_query_ends_with_a_message(con: duckdb.DuckDBPyConnection, monkeypatch: pytest.MonkeyPatch) -> None:
     api = client(con, Scripted(ir(), ir()))
     monkeypatch.setattr(service_module, "MAX_SECONDS", 0.05)
-    monkeypatch.setattr(service_module.Compiled, "sql", lambda _: "SELECT sum(a.i * b.i) FROM range(1000000) a(i), range(1000000) b(i)")
+    monkeypatch.setattr(service_module.Compiled, "sql", lambda *_: "SELECT sum(a.i * b.i) FROM range(1000000) a(i), range(1000000) b(i)")
     assert "멈췄습니다" in ask(api)["message"]
     monkeypatch.undo()
     assert ask(api)["kind"] == "answer"
@@ -207,20 +208,34 @@ def failed_once(service: Service, monkeypatch: pytest.MonkeyPatch, error: Except
     monkeypatch.setattr(service, "_run", once)
 
 
-@pytest.mark.parametrize("error", [duckdb.IOException("끊김"), duckdb.InterruptException("멈춤"), KeyError("옛 id")])
+@pytest.mark.parametrize("error", [QueryFailed("끊김"), TooSlow("멈춤"), KeyError("옛 id")])
 def test_earlier_answer_that_cannot_be_read_again_ends_the_dialog(
     con: duckdb.DuckDBPyConnection, monkeypatch: pytest.MonkeyPatch, error: Exception
 ) -> None:
     log = MemoryLog()
-    service = Service(con, ONTOLOGY, llm := Scripted(ir(), ir(), ir()), b"key")
+    service = local_service(con, ONTOLOGY, llm := Scripted(ir(), ir(), ir()), b"key")
     api = TestClient(create_app(service, MemoryCounter(), log, [SITE]))
     token = ask(api)["dialog"]
     failed_once(service, monkeypatch, error)
     received = api.post("/questions", json={"question": "다음", "dialog": token})
     assert (received.status_code, received.json()["detail"]) == (400, "앞 대화를 이어갈 수 없습니다. 새로 물어봐 주세요.")
     assert (len(llm.received), log.entries[-1].cause) == (1, "dialog")
-    failed_once(service, monkeypatch, duckdb.IOException("끊김"))
+    failed_once(service, monkeypatch, QueryFailed("끊김"))
     assert "다르게" in ask(api)["message"]
+
+
+@pytest.mark.parametrize("limit", ["query", "daily"])
+def test_query_over_the_budget_is_told(
+    con: duckdb.DuckDBPyConnection, monkeypatch: pytest.MonkeyPatch, limit: Literal["query", "daily"],
+) -> None:
+    log = MemoryLog()
+    service = local_service(con, ONTOLOGY, Scripted(ir(), ir()), b"key")
+    api = TestClient(create_app(service, MemoryCounter(), log, [SITE]))
+    token = ask(api)["dialog"]
+    for dialog in (None, token):
+        failed_once(service, monkeypatch, OverBudget(limit))
+        assert ask(api, dialog=dialog)["message"] == service_module.OVER_BUDGET[limit]
+        assert log.entries[-1].cause == "budget"
 
 
 class Hanging:
@@ -286,7 +301,7 @@ class Visitors(MemoryCounter):
 
 def test_visitor_is_not_followed_from_day_to_day(con: duckdb.DuckDBPyConnection, monkeypatch: pytest.MonkeyPatch) -> None:
     counter = Visitors()
-    api = TestClient(create_app(Service(con, ONTOLOGY, Scripted(*[ir()] * 3), b"key"), counter, MemoryLog(), [SITE]))
+    api = TestClient(create_app(local_service(con, ONTOLOGY, Scripted(*[ir()] * 3), b"key"), counter, MemoryLog(), [SITE]))
     for day in (28, 28, 29):
         monkeypatch.setattr(api_module, "_today", lambda day=day: date(2026, 12, day))
         ask(api)
@@ -310,7 +325,7 @@ def test_health_answers_and_only_the_page_may_call(con: duckdb.DuckDBPyConnectio
 def test_only_previews_of_this_project_may_call(con: duckdb.DuckDBPyConnection) -> None:
     workflow = (Path(__file__).parents[1] / ".github/workflows/deploy.yml").read_text(encoding="utf-8")
     [pattern] = re.findall(r"ALLOWED_ORIGIN_PATTERN=([^,'\s]+)", workflow)
-    service = Service(con, ONTOLOGY, Scripted(), b"key")
+    service = local_service(con, ONTOLOGY, Scripted(), b"key")
     api = TestClient(create_app(service, MemoryCounter(), MemoryLog(), [SITE], pattern))
     preview = "https://olist-ontology-git-feat-empty-months-ig-pr.vercel.app"
     build = "https://olist-ontology-a1b2c3d4e-ig-pr.vercel.app"

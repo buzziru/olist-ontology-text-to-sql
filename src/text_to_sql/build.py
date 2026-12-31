@@ -4,6 +4,7 @@ import duckdb
 
 from text_to_sql.config import SQL_DIR
 from text_to_sql.database import conn_db
+from text_to_sql.version import BUILT, sql_version
 
 
 def build(con: duckdb.DuckDBPyConnection, sql_dir: Path = SQL_DIR) -> None:
@@ -17,6 +18,7 @@ def build(con: duckdb.DuckDBPyConnection, sql_dir: Path = SQL_DIR) -> None:
             violations = run_file(con, path).fetchall()
             if violations:
                 raise ValueError(f"{path.name} 검사에 걸린 행: {violations[:5]}")
+        con.execute(f"CREATE OR REPLACE TABLE {BUILT} AS SELECT ? AS version", [sql_version(sql_dir)])
     except BaseException:
         con.rollback()
         raise

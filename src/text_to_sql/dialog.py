@@ -5,6 +5,7 @@ from dataclasses import dataclass
 
 from pydantic import BaseModel, TypeAdapter
 
+from text_to_sql.aggregate import DIALECT
 from text_to_sql.grouped import with_grouped
 from text_to_sql.ir import IR, DimensionRef, FromResult, ResultFilter
 from text_to_sql.llm import Message
@@ -55,14 +56,15 @@ class Turn:
 
 
 def turn_of(
-    question: str, text: str, response: Response, run: Callable[[str], Sequence[tuple[object, ...]]], ontology: Ontology
+    question: str, text: str, response: Response, run: Callable[[str], Sequence[tuple[object, ...]]], ontology: Ontology,
+    dialect: str = DIALECT,
 ) -> Turn:
     """주고받은 질문 하나. 답이면 IR을 컴파일해 실행한 결과를 붙인다. 행의 순서는 화면과 같고, 서버가 더한 분자와 분모는 뺀다."""
     if not isinstance(response, Answer):
         return Turn(question, text, response)
     filled = with_originals(response.ir, ontology)
     compiled = compiled_with(filled, response.ir, ontology)
-    columns, rows = compiled.shown(filled.split(run(compiled.sql()))[0])
+    columns, rows = compiled.shown(filled.split(run(compiled.sql(dialect)))[0])
     if len(filled.ir.shown_metrics) > len(response.ir.shown_metrics):
         own = [*columns[:compiled.dimensions], *(metric.ref for metric in response.ir.shown_metrics)]
         places = [columns.index(name) for name in own]

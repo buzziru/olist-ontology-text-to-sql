@@ -8,5 +8,5 @@ COPY src ./src
 RUN uv sync --locked --no-dev --no-cache
 COPY ontology ./ontology
 COPY sql ./sql
-COPY data/served.duckdb ./data/served.duckdb
+COPY data/values.json ./data/values.json
 CMD ["sh", "-c", "exec .venv/bin/uvicorn text_to_sql.api:from_environment --factory --host 0.0.0.0 --port ${PORT:-8080}"]

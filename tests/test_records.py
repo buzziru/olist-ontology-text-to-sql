@@ -34,10 +34,10 @@ class Machine:
         return path.read_bytes() if path.is_file() else None
 
     def start(self) -> list[str]:
-        return records.sync(self.repo, fetch=True)
+        return records.sync(self.repo, push=False)
 
-    def stop(self) -> list[str]:
-        return records.sync(self.repo, fetch=False)
+    def push(self) -> list[str]:
+        return records.sync(self.repo, push=True)
 
 
 class Pair(NamedTuple):
@@ -54,7 +54,7 @@ def synced(tmp_path_factory: pytest.TempPathFactory) -> Path:
     here.put("handoff.md", "할 일\r\n".encode())
     here.put("findings/feat/a/r1.json", b"{}\n")
     here.put(records.QUEUE, observed("1") + b"\n" + PASSED % b"here" + b"\n")
-    records.sync(here.repo, fetch=True, create=True)
+    records.sync(here.repo, push=True, create=True)
     Machine(folder / "there").start()
     return folder
 
@@ -78,7 +78,7 @@ def test_changes_on_both_sides_are_kept(pair: Pair) -> None:
     pair.there.put("reads/feat/a/x.md", b"x")
     pair.there.put(records.QUEUE, observed("1") + b"\n" + observed("2") + b"\n")
 
-    assert pair.here.stop() == pair.there.stop() == pair.here.start() == []
+    assert pair.here.push() == pair.there.push() == pair.here.start() == []
 
     for machine in (pair.here, pair.there):
         assert machine.has("findings/feat/a/r2.json") == b"2"
@@ -91,19 +91,19 @@ def test_changes_on_both_sides_are_kept(pair: Pair) -> None:
 def test_file_changed_on_both_sides_keeps_both_versions(pair: Pair) -> None:
     pair.here.put("handoff.md", b"here")
     pair.there.put("handoff.md", b"there")
-    pair.here.stop()
+    pair.here.push()
 
-    assert pair.there.stop() == ["handoff.md"]
+    assert pair.there.push() == ["handoff.md"]
     assert pair.there.has("handoff.md") == b"there"
     assert (pair.there.folder / "_workspace/tmp/records/handoff.md").read_bytes() == b"here"
-    assert pair.there.stop() == []
+    assert pair.there.push() == []
 
 
 def test_failed_restore_does_not_erase_remote_records(pair: Pair) -> None:
     fresh = Machine(pair.here.folder.parent / "fresh")
     fresh.put("findings/feat/b/r1.json", b"b")
 
-    assert fresh.stop() == []
+    assert fresh.push() == []
     assert fresh.has("findings/feat/a/r1.json") == b"{}\n"
     pair.here.start()
     assert pair.here.has("findings/feat/b/r1.json") == b"b"
@@ -113,7 +113,7 @@ def test_deleted_branch_is_not_made_again(pair: Pair) -> None:
     pair.origin.git("update-ref", "-d", records.BRANCH)
     pair.here.put("handoff.md", b"after")
 
-    assert pair.here.start() == pair.here.stop() == []
+    assert pair.here.start() == pair.here.push() == []
     assert pair.origin.ref(records.BRANCH) is None
     assert pair.here.has("handoff.md") == b"after"
 
@@ -123,7 +123,7 @@ def test_secret_is_not_uploaded(pair: Pair) -> None:
     pair.here.put("reads/feat/a/x.md", b"key: " + b"sk-" + b"a1" * 12)
 
     with pytest.raises(records.SecretFound, match="x.md"):
-        pair.here.stop()
+        pair.here.push()
     assert pair.origin.ref(records.BRANCH) == before
 
 
@@ -131,7 +131,7 @@ def test_erased_folder_is_restored_and_not_erased_elsewhere(pair: Pair) -> None:
     shutil.rmtree(pair.here.folder / "_workspace")
     pair.here.repo.path("handoff.md").unlink()
 
-    assert pair.here.stop() == pair.there.start() == []
+    assert pair.here.push() == pair.there.start() == []
     for machine in (pair.here, pair.there):
         assert machine.has("handoff.md") == "할 일\r\n".encode()
         assert machine.has("findings/feat/a/r1.json") == b"{}\n"
@@ -139,7 +139,7 @@ def test_erased_folder_is_restored_and_not_erased_elsewhere(pair: Pair) -> None:
 
 def test_branch_can_be_made_again_without_losing_records(pair: Pair) -> None:
     pair.origin.git("update-ref", "-d", records.BRANCH)
-    records.sync(pair.here.repo, fetch=True, create=True)
+    records.sync(pair.here.repo, push=True, create=True)
 
     assert pair.here.has("findings/feat/a/r1.json") == b"{}\n"
     assert PASSED % b"here" in pair.here.repo.queue()
@@ -148,7 +148,7 @@ def test_branch_can_be_made_again_without_losing_records(pair: Pair) -> None:
 
 def test_line_added_while_syncing_is_kept(pair: Pair, monkeypatch: pytest.MonkeyPatch) -> None:
     pair.there.put(records.QUEUE, observed("1") + b"\n" + observed("2") + b"\n")
-    pair.there.stop()
+    pair.there.push()
     fetch = pair.here.repo.fetch
 
     def add_line_then_fetch() -> str | None:
@@ -166,24 +166,48 @@ def test_push_refused_by_a_newer_commit_is_tried_again(pair: Pair, monkeypatch: 
     commit = pair.here.repo.commit
 
     def commit_after_the_other(tree: records.Tree, parents: list[str]) -> str:
-        pair.there.stop()
+        pair.there.push()
         return commit(tree, parents)
 
     monkeypatch.setattr(pair.here.repo, "commit", commit_after_the_other)
-    assert pair.here.stop() == []
+    assert pair.here.push() == []
     assert {"reads/here.md", "reads/there.md"} <= pair.origin.tree(records.BRANCH).keys()
 
 
 def test_unreadable_queue_line_does_not_stop_upload(pair: Pair) -> None:
     pair.here.put(records.QUEUE, observed("1") + b"\n" + b'{"kind":\n' + observed("2") + b"\n")
-    pair.here.stop()
+    pair.here.push()
     pair.there.start()
     assert pair.there.repo.queue() == [observed("1"), observed("2")]
 
 
+def test_start_only_receives(pair: Pair) -> None:
+    pair.there.put("reads/there.md", b"there")
+    pair.there.push()
+    before = pair.origin.ref(records.BRANCH)
+    pair.here.put("reads/here.md", b"here")
+
+    assert pair.here.start() == []
+    assert pair.origin.ref(records.BRANCH) == before
+    assert (pair.here.has("reads/there.md"), pair.here.has("reads/here.md")) == (b"there", b"here")
+    pair.here.push()
+    assert {"reads/here.md", "reads/there.md"} <= pair.origin.tree(records.BRANCH).keys()
+
+
+def test_clash_found_at_start_is_told_once_and_ours_is_pushed(pair: Pair) -> None:
+    pair.there.put("handoff.md", b"there")
+    pair.there.push()
+    pair.here.put("handoff.md", b"here")
+
+    assert pair.here.start() == ["handoff.md"]
+    assert pair.here.start() == pair.here.push() == []
+    pair.there.start()
+    assert pair.there.has("handoff.md") == b"here"
+
+
 class Ending(NamedTuple):
     trouble: str
-    blocked_before: bool
+    mode: str
     code: int
 
 
@@ -193,53 +217,31 @@ def make_trouble(trouble: str, pair: Pair) -> None:
         pair.here.put("handoff.md", b"sk-" + b"a1" * 12)
     if trouble == "clash":
         pair.there.put("handoff.md", b"there")
-        pair.there.stop()
+        pair.there.push()
     if trouble == "offline":
         pair.here.repo.git("remote", "set-url", "origin", "../missing.git")
 
 
 @pytest.mark.parametrize("ending", [
-    Ending("none", False, 0),
-    Ending("secret", False, 2),
-    Ending("secret", True, 0),
-    Ending("clash", False, 2),
-    Ending("clash", True, 0),
-    Ending("offline", False, 0),
-], ids=lambda ending: f"{ending.trouble}-{ending.blocked_before}")
-def test_stop_tells_about_trouble_and_blocks_once(
+    Ending("none", "start", 0), Ending("none", "push", 0), Ending("none", "create", 0),
+    Ending("secret", "push", 1), Ending("secret", "create", 1),
+    Ending("clash", "start", 0), Ending("clash", "push", 0),
+    Ending("offline", "start", 1), Ending("offline", "push", 1),
+], ids=lambda ending: f"{ending.trouble}-{ending.mode}")
+def test_trouble_is_printed_and_fails_when_not_synced(
     ending: Ending, pair: Pair, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str],
 ) -> None:
     make_trouble(ending.trouble, pair)
     monkeypatch.chdir(pair.here.folder)
 
-    assert records.main("stop", blocked_before=ending.blocked_before) == ending.code
-    out, err = capfd.readouterr()
-    assert bool(err) is (ending.code == 2)
-    assert ("systemMessage" in out) is (ending.trouble != "none" and ending.code == 0)
+    assert records.main(ending.mode) == ending.code
+    assert bool(capfd.readouterr().out) is (ending.trouble != "none")
 
 
-def test_records_fixed_after_a_block_are_uploaded(pair: Pair, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.chdir(pair.here.folder)
-    pair.here.put("handoff.md", b"sk-" + b"a1" * 12)
-    assert records.main("stop") == 2
-    pair.here.put("handoff.md", b"fixed")
-    assert records.main("stop", blocked_before=True) == 0
-    pair.there.start()
-    assert pair.there.has("handoff.md") == b"fixed"
-
-
-@pytest.mark.parametrize("mode", ["start", "create"])
-@pytest.mark.parametrize("ending", [
-    Ending("none", False, 0), Ending("secret", False, 0), Ending("clash", False, 0), Ending("offline", False, 1),
-], ids=lambda ending: ending.trouble)
-def test_other_modes_print_trouble_and_fail_only_when_not_synced(
-    mode: str, ending: Ending, pair: Pair, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str],
-) -> None:
-    make_trouble(ending.trouble, pair)
+def test_unknown_mode_does_not_upload(pair: Pair, monkeypatch: pytest.MonkeyPatch) -> None:
+    before = pair.origin.ref(records.BRANCH)
+    pair.here.put("handoff.md", b"here")
     monkeypatch.chdir(pair.here.folder)
 
-    assert records.main(mode) == ending.code
-    out, err = capfd.readouterr()
-    assert bool(out) is (ending.trouble != "none")
-    assert "systemMessage" not in out
-    assert not err
+    assert records.main("stop") == 1
+    assert pair.origin.ref(records.BRANCH) == before

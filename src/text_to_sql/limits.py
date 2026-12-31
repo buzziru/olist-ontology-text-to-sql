@@ -8,7 +8,7 @@ from typing import Any, Literal, Protocol
 from google.cloud import firestore
 
 VISITOR_LIMIT = 10
-DAILY_LIMIT = 200
+DAILY_LIMIT = 150
 _ATTEMPTS = 30
 COLLECTION = "questions"
 _KEPT = timedelta(days=3)

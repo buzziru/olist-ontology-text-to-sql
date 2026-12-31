@@ -125,17 +125,6 @@
           }
         ]
       }
-    ],
-    "Stop": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "uv run --no-sync --project \"$CLAUDE_PROJECT_DIR\" python \"$CLAUDE_PROJECT_DIR/.claude/harness/records.py\" stop",
-            "timeout": 60
-          }
-        ]
-      }
     ]
   }
 }

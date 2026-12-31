@@ -26,8 +26,8 @@ jobs:
       - uses: astral-sh/setup-uv@v7
         with:
           version: 0.11.32
-      - name: gold만 담은 DB 만들기
-        run: bash .claude/cloud/prepare.sh && uv run --no-sync python -m text_to_sql.export
+      - name: 차원의 값 뽑기
+        run: bash .claude/cloud/prepare.sh && uv run --no-sync python -m text_to_sql.served
       - uses: google-github-actions/auth@v3
         with:
           workload_identity_provider: projects/${{ env.PROJECT_NUMBER }}/locations/global/workloadIdentityPools/github/providers/actions
@@ -43,7 +43,7 @@ jobs:
             --service-account="demo-server@$PROJECT.iam.gserviceaccount.com" --allow-unauthenticated \
             --cpu=1 --memory=1Gi --cpu-boost --min-instances=0 --max-instances=2 --concurrency=10 --timeout=120 \
             --set-secrets=ANTHROPIC_API_KEY=anthropic-api-key:latest,SIGNING_KEY=signing-key:latest \
-            '--set-env-vars=ALLOWED_ORIGINS=https://olist-ontology.vercel.app,ALLOWED_ORIGIN_PATTERN=https://olist-ontology-(git-[a-z0-9-]+|[a-z0-9]{9})-ig-pr\.vercel\.app'",COMMIT=$GITHUB_SHA"
+            '--set-env-vars=ALLOWED_ORIGINS=https://olist-ontology.vercel.app,ALLOWED_ORIGIN_PATTERN=https://olist-ontology-(git-[a-z0-9-]+|[a-z0-9]{9})-ig-pr\.vercel\.app'",COMMIT=$GITHUB_SHA,BIGQUERY_PROJECT=$PROJECT"
       - name: 배포한 서버가 답하는지 보기
         run: |
           url=$(gcloud run services describe demo-api --project="$PROJECT" --region="$REGION" --format='value(status.url)')

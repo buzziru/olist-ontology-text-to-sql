@@ -1,8 +1,8 @@
 """작업 기록(findings, 읽기 요약, 핸드오프, 평가 라운드 기록)을 원격의 records 브랜치와 맞춘다.
 
 records.py create   브랜치를 처음 만든다. 다른 명령은 원격에 브랜치가 없으면 아무 일도 하지 않는다.
-records.py start    원격에서 바뀐 것을 받고 여기서 바뀐 것을 올린다(SessionStart).
-records.py stop     여기서 바뀐 것이 있을 때만 원격과 맞춘다(Stop).
+records.py start    원격에서 바뀐 것을 받기만 한다(SessionStart).
+records.py push     원격에서 바뀐 것을 받고 여기서 바뀐 것을 올린다. 사용자가 핸드오프를 지시할 때 돌린다.
 
 삭제는 옮기지 않는다. 한쪽에서 없어진 파일은 다른 쪽에서 되받는다.
 """
@@ -166,66 +166,58 @@ def merged(repo: Repo, base: Tree, ours: Tree, theirs: Tree) -> tuple[Tree, list
     return result, clashes
 
 
-def sync(repo: Repo, *, fetch: bool, create: bool = False) -> list[str]:
-    """원격과 맞추고, 양쪽에서 고쳐 사람이 합쳐야 하는 파일의 이름을 돌려준다."""
+def sync(repo: Repo, *, push: bool, create: bool = False) -> list[str]:
+    """원격에서 받고 `push`면 올린다. 양쪽에서 고쳐 사람이 합쳐야 하는 파일의 이름을 돌려준다."""
     base, ours = repo.ref(BASE), repo.local()
     known = repo.tree(base)
-    if not fetch and base and ours == known:
-        return []
     remote = repo.fetch()
     if remote is None and not create:
         return []
 
     theirs = repo.tree(remote)
     result, clashes = merged(repo, known, ours, theirs)
-    if result == theirs and remote:
-        commit = remote
-    else:
-        repo.refuse_secrets(result, theirs)
+    commit = synced = remote
+    if commit is None or result != theirs:
+        if push:
+            repo.refuse_secrets(result, theirs)
         commit = repo.commit(result, [remote] if remote else [])
+    if push and commit != remote:
+        synced = commit
         try:
             repo.git("push", "-q", "origin", f"{commit}:{BRANCH}")
         except RuntimeError:
             if repo.fetch() == remote:
                 raise
-            return sync(repo, fetch=True, create=create)
+            return sync(repo, push=push, create=create)
     for name in clashes:
         copy = repo.root / "_workspace" / "tmp" / "records" / name
         copy.parent.mkdir(parents=True, exist_ok=True)
         copy.write_bytes(repo.raw("cat-file", "blob", theirs[name]))
     repo.write(result, ours, commit)
-    repo.git("update-ref", BASE, commit)
+    if synced:
+        repo.git("update-ref", BASE, synced)
     return clashes
 
 
-def main(mode: str, *, blocked_before: bool = False) -> int:
-    """`blocked_before`는 Stop hook이 이미 한 번 막은 답인지를 뜻한다. 그때는 맞추되 다시 막지 않는다."""
-    for_claude = True
+def main(mode: str) -> int:
+    if mode not in ("create", "start", "push"):
+        print(__doc__)
+        return 1
     try:
-        clashes = sync(Repo(), fetch=mode != "stop", create=mode == "create")
-        message = clashes and (
-            f"다른 세션도 고친 기록이 있다: {', '.join(clashes)}. "
-            "여기 것을 올렸고, 다른 쪽은 `_workspace/tmp/records/`에 두었다. 빠진 내용을 합친다."
-        )
+        clashes = sync(Repo(), push=mode != "start", create=mode == "create")
     except SecretFound as found:
-        message = f"{found}에 비밀 값으로 보이는 문자열이 있어 기록을 올리지 않았다. 지우면 답을 마칠 때 다시 올린다."
+        print(f"{found}에 비밀 값으로 보이는 문자열이 있어 기록을 올리지 않았다. 지우고 다시 올린다.")
+        return 1
     except RuntimeError as error:
-        for_claude = False
-        message = f"작업 기록을 원격과 맞추지 못했다. 여기 파일은 그대로다. {error}"
-
-    if not message:
-        return 0
-    if mode != "stop":
-        print(message)
-        return 0 if for_claude else 1
-    if for_claude and not blocked_before:
-        print(message, file=sys.stderr)
-        return 2
-    print(json.dumps({"systemMessage": message}))
+        print(f"작업 기록을 원격과 맞추지 못했다. 여기 파일은 그대로다. {error}")
+        return 1
+    if clashes:
+        print(
+            f"다른 세션도 고친 기록이 있다: {', '.join(clashes)}. "
+            "여기 것을 두었고, 다른 쪽은 `_workspace/tmp/records/`에 두었다. 빠진 내용을 합친다."
+        )
     return 0
 
 
 if __name__ == "__main__":
-    MODE = sys.argv[1]
-    EVENT = json.loads(sys.stdin.buffer.read() or b"{}") if MODE == "stop" else {}
-    sys.exit(main(MODE, blocked_before=bool(EVENT.get("stop_hook_active"))))
+    sys.exit(main(sys.argv[1]))

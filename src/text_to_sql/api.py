@@ -5,11 +5,13 @@
 환경 변수: `ANTHROPIC_API_KEY`, `SIGNING_KEY`(앞 대화의 서명과 방문자를 가리는 값에 쓴다),
 `ALLOWED_ORIGINS`(부를 수 있는 웹 주소, 쉼표로 구분), `ALLOWED_ORIGIN_PATTERN`(더 허용할
 웹 주소의 정규식. 없어도 된다), `COMMIT`(배포한 커밋. 질문 기록에 남긴다. 없어도 된다),
+`BIGQUERY_PROJECT`(답을 조회할 BigQuery의 프로젝트. 적지 않으면 로컬 DuckDB에서 조회한다),
 `QUESTION_COUNTER`(`memory`면 질문 수와 질문을 저장하지 않는다. 적지 않으면 Firestore에 저장한다).
 """
 
 import hashlib
 import hmac
+import json
 import logging
 import os
 import time
@@ -22,16 +24,20 @@ from uuid import uuid4
 import duckdb
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from google.cloud import firestore
+from google.cloud import bigquery, firestore
 from pydantic import BaseModel, StringConstraints
 
-from text_to_sql.config import SERVED_DB_PATH
+from text_to_sql.bigquery_database import BigQueryDatabase
+from text_to_sql.config import DB_PATH, VALUES_PATH
+from text_to_sql.execute import Database
 from text_to_sql.limits import DAILY_LIMIT, VISITOR_LIMIT, Counter, FirestoreCounter, MemoryCounter
 from text_to_sql.llm import HAIKU, connect
 from text_to_sql.ontology import load_ontology
 from text_to_sql.question_log import FirestoreLog, MemoryLog, QuestionLog, entry_of
 from text_to_sql.screen import drawn
-from text_to_sql.service import Failed, Service
+from text_to_sql.service import Failed, Service, local_service
+from text_to_sql.upload import LOCATION
+from text_to_sql.version import MARKER, sql_version
 
 _log = logging.getLogger(__name__)
 _KOREA = timezone(timedelta(hours=9))
@@ -84,8 +90,14 @@ def create_app(
 
 
 def from_environment() -> FastAPI:
-    con = duckdb.connect(str(SERVED_DB_PATH), read_only=True, config={"enable_external_access": "false"})
-    service = Service(con, load_ontology(), connect(HAIKU), os.environ["SIGNING_KEY"].encode())
+    ontology, llm, key = load_ontology(), connect(HAIKU), os.environ["SIGNING_KEY"].encode()
+    if project := os.environ.get("BIGQUERY_PROJECT"):
+        db = BigQueryDatabase(bigquery.Client(project=project, location=LOCATION))
+        refuse_other_version(db)
+        service = Service(db, ontology, llm, key, json.loads(VALUES_PATH.read_text(encoding="utf-8")))
+    else:
+        con = duckdb.connect(str(DB_PATH), read_only=True, config={"enable_external_access": "false"})
+        service = local_service(con, ontology, llm, key)
     in_memory = os.environ.get("QUESTION_COUNTER") == "memory"
     if in_memory:
         counter, log = MemoryCounter(), MemoryLog()
@@ -95,6 +107,13 @@ def from_environment() -> FastAPI:
     origins = os.environ["ALLOWED_ORIGINS"].split(",")
     return create_app(
         service, counter, log, origins, os.environ.get("ALLOWED_ORIGIN_PATTERN"), os.environ.get("COMMIT", ""))
+
+
+def refuse_other_version(db: Database) -> None:
+    """`db`의 테이블이 이 코드의 `sql/`로 만든 것이 아니면 `RuntimeError`를 낸다."""
+    found = db.fetch(f"SELECT version FROM {MARKER}", 30)
+    if found != [(sql_version(),)]:
+        raise RuntimeError(f"테이블의 버전 {found}이 sql/의 버전 {sql_version()}과 다르다. text_to_sql.upload로 다시 올린다.")
 
 
 def _today() -> date:

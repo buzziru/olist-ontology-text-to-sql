@@ -1,13 +1,18 @@
-"""DuckDB의 bronze, silver, gold를 BigQuery에 올린다. 있던 테이블은 바꿔 싣는다.
+"""DuckDB의 bronze, silver, gold를 BigQuery에 올린다. 버전 표시를 비우고 테이블을 바꿔 실은 뒤 다시 적는다.
 
-    scripts/with_bigquery_key.sh uv run python -m text_to_sql.upload
+    scripts/with_bigquery_key.sh uv run python -m text_to_sql.upload [--version-only]
+
+`--version-only`면 테이블은 두고 버전 표시만 적는다.
 """
 
+import argparse
 import json
 import os
 import re
 import tempfile
+from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from itertools import groupby
 from pathlib import Path
 from typing import NamedTuple
@@ -17,6 +22,7 @@ from google.cloud import bigquery
 from google.oauth2 import service_account
 
 from text_to_sql.config import DB_PATH
+from text_to_sql.version import BUILT, MARKER, sql_version
 
 LOCATION = "us-central1"
 LAYERS = ("bronze", "silver", "gold")
@@ -78,6 +84,28 @@ def upload(con: duckdb.DuckDBPyConnection, client: bigquery.Client) -> dict[str,
     return {f"{table.layer}.{table.name}": count for table, count in zip(found, counts, strict=True)}
 
 
+def built_version(con: duckdb.DuckDBPyConnection) -> str:
+    """DuckDB의 테이블을 만든 SQL의 버전. 지금 `sql/`과 다르면 `ValueError`를 낸다."""
+    [(version,)] = con.execute(f"SELECT version FROM {BUILT}").fetchall()
+    if version != sql_version():
+        raise ValueError("DuckDB의 테이블이 지금 sql/로 만든 것이 아니다. text_to_sql.build를 먼저 돌린다.")
+    return version
+
+
+@contextmanager
+def marked(client: bigquery.Client, version: str) -> Iterator[None]:
+    """테이블을 바꾸는 동안 버전 표시를 비운다. 멈추면 비운 채로 남아 어느 서버도 뜨지 않는다."""
+    client.delete_table(MARKER, not_found_ok=True)
+    yield
+    mark_version(client, version)
+
+
+def mark_version(client: bigquery.Client, version: str) -> None:
+    config = bigquery.LoadJobConfig(
+        schema=[bigquery.SchemaField("version", "STRING")], write_disposition="WRITE_TRUNCATE")
+    client.load_table_from_json([{"version": version}], MARKER, job_config=config).result()
+
+
 def _load(client: bigquery.Client, table: Table, file: Path) -> int:
     config = bigquery.LoadJobConfig(
         schema=table.schema(), source_format="PARQUET", write_disposition="WRITE_TRUNCATE")
@@ -88,6 +116,13 @@ def _load(client: bigquery.Client, table: Table, file: Path) -> int:
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="BigQuery에 테이블 올리기")
+    parser.add_argument("--version-only", action="store_true")
+    only_version = parser.parse_args().version_only
     with duckdb.connect(str(DB_PATH), read_only=True) as connection:
-        for name, count in upload(connection, client_from_environment()).items():
-            print(f"{name}: {count:,}행")
+        built = built_version(connection)
+        remote = client_from_environment()
+        with marked(remote, built):
+            for name, count in ({} if only_version else upload(connection, remote)).items():
+                print(f"{name}: {count:,}행")
+    print(f"{MARKER}: {built}")

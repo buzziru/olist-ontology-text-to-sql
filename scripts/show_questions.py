@@ -25,7 +25,7 @@ from text_to_sql.llm import Message, Received, parse
 from text_to_sql.ontology import load_ontology
 from text_to_sql.question_log import Entry
 from text_to_sql.screen import drawn
-from text_to_sql.service import Answered, Clarified, Failed, Handled, Rejected, Service
+from text_to_sql.service import Answered, Clarified, Failed, Handled, Rejected, Service, local_service
 from text_to_sql.signed import sign
 
 _KEY = b"replay"
@@ -95,7 +95,7 @@ def main() -> None:
     screens: list[dict[str, Any]] = []
     with duckdb.connect(DB_PATH, read_only=True, config={"enable_external_access": "false"}) as con:
         llm = Replayed()
-        service = Service(con, load_ontology(), llm, _KEY)
+        service = local_service(con, load_ontology(), llm, _KEY)
         for entry in entries:
             if args.kind in (None, entry.kind):
                 again = replay(entry, service, llm)

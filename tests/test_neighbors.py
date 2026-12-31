@@ -14,7 +14,7 @@ from scripted import Scripted
 
 from text_to_sql.config import DB_PATH
 from text_to_sql.screen import drawn
-from text_to_sql.service import Answered, Column, Failed, Reaction, Service, Table
+from text_to_sql.service import Answered, Column, Failed, Reaction, Service, Table, local_service
 from text_to_sql.signed import Said, sign
 
 EVAL = Path(__file__).parents[1] / "eval"
@@ -30,7 +30,7 @@ ASKED = {
 @pytest.fixture(scope="module")
 def service() -> Iterator[Service]:
     with duckdb.connect(str(DB_PATH), read_only=True) as con:
-        yield Service(con, LOADED, Scripted(), KEY)
+        yield local_service(con, LOADED, Scripted(), KEY)
 
 
 def reaction_to(service: Service, ir: dict[str, Any], before: list[dict[str, Any]]) -> Reaction:

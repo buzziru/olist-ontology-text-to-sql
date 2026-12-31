@@ -4,7 +4,7 @@
 !src
 !ontology
 !sql
-!data/served.duckdb
+!data/values.json
 src/load_data.py
 **/__pycache__
 **/*.egg-info

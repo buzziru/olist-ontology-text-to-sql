@@ -218,6 +218,7 @@ class Service:
             _log.exception("LLM의 답을 받지 못함")
             return failed("llm", LATER)
         except TooSlow:
+            _log.exception("조회가 시간을 넘김")
             if seconds_left() <= 0:
                 return failed("slow", LATER)
             return failed(

@@ -8,7 +8,7 @@ from sqlglot import exp
 
 from text_to_sql.aggregate import grade_ends
 from text_to_sql.compiler import Compiled, compile_ir
-from text_to_sql.conditions import entity_name, measured_title, titles_of
+from text_to_sql.conditions import are_alike, entity_name, measured_title, titles_of
 from text_to_sql.ir import (
     IR,
     Calc,
@@ -232,7 +232,7 @@ class _Adder:
         owner = _measured_concepts(metric, self._ontology)
         return any(
             isinstance(item, MetricRef) and not item.calc and not item.each and not item.top
-            and (item.filters, item.split_by) == (count.filters, count.split_by)
+            and item.split_by == count.split_by and are_alike(item.filters, count.filters)
             and _narrowing_rules(item, metric, self._ontology) == _narrowing_rules(metric, metric, self._ontology)
             and unit_of(item, self._ontology).counts in owner
             for item in self._asked.shown_metrics
@@ -515,7 +515,7 @@ def _entity_value(condition: MetricFilter, asked: list[Filter], ontology: Ontolo
         operand.filters for operand in (condition.divide, condition.minus) if operand is not None and operand.filters is not None
     )]
     rows = _row_filters(asked, condition.per, ontology)
-    if any(_row_filters(filters, condition.per, ontology) != rows for filters in counted):
+    if not all(are_alike(_row_filters(filters, condition.per, ontology), rows) for filters in counted):
         return None
     calc: list[Calc] = []
     if (by := condition.divide) is not None:

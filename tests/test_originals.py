@@ -190,7 +190,7 @@ def metric_titles(table: Table) -> list[str]:
 
 def pictures(table: Table) -> list[Item]:
     screen = messages(Answered(dialog=None, ir=asked(AMOUNT), sql="", table=table, basis=[], conditions=[], notes=[]), "s")
-    return [part for part in screen[0]["createSurface"]["components"] if part["component"] in ("Waterfall", "PairedBars", "BarChart")]
+    return [part for part in screen[0]["createSurface"]["components"] if part["component"] in ("Waterfall", "PairedBars", "BarChart", "Ratings")]
 
 
 class Added(NamedTuple):
@@ -282,6 +282,29 @@ def test_an_average_asked_with_its_count_gets_no_second_count() -> None:
     assert metric_titles(table) == ["평균 배송 일수", "주문 수"]
 
 
+@pytest.mark.parametrize(("other", "average"), [
+    ("order_count", "average_delay_days"), ("customer_count", "median_days_to_second_purchase"),
+], ids=["지연 주문만의 평균", "재구매 고객만의 중앙값"])
+def test_a_count_of_other_rows_does_not_stand_for_the_averaged_rows(other: str, average: str) -> None:
+    table, _ = answered(asked({"id": other}, {"id": average}))
+    assert table.columns[-1].is_added
+    assert all(isinstance(row[1], int) and isinstance(row[-1], int) and row[-1] < row[1] for row in table.rows[:5])
+
+
+def test_an_average_of_averages_comes_with_how_many_it_took() -> None:
+    per_seller = {"aggregate": "avg", "per": "seller", "of": {"metric": "product_amount"}, "name": "판매자당 매출"}
+    table, _ = answered(asked(per_seller, by=({"id": "seller_state"},)))
+    plain, _ = answered(asked({"id": "seller_count"}, by=({"id": "seller_state"},)))
+    assert metric_titles(table) == ["판매자당 매출", "집계한 판매자 수"]
+    assert {row[0]: row[2] for row in table.rows if row[2]} == {row[0]: row[1] for row in plain.rows}
+
+
+def test_originals_are_shown_in_the_asked_unit() -> None:
+    difference = AMOUNT | {"name": "증감", "calc": [change("difference")], "display": {"unit": "thousand", "decimals": 0}}
+    table, _ = answered(asked(difference, filters=[HALF]))
+    assert all("천 헤알" in column.title for column in table.columns if column.kind == "metric")
+
+
 def test_the_subtracted_rate_is_divided_over_the_same_rows() -> None:
     gap = {
         "id": "order_count", "orders": "all", "filters": [CANCELED], "name": "차이",
@@ -311,6 +334,75 @@ def test_what_rows_were_picked_by_is_shown_last(case: Criterion) -> None:
     table, _ = answered(asked(*metrics, **case.rest))
     assert metric_titles(table)[-1] == case.title
     assert table.columns[-1].is_added
+
+
+class Picked(NamedTuple):
+    condition: Item
+    title: str
+
+
+@pytest.mark.parametrize("case", [
+    Picked({"metric": "order_count", "op": ">=", "value": 100}, "주문 수"),
+    Picked({"metric": "product_amount", "divide": {"metric": "order_count"}, "op": ">", "value": 500}, "상품 매출 ÷ 주문 수"),
+    Picked({"metric": "freight_amount", "minus": {"metric": "product_amount"}, "op": ">", "value": 0}, "배송비 - 상품 매출"),
+], ids=["지표", "나눈 값", "뺀 값"])
+def test_the_value_that_picked_the_sellers_is_shown(case: Picked) -> None:
+    condition = {"kind": "metric", "per": "seller", **case.condition}
+    table, _ = answered(asked({"id": "average_review_score"}, by=({"id": "seller"},), filters=[condition]))
+    assert metric_titles(table)[-1] == case.title
+    limit, is_least = case.condition["value"], case.condition["op"] == ">="
+    values = [row[-1] for row in table.rows]
+    assert all(isinstance(value, int | float) and (value >= limit if is_least else value > limit) for value in values)
+
+
+def test_a_criterion_that_does_not_add_up_is_blank_in_the_total_row() -> None:
+    table, _ = answered(asked(
+        AMOUNT, {"id": "average_review_score", "hidden": True}, by=({"id": "product_category"},),
+        order_by=[{"by": "average_review_score", "direction": "asc"}], limit={"n": 10}, totals="shown",
+    ))
+    assert metric_titles(table) == ["상품 매출", "평균 리뷰 점수"]
+    assert table.total is not None
+    assert table.total[1] == pytest.approx(sum(row[1] for row in table.rows if isinstance(row[1], float)))
+    assert table.total[2] is None
+
+
+def test_the_difference_of_cities_in_one_state_is_a_waterfall() -> None:
+    difference = AMOUNT | {"name": "증감", "calc": [change("difference")]}
+    in_sp = {"kind": "dimension", "dimension": STATE, "op": "=", "value": "SP"}
+    table, _ = answered(asked(difference, by=({"id": "customer_city"},), filters=[HALF, in_sp]))
+    assert [picture["component"] for picture in pictures(table)] == ["Waterfall"]
+
+
+def test_growth_rates_of_two_groups_are_drawn_with_both_periods() -> None:
+    growth = [
+        AMOUNT | {"name": name, "calc": [change("pct_change")],
+                  "filters": [{"kind": "dimension", "dimension": STATE, "op": op, "value": "SP"}]}
+        for name, op in (("SP", "="), ("그 밖", "!="))
+    ]
+    table, _ = answered(asked(*growth, by=(), filters=[HALF]))
+    assert [picture["component"] for picture in pictures(table)] == ["PairedBars"]
+
+
+class Against(NamedTuple):
+    metric: str
+    is_difference: bool
+    chart: str
+
+
+@pytest.mark.parametrize("case", [
+    Against("average_delivery_days", True, "BarChart"), Against("average_delivery_days", False, "BarChart"),
+    Against("late_delivery_rate", False, "BarChart"), Against("average_review_score", True, "Ratings"),
+], ids=["차이만", "두 값", "비율", "점수"])
+def test_the_value_of_all_rows_is_a_line(case: Against) -> None:
+    whole = {"split_by": {"customer_state": None}}
+    minus = {"type": "minus", "metric": case.metric, **whole}
+    metrics = [{"id": case.metric, "name": "차이", "calc": [minus]}] if case.is_difference else [
+        {"id": case.metric}, {"id": case.metric, "name": "전국", **whole}]
+    table, _ = answered(asked(*metrics))
+    [picture] = pictures(table)
+    names = {column.title.partition("(단위: ")[0].strip() for column in table.columns if column.is_repeated}
+    assert (picture["component"], len(picture["data"])) == (case.chart, len(table.rows))
+    assert picture["mean"]["label"] in names
 
 
 def test_a_spread_share_shows_the_size_of_each_row_once() -> None:

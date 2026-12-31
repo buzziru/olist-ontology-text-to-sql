@@ -20,6 +20,8 @@ const chart = z.object({
   data: z.array(z.object({x: z.string(), y: z.number().nullable(), series: z.string().optional()})),
 });
 
+const mean = z.object({label: z.string(), value: z.number()}).optional();
+
 const series = z.object({
   title: z.string(),
   subtitle: z.string(),
@@ -87,12 +89,12 @@ const kit = [
   createComponentImplementation(
     {
       name: 'LineChart',
-      schema: chart.extend({mean: z.object({label: z.string(), value: z.number()}).optional()}),
+      schema: chart.extend({mean}),
     },
     ({props}) => <LineChart {...props} />,
   ),
   createComponentImplementation(
-    {name: 'BarChart', schema: chart.extend({subtitle: z.string().optional(), upright: z.boolean().optional(), lead: z.boolean().optional()})},
+    {name: 'BarChart', schema: chart.extend({subtitle: z.string().optional(), upright: z.boolean().optional(), lead: z.boolean().optional(), mean})},
     ({props}) => <BarChart {...props} />,
   ),
   createComponentImplementation(
@@ -130,7 +132,7 @@ const kit = [
   createComponentImplementation(
     {
       name: 'Ratings',
-      schema: series.extend({full: z.number(), low: z.number(), high: z.number(), base: z.number().nullable()}),
+      schema: series.extend({full: z.number(), low: z.number(), high: z.number(), base: z.number().nullable(), mean}),
     },
     ({props}) => <Ratings {...props} />,
   ),

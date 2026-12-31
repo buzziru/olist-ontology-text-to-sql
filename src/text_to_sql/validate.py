@@ -565,7 +565,7 @@ def ir_calc_problems(ir: IR, ontology: Ontology) -> Iterator[str]:
                     )
         blank = metric.hidden or any(isinstance(calc, BLANK_IN_TOTALS) for calc in metric.calc)
         if ir.totals == "shown" and not blank:
-            yield from _shown_total_problems(metric, ontology)
+            yield from shown_total_problems(metric, ontology)
 
 
 def _display_problems(ir: IR, ontology: Ontology) -> Iterator[str]:
@@ -614,7 +614,8 @@ def _change_problems(metric: ResultMetric, change: Change, ir: IR, ontology: Ont
                 )
 
 
-def _shown_total_problems(metric: ResultMetric, ontology: Ontology) -> Iterator[str]:
+def shown_total_problems(metric: ResultMetric, ontology: Ontology) -> Iterator[str]:
+    """보이는 행의 값을 더한 합계를 낼 수 없는 까닭."""
     subtrahends = [calc for calc in metric.calc if isinstance(calc, Minus)]
     if any(measure.each for measure in (metric, *subtrahends)) or any(isinstance(c, Divide) for c in metric.calc):
         yield f"{metric.ref}: 다시 집계하거나 나눈 값은 행끼리 더할 수 없어 totals에 shown을 쓰지 못한다"

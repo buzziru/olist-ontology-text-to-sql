@@ -2,7 +2,7 @@
 
 import {useId} from 'react';
 import {ChartHead} from './chart-head';
-import {shortName, useWidth, widthOf} from './charts';
+import {MEAN, type Mean, MeanLabel, shortName, useWidth, widthOf} from './charts';
 import {formatNumber, labelsOf} from './format';
 
 const star = (left: number) => `M${left + 9} 1.6l2.3 4.7 5.1.7-3.7 3.6.9 5.1L${left + 9} 13.3l-4.6 2.4.9-5.1L${left + 1.6} 7l5.1-.7z`;
@@ -16,10 +16,10 @@ const filled = (score: number) => Math.floor(score) * STEP + 1.6 + (score % 1) *
 type Rated = {x: string; values: (number | null)[]};
 
 /** 만점이 있는 점수. 별은 만점에서의 수준을, `low`부터 `high`까지의 축에 놓은 점은 차이를 보인다.
- * 점수가 둘이면 `base`번째가 견줄 기준이라 옅게 놓고, 별은 다른 쪽의 점수다. */
-export function Ratings({title, subtitle, unit, full, low, high, series, base, data}: {
+ * `mean`은 모든 행과 견줄 점수라 세로선으로 긋는다. 점수가 둘이면 `base`번째가 견줄 기준이라 옅게 놓고, 별은 다른 쪽의 점수다. */
+export function Ratings({title, subtitle, unit, full, low, high, series, base, data, mean}: {
   title: string; subtitle: string; unit: string; full: number; low: number; high: number;
-  series: string[]; base: number | null; data: Rated[];
+  series: string[]; base: number | null; data: Rated[]; mean?: Mean;
 }) {
   const [ref, width] = useWidth();
   const id = useId();
@@ -41,7 +41,7 @@ export function Ratings({title, subtitle, unit, full, low, high, series, base, d
   return (
     <figure className="a2-chart a2-enter flex w-full min-w-0 flex-col gap-3 bg-(--a2-surface)">
       <ChartHead title={title} unit={unit} subtitle={subtitle}>
-        {base === null ? null : (
+        {mean ? <MeanLabel mean={mean} unit={unit} /> : base === null ? null : (
           <div className="flex flex-wrap gap-x-3 gap-y-1 text-[13px] text-muted-foreground">
             {series.map((name, place) => (
               <span key={name} className="inline-flex items-center gap-1.5">
@@ -79,6 +79,9 @@ export function Ratings({title, subtitle, unit, full, low, high, series, base, d
                 </g>
               );
             })}
+            {mean && (
+              <line x1={at(mean.value)} x2={at(mean.value)} y1={0} y2={data.length * height} stroke={MEAN} strokeWidth={1.75} strokeDasharray="6 4" />
+            )}
           </svg>
         ) : null}
       </div>

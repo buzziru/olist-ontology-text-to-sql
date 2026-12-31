@@ -31,6 +31,7 @@ _log = logging.getLogger(__name__)
 CATALOG = "https://github.com/buzziru/olist-ontology-text-to-sql/web/catalog/v1"
 MAX_LINES = 6
 MAX_BARS = 20
+MAX_AGAINST = 30
 MAX_TOP = 15
 MAX_PARTS = 8
 MAX_SLICES = 6
@@ -286,9 +287,9 @@ def _names(table: Table, row: Row) -> str:
     return " · ".join(_label(value, key) for value, key in zip(row, keys, strict=False))
 
 
-def _first(rows: list[Row], place: int, asked: str | None) -> tuple[list[Row], str]:
-    """막대가 많으면 `place` 열의 값이 큰(질문이 오름차순이면 작은) `MAX_TOP`개와 그 말."""
-    if len(rows) <= MAX_BARS:
+def _first(rows: list[Row], place: int, asked: str | None, most: int = MAX_BARS) -> tuple[list[Row], str]:
+    """막대가 `most`개보다 많으면 `place` 열의 값이 큰(질문이 오름차순이면 작은) `MAX_TOP`개와 그 말."""
+    if len(rows) <= most:
         return rows, ""
     found: list[list[Any]] = [row for row in rows if row[place] is not None]
     found.sort(key=lambda row: row[place] if asked == "asc" else -row[place])
@@ -297,8 +298,10 @@ def _first(rows: list[Row], place: int, asked: str | None) -> tuple[list[Row], s
 
 
 def _side_by_side(table: Table, lead: int, pair: tuple[int, int]) -> Component:
-    """항목마다 견줄 두 값을 나란히 놓은 막대. `lead`는 항목을 고르는 열이다."""
+    """항목마다 견줄 두 값을 나란히 놓은 막대. `lead`는 항목을 고르는 열이다. 한 값이 모든 행에서 같으면 막대 대신 선이다."""
     metric = table.columns[lead]
+    if len(lines := [place for place in pair if table.columns[place].is_repeated]) == 1:
+        return _against(table, lead, next(place for place in pair if place not in lines), lines[0])
     rows, cut = _first(table.rows, lead if metric.asked else pair[0], metric.asked)
     chosen = _named(metric if metric.asked else table.columns[pair[0]])[0]
     subtitle = f"{len(table.rows)}개 가운데 {chosen} {cut}" if cut else ""
@@ -316,6 +319,20 @@ def _side_by_side(table: Table, lead: int, pair: tuple[int, int]) -> Component:
         "base": sorted(pair).index(pair[1]),
         "data": [{"x": _names(table, row), "values": [row[place] for place in sorted(pair)]} for row in rows],
     }
+
+
+def _against(table: Table, lead: int, place: int, line: int) -> Component:
+    """`place` 열의 막대와, 모든 행에서 같은 `line` 열의 기준선. 선의 양쪽이 모두 보이게 다른 막대보다 많이 그린다."""
+    asked, column = table.columns[lead], table.columns[place]
+    rows, cut = _first(table.rows, lead if asked.asked else place, asked.asked, MAX_AGAINST)
+    chosen = _named(asked if asked.asked else column)[0]
+    subtitle = f"{len(table.rows)}개 가운데 {chosen} {cut}" if cut else ""
+    value: Any = next(row[line] for row in table.rows if row[line] is not None)
+    mean = {"mean": {"label": _named(table.columns[line])[0], "value": value}}
+    if column.full_marks is not None:
+        return {**_rated(table, rows, [place], subtitle, also=[value]), **mean}
+    data: list[Component] = [{"x": _names(table, row), "y": row[place]} for row in rows]
+    return {**_chart("BarChart", column, data), **({"subtitle": subtitle} if subtitle else {}), **mean}
 
 
 def _ratio_with(table: Table, lead: int) -> tuple[int, tuple[int, int]] | None:
@@ -372,12 +389,17 @@ def _rings(table: Table, ratio: int, made_of: tuple[int, int] | None) -> Compone
     }
 
 
-def _rated(table: Table, rows: list[Row], places: list[int], subtitle: str, base: int | None = None) -> Component:
-    """만점이 있는 점수. 별은 만점에서의 수준을, 좁힌 축의 점은 차이를 보인다. 점수가 둘이면 `base`가 견줄 기준이다."""
+def _rated(
+    table: Table, rows: list[Row], places: list[int], subtitle: str, base: int | None = None, also: Sequence[Any] = (),
+) -> Component:
+    """만점이 있는 점수. 별은 만점에서의 수준을, 좁힌 축의 점은 차이를 보인다. 점수가 둘이면 `base`가 견줄 기준이다.
+
+    축은 `also`의 값까지 든다.
+    """
     columns = [table.columns[place] for place in places]
     full = columns[0].full_marks
     assert full is not None
-    scores: list[Any] = [row[place] for row in rows for place in places if row[place] is not None]
+    scores: list[Any] = [row[place] for row in rows for place in places if row[place] is not None] + [*also]
     low, high = _narrowed(min(scores), max(scores), full)
     return {
         "component": "Ratings",
@@ -555,7 +577,7 @@ def _without_fixed(table: Table) -> Table:
     """차원이 둘 이상이면 모든 행에서 값이 같은 차원을 뺀다. 그림에서는 구분하는 것이 없다."""
     keys = len(_keys(table))
     fixed = {place for place in range(keys) if len({row[place] for row in table.rows}) == 1}
-    if keys < 2 or len(fixed) == keys or any(column.of is not None and not column.is_added for column in table.columns):
+    if keys < 2 or len(fixed) == keys:
         return table
 
     def kept[T](items: Sequence[T]) -> list[T]:
@@ -565,6 +587,7 @@ def _without_fixed(table: Table) -> Table:
         pair = column.compared
         return column.model_copy(update={
             "compared": pair and (pair[0] - len(fixed), pair[1] - len(fixed)),
+            "of": None if column.of is None else column.of - len(fixed),
             "parts": tuple(place - len(fixed) for place in column.parts),
             "made_of": column.made_of and (column.made_of[0] - len(fixed), column.made_of[1] - len(fixed)),
         })

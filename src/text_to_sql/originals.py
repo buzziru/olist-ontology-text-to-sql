@@ -11,12 +11,14 @@ from text_to_sql.compiler import Compiled, compile_ir
 from text_to_sql.conditions import entity_name, measured_title, titles_of
 from text_to_sql.ir import (
     IR,
+    Calc,
     Change,
     ColumnHaving,
     DimensionRef,
     Divide,
     EntityDimension,
     EntityMetric,
+    Filter,
     Having,
     Measure,
     MetricFilter,
@@ -166,7 +168,7 @@ class _Adder:
             self._leads[metric.ref] = names["whole"]
 
     def add(self, metric: ResultMetric, original: Original) -> None:
-        operand, role = original.metric, original.role
+        operand, role = _shown_like(metric, original.metric, self._ontology), original.role
         if role == "count" and not metric.calc and self._counts_already(metric, operand):
             return
         title = original.title or _title(operand, metric, self._asked, self._ontology, _ROLES[role])
@@ -226,9 +228,17 @@ class _Adder:
         return any(
             isinstance(item, MetricRef) and not item.calc and not item.each and not item.top
             and (item.filters, item.split_by) == (count.filters, count.split_by)
+            and _narrowing_rules(item, metric, self._ontology) == _narrowing_rules(metric, metric, self._ontology)
             and unit_of(item, self._ontology).counts in owner
             for item in self._asked.shown_metrics
         )
+
+
+def _shown_like(metric: ResultMetric, original: ResultMetric, ontology: Ontology) -> ResultMetric:
+    """단위가 같은 원값은 질문이 정한 단위와 자릿수로 보인다."""
+    if metric.display is None or unit_of(metric, ontology) != unit_of(original, ontology):
+        return original
+    return original.model_copy(update={"display": metric.display})
 
 
 def _with_measured(ontology: Ontology) -> Ontology:
@@ -259,6 +269,15 @@ def _measured_concepts(metric: ResultMetric, ontology: Ontology) -> set[str]:
     return {item.grain.concept, *owners}
 
 
+def _narrowing_rules(metric: MetricRef | ValueAggregate, averaged: ResultMetric, ontology: Ontology) -> set[str]:
+    """`metric`에 늘 걸리는 규칙. 평균을 낼 값이 비지 않았는지만 보는 규칙은 뺀다."""
+    item, value = (ontology.metrics[one.id] if isinstance(one, MetricRef) else None for one in (metric, averaged))
+    columns = value.source.columns if isinstance(value, BaseMetric) else []
+    filled = {f"{column} IS NOT NULL" for column in columns}
+    rules = item.default_filters if isinstance(item, BaseMetric) else []
+    return {ref.rule for ref in rules if ontology.rules[ref.rule].condition.strip() not in filled}
+
+
 def _with_size(ir: IR, ontology: Ontology) -> Filled:
     """열로 펼친 비중의 분모가 행마다 하나면 그 값을 더한다(코호트 크기). 다른 원값은 칸이 두세 배로 늘어 더하지 않는다."""
     assert ir.spread is not None
@@ -282,12 +301,15 @@ def _with_size(ir: IR, ontology: Ontology) -> Filled:
 
 
 def _is_valid(ir: IR, ontology: Ontology) -> bool:
+    """보이는 행의 합계에서 더할 수 없는 원값은 합계 칸이 비므로, 합계 행은 보지 않는다."""
+    if ir.totals == "shown":
+        ir = ir.model_copy(update={"totals": None})
     return validate(ir, ontology) == Problems(missing=[], rejected=[])
 
 
 def compiled_with(filled: Filled, ir: IR, ontology: Ontology) -> Compiled:
-    """분자와 분모를 더한 IR의 SQL. 기준과 조건, 안내는 LLM이 적은 `ir`의 것이다. 등급의 값 범위는 `ranges`의
-    차례대로 마지막 열들에 있고 `columns`에는 없다.
+    """원값을 더한 IR의 SQL. 기준과 조건, 안내는 LLM이 적은 `ir`의 것이다. 등급의 값 범위는 `ranges`의
+    차례대로 마지막 열들에 있고, `size`가 있으면 그 값이 마지막 열이다. 둘 다 `columns`에는 없다.
 
     질문이 순서를 정하지 않은 행은 첫 지표가 큰 순이다. 첫 지표가 행마다 분모가 다른 비율이면 분모가, 증감률이면 비교 기간의
     값이 큰 순이다. 비율이 큰 순이면 분모가 아주 작은 행이 앞에 온다.
@@ -356,7 +378,8 @@ def originals_of(metric: ResultMetric, ir: IR, ontology: Ontology) -> list[Origi
             now = _unnamed(metric).model_copy(update={"calc": first})
             periods = compared_periods(metric, change, ir, ontology)
             names = [None, None] if periods is None else [
-                f"{period_name(period)} {_title(now, metric, ir, ontology, _ROLES['now'])}" for period in periods
+                f"{period_name(period)} {_title(now, metric, ir, ontology, _ROLES[role])}"
+                for period, role in zip(periods, ("before", "now"), strict=True)
             ]
             found = [Original("now", now, names[1])]
             if change.output != "previous":
@@ -458,8 +481,20 @@ def _criteria(ir: IR, ontology: Ontology) -> Iterator[ResultMetric]:
         if not isinstance(condition, MetricFilter) or not isinstance(condition.metric, str):
             continue
         rest = [item for item in ir.filters if item != condition]
-        if condition.per in split and condition.minus is condition.divide is None and condition.filters == rest:
-            yield MetricRef(id=condition.metric, params=condition.params, orders=condition.orders)
+        if condition.per in split and condition.filters == rest and (metric := _entity_value(condition, rest)):
+            yield metric
+
+
+def _entity_value(condition: MetricFilter, rest: list[Filter]) -> MetricRef | None:
+    """대상마다 구해 조건을 건 값을 결과의 열로 적은 것. 나누거나 뺄 지표가 다른 행을 셌으면 열로 적지 못한다."""
+    calc: list[Calc] = []
+    if (by := condition.divide) is not None:
+        calc = [Divide(type="divide", metric=by.metric, params=by.params, orders=condition.orders)]
+    elif (less := condition.minus) is not None:
+        calc = [Minus(type="minus", metric=less.metric, params=less.params, orders=condition.orders, absolute=less.absolute)]
+    if any(operand is not None and operand.filters not in (None, rest) for operand in (condition.divide, condition.minus)):
+        return None
+    return MetricRef(id=condition.metric, params=condition.params, orders=condition.orders, calc=calc)
 
 
 def _operands(metric: ResultMetric, ir: IR, ontology: Ontology) -> tuple[MetricRef, MetricRef | None] | None:

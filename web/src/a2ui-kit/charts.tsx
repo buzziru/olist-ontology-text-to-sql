@@ -164,9 +164,16 @@ const alone = (rows: Row[]) =>
 /** Order x categories by first appearance so string x stays in authored order. */
 const xDomain = (rows: Row[]) => Array.from(new Set(rows.map((r) => r.x)));
 
-const MEAN = "var(--a2-mean)";
+export const MEAN = "var(--a2-mean)";
 
-export function LineChart(props: ChartProps & { mean?: { label: string; value: number } }) {
+export type Mean = { label: string; value: number };
+
+/** The name and value of the dashed line. */
+export function MeanLabel({ mean, unit }: { mean: Mean; unit: string }) {
+  return <Legend items={[{ label: mean.label, color: MEAN, value: formatMean(mean.value, unit) }]} />;
+}
+
+export function LineChart(props: ChartProps & { mean?: Mean }) {
   const rows = props.data;
   const { names, color, legend } = useStableSeries(rows);
   const { unit, mean } = props;
@@ -235,13 +242,7 @@ export function LineChart(props: ChartProps & { mean?: { label: string; value: n
       title={props.title}
       unit={unit}
       legend={legend}
-      aside={
-        mean ? (
-          <Legend
-            items={[{ label: mean.label, color: MEAN, value: formatMean(mean.value, unit) }]}
-          />
-        ) : undefined
-      }
+      aside={mean && <MeanLabel mean={mean} unit={unit} />}
       empty={rows.length === 0}
     >
       <Plot>
@@ -265,7 +266,7 @@ const NAME_AXIS = { ...xTicks, ticks: { size: 0, padding: 10, format: shortName 
 
 /** `upright` draws columns from left to right for values that have an order of their own.
  * `lead` means the question asked for a ranking: only the first bar keeps the full colour. */
-export function BarChart(props: ChartProps & { subtitle?: string; upright?: boolean; lead?: boolean }) {
+export function BarChart(props: ChartProps & { subtitle?: string; upright?: boolean; lead?: boolean; mean?: Mean }) {
   return props.upright ? <Columns {...props} /> : <Bars {...props} />;
 }
 
@@ -341,7 +342,8 @@ const valueLabels = {
 const zeroLine = (values: (number | null)[]) =>
   values.some(isDown) ? [ruleX([0], { x: (v: number) => v, stroke: "var(--a2-chart-muted)", strokeOpacity: 1, strokeWidth: 1 })] : [];
 
-function Bars({ data, title, subtitle, unit, lead }: ChartProps & { subtitle?: string; lead?: boolean }) {
+/** With `mean`, the values are gathered at the right edge so that its line does not cross them. */
+function Bars({ data, title, subtitle, unit, lead, mean }: ChartProps & { subtitle?: string; lead?: boolean; mean?: Mean }) {
   const rows = useMemo(
     () => data.map((r, i) => ({ x: r.x, value: r.y, color: lead && i > 0 ? PALE : paletteAt(0) })),
     [data, lead],
@@ -349,6 +351,7 @@ function Bars({ data, title, subtitle, unit, lead }: ChartProps & { subtitle?: s
   const values = useMemo(() => data.map((r) => r.y), [data]);
   const written = useMemo(() => labelsOf(values, unit), [values, unit]);
   const [ref, room] = useValueRoom(data.map((r) => r.x), values.map((v) => (v === null ? "" : written(v))));
+  const domain = useMemo(() => roomFor(mean ? [...values, mean.value] : values, room), [values, mean, room]);
   const definition = useMemo(
     () =>
       defineChart({
@@ -356,12 +359,17 @@ function Bars({ data, title, subtitle, unit, lead }: ChartProps & { subtitle?: s
         marks: [
           barX(rows, { x: "value", y: "x", key: (r) => r.x, fill: (r) => r.color, maxThickness: 18 }),
           ...zeroLine(values),
+          ...(mean
+            ? [ruleX([mean.value], { x: (v: number) => v, stroke: MEAN, strokeOpacity: 1, strokeWidth: 1.75, strokeDasharray: "6 4" })]
+            : []),
           text(rows.filter((r) => r.value !== null), {
-            ...valueLabels, x: "value", y: "x", key: (r) => r.x, text: (r) => written(r.value ?? 0),
+            ...valueLabels,
+            ...(mean && !values.some(isDown) ? { x: () => domain[1], anchor: () => "end" as const, dx: 0 } : { x: "value" as const }),
+            y: "x", key: (r) => r.x, text: (r) => written(r.value ?? 0),
           }),
         ],
         scales: {
-          x: { scale: scaleLinear().domain(roomFor(values, room)), axis: false },
+          x: { scale: scaleLinear().domain(domain), axis: false },
           y: { scale: scaleBand<string>().domain(xDomain(data)).padding(0.28), axis: NAME_AXIS },
         },
         theme: THEME,
@@ -375,10 +383,10 @@ function Bars({ data, title, subtitle, unit, lead }: ChartProps & { subtitle?: s
           },
         },
       }),
-    [rows, data, values, written, room, title, unit],
+    [rows, data, values, written, domain, title, unit, mean],
   );
   return (
-    <ChartFrame title={title} unit={unit} subtitle={subtitle} empty={rows.length === 0}>
+    <ChartFrame title={title} unit={unit} subtitle={subtitle} aside={mean && <MeanLabel mean={mean} unit={unit} />} empty={rows.length === 0}>
       <div ref={ref}>
         <Plot>
           <Chart definition={definition} height={rows.length * 28 + 12} ariaLabel={title} />

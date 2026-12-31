@@ -64,6 +64,7 @@ class Column(BaseModel):
     값이고, `is_change`면 그 값이 비교 기간보다 늘거나 준 양이다. `is_signed`는
     증감률까지 넣어, 부호가 늘고 준 것을 나타낸다는 뜻이다. `has_mean`이면 행끼리 평균한 값도 뜻이 있다.
     `asked`는 질문이 결과를 이 열로 정렬한 방향이다. `compared`는 나란히 견줄 두 값의 위치이고 뒤의 것이 기준이다.
+    `is_repeated`면 결과의 차원으로 나누지 않아 모든 행에서 같은 값이다(전국 평균).
     `periods`는 이 열이 견준 비교 기간과 이번 기간의 이름이고, 행마다 기간이 다르면 없다. `ranked`는 이 열이 매긴 순위의 값이 있는 열이다.
     `parts`는 이 열과 더하면 전체가 되는 열들의 위치다. `is_added`면 질문에 없어 서버가 더한 원값이다. `made_of`는 비율인
     이 열의 분자와 분모의 위치이고, 분자가 분모의 일부일 때만 있다. `full_marks`는 만점이 있는 점수의 만점이고, `is_step`이면
@@ -91,6 +92,7 @@ class Column(BaseModel):
     zero_within: tuple[int, ...] | None = None
     asked: Literal["asc", "desc"] | None = None
     compared: tuple[int, int] | None = None
+    is_repeated: bool = False
     periods: tuple[str, str] | None = None
     ranked: int | None = None
     parts: tuple[int, ...] = ()
@@ -400,6 +402,8 @@ def _folded(table: Table, fold: Folded, compiled: Compiled) -> Table:
             title=display_name(title, compiled.units[place], compiled.displays[place]), kind="metric",
             is_ratio=old.is_ratio, is_signed=old.is_signed, is_added=old.is_added, full_marks=old.full_marks,
             made_of=(first.index(old.made_of[0]) + 1, first.index(old.made_of[1]) + 1) if old.made_of else None,
+            compared=(first.index(old.compared[0]) + 1, first.index(old.compared[1]) + 1)
+            if old.compared and {*old.compared} <= {*first} else None,
         ))
     rows: list[list[Cell]] = [[name, *(row[place] for place in places)] for name, places in zip(fold.names, fold.rows, strict=True)]
     return Table(columns=columns, rows=rows, row_count=len(rows), total=None)
@@ -440,6 +444,7 @@ def _metric(place: int, compiled: Compiled, ir: IR, ontology: Ontology) -> Colum
         zero_within=compiled.zero_within[place],
         full_marks=unit.full_marks if display is None or display.unit is None else None,
         is_step=is_step(ir, place),
+        is_repeated=bool(ir.dimensions) and not ir.shown_metrics[place].split(ir.dimensions),
     )
     related = role_of(ir, place)
     if related is not None:

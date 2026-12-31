@@ -266,6 +266,15 @@ def test_query_after_the_deadline_is_not_run(con: duckdb.DuckDBPyConnection, mon
     assert log.entries[-1].cause == "slow"
 
 
+def test_query_that_took_too_long_is_logged(
+    con: duckdb.DuckDBPyConnection, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
+) -> None:
+    service = local_service(con, ONTOLOGY, Scripted(ir()), b"key")
+    failed_once(service, monkeypatch, TooSlow("15초를 넘김"))
+    assert "좁혀" in ask(TestClient(create_app(service, MemoryCounter(), MemoryLog(), [SITE])))["message"]
+    assert "15초를 넘김" in caplog.text
+
+
 def test_visitor_over_the_limit_is_told_so(con: duckdb.DuckDBPyConnection) -> None:
     llm = Scripted(*[ir()] * (VISITOR_LIMIT + 1))
     api = client(con, llm)

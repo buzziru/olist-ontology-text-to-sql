@@ -362,6 +362,10 @@ COSTLY: Item = {
 IN_SP: Item = {"kind": "dimension", "dimension": {"id": "seller_state"}, "op": "=", "value": "SP"}
 
 
+def in_states(*names: str) -> Item:
+    return {"kind": "dimension", "dimension": STATE, "op": "in", "value": [*names]}
+
+
 class Together(NamedTuple):
     filters: list[Item]
     titles: list[str]
@@ -371,10 +375,16 @@ class Together(NamedTuple):
     Together([MANY, COSTLY], ["주문 수", "상품 매출 ÷ 주문 수"]),
     Together([IN_SP, COSTLY], ["상품 매출 ÷ 주문 수"]),
     Together([HALF, MANY | {"filters": [HALF]}, COSTLY | {"filters": [HALF]}], ["주문 수", "상품 매출 ÷ 주문 수"]),
+    Together([HALF, in_states("SP", "RJ"), MANY | {"filters": [in_states("SP", "RJ"), HALF]}], ["주문 수"]),
+    Together([HALF, in_states("SP", "RJ"), MANY | {"filters": [HALF, in_states("RJ", "SP")]}], ["주문 수"]),
+    Together([HALF, in_states("SP", "RJ"), MANY | {"filters": [in_states("SP", "MG"), HALF]}], []),
     Together([HALF, MANY], []),
     Together([HALF, MANY | {"filters": [IN_2017]}], []),
     Together([{"kind": "dimension", "dimension": STATE, "op": "=", "value": "SP"}, MANY], []),
-], ids=["조건 둘", "판매자의 주", "같은 기간의 조건 둘", "기간이 없는 조건", "다른 기간의 조건", "고객의 주"])
+], ids=[
+    "조건 둘", "판매자의 주", "같은 기간의 조건 둘", "순서가 다른 조건", "목록의 순서가 다른 조건", "목록이 다른 조건",
+    "기간이 없는 조건", "다른 기간의 조건", "고객의 주",
+])
 def test_criteria_are_shown_when_they_count_the_shown_rows(case: Together) -> None:
     table, _ = answered(asked({"id": "average_review_score"}, by=({"id": "seller"},), filters=case.filters))
     assert metric_titles(table)[2:] == case.titles
@@ -383,6 +393,13 @@ def test_criteria_are_shown_when_they_count_the_shown_rows(case: Together) -> No
         for title, value in zip(case.titles, row[3:], strict=True):
             assert isinstance(value, int | float)
             assert value >= 100 if title == "주문 수" else value > 200
+
+
+def test_a_count_asked_with_reordered_conditions_is_not_added_again() -> None:
+    score = {"id": "average_review_score", "filters": [HALF, in_states("SP", "RJ")]}
+    count = {"id": "order_count", "filters": [in_states("RJ", "SP"), HALF]}
+    table, _ = answered(asked(score, count, by=({"id": "product_category"},)))
+    assert len(metric_titles(table)) == 2
 
 
 def test_a_criterion_of_repeat_customers_is_shown() -> None:

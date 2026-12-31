@@ -1,6 +1,6 @@
 """IR에 적힌 조건을 사용자가 읽을 말로 옮긴다. 질문을 잘못 옮긴 IR을 답에서 알아보게 하려는 것이다."""
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from datetime import date, timedelta
 from itertools import chain, count
 
@@ -459,3 +459,15 @@ def _orders(orders: str) -> list[str]:
 
 def _in_brackets(parts: list[str]) -> str:
     return f" ({', '.join(parts)})" if parts else ""
+
+
+def are_alike(one: Sequence[Filter], other: Sequence[Filter]) -> bool:
+    """조건과 목록 값의 순서를 빼면 같은 조건들인지."""
+    return _meaning([item.model_dump() for item in one]) == _meaning([item.model_dump() for item in other])
+
+
+def _meaning(value: object) -> object:
+    """목록의 순서를 뺀 내용. `between`의 값은 [하한, 상한]이라 순서를 남긴다."""
+    if isinstance(value, dict):
+        return {key: item if key == "value" and value.get("op") == "between" else _meaning(item) for key, item in value.items()}
+    return sorted(map(_meaning, value), key=repr) if isinstance(value, list) else value

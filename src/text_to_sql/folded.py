@@ -5,7 +5,7 @@ from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from os.path import commonprefix
 
-from text_to_sql.conditions import conditions_of, filter_text, measured_title, periods_compared, titles_of
+from text_to_sql.conditions import are_alike, conditions_of, filter_text, measured_title, periods_compared, titles_of
 from text_to_sql.ir import IR, Calc, Change, Divide, Filter, MetricRef, Minus, operands_of
 from text_to_sql.ontology import Ontology
 
@@ -61,7 +61,7 @@ def _alike(ir: IR) -> IR:
     seen: list[Filter] = []
 
     def first(one: Filter) -> Filter:
-        same = next((other for other in seen if _meaning(other.model_dump()) == _meaning(one.model_dump())), None)
+        same = next((other for other in seen if are_alike([other], [one])), None)
         if same is None:
             seen.append(one)
         return same or one
@@ -80,13 +80,6 @@ def _alike(ir: IR) -> IR:
         for metric in ir.metrics
     ]
     return ir.model_copy(update={"metrics": metrics, "filters": [first(one) for one in ir.filters]})
-
-
-def _meaning(value: object) -> object:
-    """목록의 순서를 뺀 내용. `between`의 값은 [하한, 상한]이라 순서를 남긴다."""
-    if isinstance(value, dict):
-        return {key: item if key == "value" and value.get("op") == "between" else _meaning(item) for key, item in value.items()}
-    return sorted(map(_meaning, value), key=repr) if isinstance(value, list) else value
 
 
 def _rows(metrics: Sequence[MetricRef], groups: Sequence[list[Filter]]) -> tuple[tuple[int, ...], ...]:

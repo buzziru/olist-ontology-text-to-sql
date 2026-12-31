@@ -48,6 +48,7 @@
   --a2-mean: var(--series-3);
   --a2-chart-pale: #a9bbb3;
   --a2-chart-total: #56615c;
+  --a2-star: #b98a2c;
   --a2-chart-focus: var(--ink);
   --a2-heat-low: oklch(0.965 0.008 165);
   --a2-heat-ink-hi: oklch(0.99 0.005 165);
@@ -98,6 +99,7 @@
     --a2-heat-low: oklch(0.27 0.012 165);
     --a2-chart-pale: #56665f;
     --a2-chart-total: #a3aca8;
+    --a2-star: #d0a54c;
     --a2-heat-ink-hi: oklch(0.18 0.02 165);
     --a2-heat-ink-lo: oklch(0.86 0.01 165);
     --sh-class: #e0b36a;

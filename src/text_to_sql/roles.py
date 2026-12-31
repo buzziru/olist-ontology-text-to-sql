@@ -18,6 +18,7 @@ from text_to_sql.ir import (
     ResultMetric,
     RunningTotal,
     SegmentFilter,
+    Step,
     TimeRangeFilter,
 )
 from text_to_sql.joins import dimension_nodes
@@ -252,6 +253,12 @@ def is_change(ir: IR, place: int) -> bool:
             return True
         case _:
             return False
+
+
+def is_step(ir: IR, place: int) -> bool:
+    """다음 단계로 넘어간 비율인지."""
+    metric = ir.shown_metrics[place]
+    return bool(metric.calc) and isinstance(metric.calc[-1], Step)
 
 
 def is_signed(ir: IR, place: int) -> bool:

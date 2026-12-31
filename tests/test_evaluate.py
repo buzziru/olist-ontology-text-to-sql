@@ -75,10 +75,19 @@ TOP_SELLERS: dict[str, Any] = {
     "metrics": [{"id": "product_amount"}],
     "dimensions": [{"metric": "product_amount", "per": "seller", "top_percent": [5], "name": "group"}],
 }
+PURCHASES: dict[str, Any] = {
+    "metrics": [{"id": "customer_count"}],
+    "dimensions": [{"id": "purchase_date_count", "bins": [2], "labels": ["1회", "그 이상"]}],
+}
 CATEGORIES = f"""SELECT product_category, COUNT(*) FROM (
     SELECT p.product_category_name_english AS product_category, i.*
     FROM gold.fact_order_items i LEFT JOIN gold.dim_products p USING (product_id)
 ) {ORDERS.removeprefix("FROM gold.fact_orders")} GROUP BY 1"""
+
+
+def purchases(name: str, edge: int = 2) -> str:
+    bins = f"IF(purchase_date_count < {edge}, '1회', '{name}')"
+    return f"SELECT {bins}, COUNT(*) FROM gold.dim_customers WHERE purchase_date_count > 0 GROUP BY 1"
 
 
 def cross(first: str, second: str) -> str:
@@ -106,10 +115,12 @@ ANSWERED = {
     "구간의 이름이 다름": Answered(
         TOP_SELLERS, SELLERS + "SELECT IF(top, '상위 5%', '나머지'), SUM(p) FROM r GROUP BY 1",
         SELLERS + "SELECT top, SUM(p) FROM r GROUP BY 1", True),
-    "질문이 정한 구간의 이름이 다름": Answered(
+    "질문이 정한 등급의 이름이 다름": Answered(
         {**TOP_SELLERS, "dimensions": [{**TOP_SELLERS["dimensions"][0], "labels": ["우수", "일반"]}]},
         SELLERS + "SELECT IF(top, '우수', '일반'), SUM(p) FROM r GROUP BY 1",
         SELLERS + "SELECT IF(top, '상위 5%', '나머지'), SUM(p) FROM r GROUP BY 1", False),
+    "질문이 정한 구간을 다른 말로 적음": Answered(PURCHASES, purchases("그 이상"), purchases("2회 이상"), True),
+    "질문이 정한 구간의 경계가 다름": Answered(PURCHASES, purchases("그 이상"), purchases("그 이상", 3), False),
     "구간의 값이 다름": Answered(
         TOP_SELLERS, SELLERS + "SELECT IF(top, '상위 5%', '나머지'), SUM(p) FROM r GROUP BY 1",
         SELLERS + "SELECT top, SUM(p) + 1 FROM r GROUP BY 1", False),

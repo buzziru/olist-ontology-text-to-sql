@@ -82,6 +82,7 @@ attributes:
       column: review_score
     data_type: number
     unit: 점
+    full_marks: 5
 
   - id: purchase_number
     name: Purchase Number

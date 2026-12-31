@@ -99,3 +99,23 @@ def test_every_answer_column_has_a_unit() -> None:
 def _ir(metric: dict[str, Any]) -> IR:
     row = {"id": "purchase_number"}
     return IR.model_validate({"metrics": [{"name": "값", **metric}], "dimensions": [row], "filters": [YEAR]})
+
+
+class FullMarks(NamedTuple):
+    metric: dict[str, Any]
+    full: int | None
+
+
+@pytest.mark.parametrize("case", [
+    FullMarks({"id": "average_review_score"}, 5),
+    FullMarks({"aggregate": "median", "per": "order", "of": {"id": "review_score"}, "name": "middle"}, 5),
+    FullMarks({"id": "product_amount"}, None),
+    FullMarks({"id": "average_review_score", "calc": [YEAR_AGO | {"output": "previous"}]}, 5),
+    FullMarks({"id": "average_review_score", "calc": [YEAR_AGO | {"output": "difference"}]}, None),
+    FullMarks({"id": "average_review_score", "calc": [YEAR_AGO | {"output": "pct_change"}]}, None),
+    FullMarks({"id": "average_review_score", "calc": [{"type": "moving_average", "along": "purchase_date", "n": 3}]}, 5),
+    FullMarks({"id": "average_review_score", "calc": [{"type": "rank"}]}, None),
+])
+def test_only_scores_have_full_marks(case: FullMarks) -> None:
+    ir = IR.model_validate({"metrics": [case.metric], "dimensions": [{"id": "purchase_date", "grain": "month"}], "filters": [YEAR]})
+    assert unit_of(ir.metrics[0], ONTOLOGY).full_marks == case.full

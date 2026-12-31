@@ -1,6 +1,6 @@
 """지표 열의 값을 재는 단위를 온톨로지의 속성과 개체, 열에 적은 계산에서 구한다."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from text_to_sql.ir import (
     Change,
@@ -9,6 +9,7 @@ from text_to_sql.ir import (
     EntityDimension,
     EntityMetric,
     MetricRef,
+    MovingAverage,
     Rank,
     ResultMetric,
     Share,
@@ -22,10 +23,11 @@ from text_to_sql.values import Aggregation
 
 @dataclass(frozen=True)
 class Unit:
-    """`counts`는 세는 대상(개체나 차원의 id)이고, 센 값이 아니면 `None`이다."""
+    """`counts`는 세는 대상(개체나 차원의 id)이고, 센 값이 아니면 `None`이다. `full_marks`는 만점이 있는 점수의 만점이다."""
 
     name: str
     counts: str | None = None
+    full_marks: int | None = None
 
     @property
     def is_ratio(self) -> bool:
@@ -43,7 +45,7 @@ class Unit:
         """단위가 같으면 비율이고, 센 값으로 나누면 하나당의 값이라 단위가 그대로다."""
         if self == other:
             return RATIO
-        return self if other.counts else Unit(f"{self.name}/{other.name}")
+        return replace(self, full_marks=None) if other.counts else Unit(f"{self.name}/{other.name}")
 
 
 RATIO = Unit("비율")
@@ -65,8 +67,10 @@ def unit_of(metric: ResultMetric, ontology: Ontology) -> Unit:
                 unit = _RANK
             case Divide():
                 unit = unit.divided_by(_operand_unit(calc.metric, ontology))
-            case _:
+            case Change(output="previous") | MovingAverage():
                 pass
+            case _:
+                unit = replace(unit, full_marks=None)
     return unit
 
 
@@ -79,7 +83,9 @@ def metric_unit(id_: str, ontology: Ontology) -> Unit:
         return Unit(concept.count_unit, concept.id)
     if metric.source.operation in _OPERATIONS:
         return _OPERATIONS[metric.source.operation]
-    return Unit(ontology.column_unit(metric.source.table, metric.source.columns[0]))
+    attribute = ontology.measured_column(metric.source.table, metric.source.columns[0])
+    assert attribute.unit is not None
+    return Unit(attribute.unit, full_marks=None if metric.aggregation.adds_up else attribute.full_marks)
 
 
 def counting(concept: str, ontology: Ontology) -> str:
@@ -118,7 +124,7 @@ def _operand_unit(operand: str | ValueDivisor, ontology: Ontology) -> Unit:
 def _value_unit(value: DimensionRef, ontology: Ontology) -> Unit:
     if value.elapsed is not None:
         return _ELAPSED[value.elapsed.unit]
-    unit = value.id and ontology.dimension_unit(value.id)
-    if not unit:
+    attribute = ontology.dimension_attribute(value.id) if value.id else None
+    if attribute is None or attribute.unit is None:
         raise ValueError(f"{value.ref}: 단위가 없는 차원은 집계하지 못한다")
-    return Unit(unit)
+    return Unit(attribute.unit, full_marks=attribute.full_marks)

@@ -254,7 +254,7 @@ export function LineChart(props: ChartProps & { mean?: { label: string; value: n
 const cutTo = (name: string, room: number) => (name.length > room ? `${name.slice(0, room - 1)}…` : name);
 
 /** Shortens a name. Of two names joined by the server both stay in sight, and a short one leaves its room to the other. */
-const shortName = (name: string) => {
+export const shortName = (name: string) => {
   const [one, other, ...rest] = name.split(" · ");
   if (other === undefined || rest.length > 0) return cutTo(name, 24);
   const half = 12;
@@ -325,7 +325,7 @@ function useValueRoom(names: string[], labels: string[]) {
 }
 
 /** Rough width in px of a text of 12px. */
-const widthOf = (written: string) => [...written].reduce((sum, letter) => sum + (letter > "\u1100" ? 12 : 7), 0);
+export const widthOf = (written: string) => [...written].reduce((sum, letter) => sum + (letter > "\u1100" ? 12 : /[A-Z]/.test(letter) ? 10 : 7), 0);
 
 const isDown = (value: number | null) => (value ?? 0) < 0;
 
@@ -451,13 +451,28 @@ export function PairedBars({ title, subtitle, unit, series, base, data }: Series
   );
 }
 
+const PART_LABEL = { anchor: () => "start" as const, dx: 6, fill: () => "var(--a2-chart-fg)", fontSize: 12, fontWeight: 600 } as const;
+
 type PartRow = { x: string; whole: number | null; part: number | null; ratio: number | null };
 
-/** The part drawn over the whole, with their ratio (%) in a panel of its own. `series` names the whole, the part and the ratio. */
+/** The part drawn over the whole, and their ratio (%) as a dot in a panel of its own, so an amount and a ratio never look
+ * alike. `series` names the whole, the part and the ratio. */
 export function PartBars({ title, subtitle, unit, series, data }: Omit<SeriesProps, "data"> & { data: PartRow[] }) {
-  const colors = useMemo(() => [PALE, paletteAt(0), paletteAt(2)], []);
+  const colors = useMemo(() => [PALE, "var(--a2-chart-total)", paletteAt(0)], []);
   const [ref, width] = useWidth();
   const isNarrow = width > 0 && width < 520;
+  const names = Math.max(...data.map((d) => widthOf(shortName(d.x)))) + 10;
+  const [ofWhole, ofRatio] = useMemo(() => {
+    const amount = labelsOf(data.flatMap((d) => [d.whole, d.part]), unit);
+    const percent = labelsOf(data.map((d) => d.ratio), "%");
+    const told = (value: number | null, by: (v: number) => string) => (value === null ? "-" : by(value));
+    return [(d: PartRow) => `${told(d.part, amount)} / ${told(d.whole, amount)}`, (d: PartRow) => told(d.ratio, percent)];
+  }, [data, unit]);
+  const inner = Math.max(1, width - (isNarrow ? 0 : 12));
+  const taken = (label: (d: PartRow) => string, plot: number) =>
+    width > 0 ? Math.min(0.6, (Math.max(...data.map((d) => widthOf(label(d)))) + 14) / Math.max(1, plot)) : 0.3;
+  const amountRoom = taken(ofWhole, (isNarrow ? inner : (inner * 5) / 8) - names);
+  const ratioRoom = taken(ofRatio, isNarrow ? inner - names : (inner * 3) / 8);
   const [amounts, ratios] = useMemo(() => {
     const y = scaleBand<string>().domain(data.map((d) => d.x)).padding(0.3);
     const base = { svgAnimation: true, theme: THEME } as const;
@@ -482,35 +497,35 @@ export function PartBars({ title, subtitle, unit, series, data }: Omit<SeriesPro
       defineChart({
         ...base,
         marks: [
-          barX(data, { ...bar, x: "whole", fill: colors[0], maxThickness: 20 }),
-          barX(data, { ...bar, x: "part", fill: colors[1], maxThickness: 10 }),
+          barX(data, { ...bar, x: "whole", fill: colors[0], maxThickness: 18 }),
+          barX(data, { ...bar, x: "part", fill: colors[1], maxThickness: 18 }),
+          text(data.filter((d) => d.whole !== null), { ...PART_LABEL, ...bar, x: "whole", text: ofWhole }),
         ],
         scales: {
-          x: { scale: scaleLinear, nice: true, grid: GRID, axis: VALUE_AXIS },
+          x: { scale: scaleLinear().domain(roomFor(data.map((d) => d.whole), amountRoom)), axis: false },
           y: { scale: y, axis: NAME_AXIS },
         },
         tooltip: hint,
       }),
       defineChart({
         ...base,
-        marks: [barX(data, { ...bar, x: "ratio", fill: colors[2], maxThickness: 20 })],
+        marks: [
+          barX(data, { ...bar, x: "ratio", fill: colors[2], maxThickness: 2 }),
+          dot(data.filter((d) => d.ratio !== null), { ...bar, x: "ratio", fill: colors[2], r: 5.5 }),
+          text(data.filter((d) => d.ratio !== null), { ...PART_LABEL, ...bar, x: "ratio", dx: 12, text: ofRatio }),
+        ],
         scales: {
-          x: {
-            scale: scaleLinear,
-            nice: true,
-            grid: GRID,
-            axis: { ...VALUE_AXIS, ticks: { ...VALUE_AXIS.ticks, format: (v: number) => `${v}%` } },
-          },
+          x: { scale: scaleLinear().domain(roomFor(data.map((d) => d.ratio), ratioRoom)), axis: false },
           y: { scale: y, axis: isNarrow ? NAME_AXIS : { ...NAME_AXIS, ticks: { size: 0, padding: 0, format: () => "" } } },
         },
         tooltip: hint,
       }),
     ];
-  }, [data, series, colors, unit, isNarrow]);
-  const height = data.length * 32 + 40;
+  }, [data, series, colors, unit, isNarrow, ofWhole, ofRatio, amountRoom, ratioRoom]);
+  const height = data.length * 30 + 12;
   return (
     <ChartFrame title={title} unit={unit} subtitle={subtitle} legend={series.map((label, i) => ({ label, color: colors[i] }))}>
-      <div ref={ref} className={cn("grid gap-3", !isNarrow && "grid-cols-[minmax(0,5fr)_minmax(0,2fr)]")}>
+      <div ref={ref} className={cn("grid gap-3", !isNarrow && "grid-cols-[minmax(0,5fr)_minmax(0,3fr)]")}>
         <Plot>
           <Chart definition={amounts} height={height} ariaLabel={`${series[0]}, ${series[1]}`} />
         </Plot>
@@ -795,7 +810,7 @@ const STEP = {
 
 const shortened = (label: string) => (label.length > 18 ? `${label.slice(0, 17)}…` : label);
 
-function useWidth() {
+export function useWidth() {
   const ref = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   useEffect(() => {

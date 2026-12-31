@@ -28,4 +28,4 @@ def test_saved_answer_is_what_the_code_answers_now(example: dict[str, Any]) -> N
     with duckdb.connect(DB_PATH, read_only=True) as connection:
         service = local_service(connection, LOADED, Scripted(said["text"], said["text"]), b"key")
         redrawn = messages(service.react(example["question"], None).reaction, "s")
-    assert parts(example["reply"]["screen"]) == parts(redrawn), "scripts/save_examples.py로 예시 답을 다시 받는다"
+    assert parts(example["reply"]["screen"]) == parts(redrawn), "scripts/redraw_examples.py로 예시 답을 다시 그린다"

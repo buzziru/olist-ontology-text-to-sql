@@ -78,7 +78,7 @@ def metric_unit(id_: str, ontology: Ontology) -> Unit:
     metric = ontology.metrics[id_]
     if isinstance(metric, RatioMetric):
         return metric_unit(metric.numerator, ontology).divided_by(metric_unit(metric.denominator, ontology))
-    if metric.aggregation.startswith("COUNT"):
+    if metric.aggregation.counts_items:
         concept = ontology.concepts[_counted_concept(metric, ontology)]
         return Unit(concept.count_unit, concept.id)
     if metric.source.operation in _OPERATIONS:
@@ -105,6 +105,9 @@ def _counted_concept(metric: BaseMetric, ontology: Ontology) -> str:
 
 
 def _aggregate_unit(value: ValueAggregate | ValueDivisor, ontology: Ontology) -> Unit:
+    if Aggregation(value.aggregate.upper()) is Aggregation.MEASURED:
+        concept = ontology.concepts.get(value.per) if isinstance(value.per, str) else None
+        return Unit(concept.count_unit if concept else "개", str(value.per))
     if isinstance(value.of, EntityMetric):
         return entity_unit(value.of, ontology)
     if value.aggregate == "count_distinct":

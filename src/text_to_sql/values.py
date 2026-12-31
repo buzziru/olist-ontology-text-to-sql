@@ -102,6 +102,8 @@ class Aggregation(StrEnum):
     MIN = "MIN"
     MAX = "MAX"
     PERCENTILE = "PERCENTILE"
+    MEASURED = "MEASURED"
+    """평균이나 중앙값에 든 값의 개수. 서버만 쓰고, 온톨로지와 IR에는 적지 못한다."""
 
     @property
     def counts_every_row(self) -> bool:
@@ -111,9 +113,9 @@ class Aggregation(StrEnum):
     @property
     def counts_items(self) -> bool:
         """행이나 서로 다른 값의 개수다."""
-        return self in (Aggregation.COUNT, Aggregation.COUNT_DISTINCT)
+        return self in (Aggregation.COUNT, Aggregation.COUNT_DISTINCT, Aggregation.MEASURED)
 
     @property
     def adds_up(self) -> bool:
         """결과 행의 값을 더해 합계 행을 만들 수 있다."""
-        return self in (Aggregation.SUM, Aggregation.COUNT, Aggregation.COUNT_DISTINCT)
+        return self in (Aggregation.SUM, Aggregation.COUNT, Aggregation.COUNT_DISTINCT, Aggregation.MEASURED)

@@ -275,7 +275,7 @@ def aggregation_of(metric: Aggregated, ontology: Ontology) -> Aggregation:
 
 def _unit_of_metric(metric: BaseMetric, ontology: Ontology) -> tuple[str, ...] | None:
     """원천의 행보다 굵은 단위마다 값이 하나인 평균과 중앙값에서, 한 번씩 셀 단위의 컬럼."""
-    if metric.aggregation not in (Aggregation.AVG, Aggregation.MEDIAN):
+    if metric.aggregation not in (Aggregation.AVG, Aggregation.MEDIAN, Aggregation.MEASURED):
         return None
     concept = ontology.concepts[metric.grain.concept]
     columns = [metric.source.column] if isinstance(metric.source.column, str) else metric.source.column

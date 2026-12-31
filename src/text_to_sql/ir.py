@@ -585,6 +585,7 @@ def _check_distinct(dimensions: list[Dimension]) -> None:
 AGGREGATE_NAMES = {
     "avg": "평균", "median": "중앙값", "min": "최솟값", "max": "최댓값", "count_distinct": "가짓수",
     "percentile": "백분위수",
+    "measured": "개수",
 }
 
 

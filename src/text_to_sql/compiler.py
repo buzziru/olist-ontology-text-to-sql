@@ -89,6 +89,7 @@ from text_to_sql.ontology import (
 from text_to_sql.periods import moved_back, period_start, range_before, time_bounds
 from text_to_sql.row_order import Place, in_order
 from text_to_sql.units import Unit, counting, unit_of
+from text_to_sql.validate import shown_total_problems
 from text_to_sql.values import NO_DATA, Grain, Op, Scalar
 
 _KEYS = "keys"
@@ -1375,7 +1376,7 @@ def _every_period(by_period: exp.Select, use: MetricUse, each: Each, ontology: O
 
 
 def _total(ir: IR, table: _Table, ontology: Ontology) -> exp.Select:
-    """합계 행 하나. `shown`이면 `shown`이라는 표의 행을 더한다."""
+    """합계 행 하나. `shown`이면 `shown`이라는 표의 행을 더하고, 더할 수 없는 값은 비운다."""
     if ir.totals == "all":
         whole = _Table(ir, ontology, is_total=True)
         query = whole.query({metric.ref: whole.metric(metric) for metric in ir.metrics}, [])
@@ -1383,6 +1384,7 @@ def _total(ir: IR, table: _Table, ontology: Ontology) -> exp.Select:
         blank = {
             metric.ref for metric in ir.metrics
             if metric.hidden or any(isinstance(calc, BLANK_IN_TOTALS) for calc in metric.calc)
+            or any(shown_total_problems(metric, ontology))
         }
         query = exp.select(*(
             (exp.null() if metric.ref in blank else exp.Sum(this=_output(metric.ref))).as_(metric.ref, quoted=True)

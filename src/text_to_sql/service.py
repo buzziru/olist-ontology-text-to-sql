@@ -24,15 +24,16 @@ from text_to_sql.display import display_name
 from text_to_sql.execute import Database, DuckDatabase, OverBudget, QueryFailed, TooSlow
 from text_to_sql.folded import Folded, folded
 from text_to_sql.grouped import grouped_names
-from text_to_sql.ir import IR, DimensionRef
+from text_to_sql.ir import IR, Change, DimensionRef, ResultMetric
 from text_to_sql.llm import LLM, InvalidResponse, StoppedEarly, parse
 from text_to_sql.llm_http import APIFailed
 from text_to_sql.ontology import Ontology, TimeDimension
 from text_to_sql.originals import Filled, compiled_with, with_originals
+from text_to_sql.periods import compared_periods, period_name
 from text_to_sql.response import RESPONSE, Answer, Clarification, GlossaryTerm, Rejection, Response, response_problems
 from text_to_sql.roles import Role, compared_with, has_mean, is_change, is_signed, is_step, parts_of, role_of
 from text_to_sql.signed import InvalidDialog, Said, read_signed, sign
-from text_to_sql.units import entity_unit
+from text_to_sql.units import entity_unit, unit_of
 from text_to_sql.values import Grain
 
 MAX_TURNS = 5
@@ -63,7 +64,8 @@ class Column(BaseModel):
     값이고, `is_change`면 그 값이 비교 기간보다 늘거나 준 양이다. `is_signed`는
     증감률까지 넣어, 부호가 늘고 준 것을 나타낸다는 뜻이다. `has_mean`이면 행끼리 평균한 값도 뜻이 있다.
     `asked`는 질문이 결과를 이 열로 정렬한 방향이다. `compared`는 나란히 견줄 두 값의 위치이고 뒤의 것이 기준이다.
-    `parts`는 이 열과 더하면 전체가 되는 열들의 위치다. `is_added`면 질문에 없어 서버가 더한 분자나 분모다. `made_of`는 비율인
+    `periods`는 이 열이 견준 비교 기간과 이번 기간의 이름이고, 행마다 기간이 다르면 없다. `ranked`는 이 열이 매긴 순위의 값이 있는 열이다.
+    `parts`는 이 열과 더하면 전체가 되는 열들의 위치다. `is_added`면 질문에 없어 서버가 더한 원값이다. `made_of`는 비율인
     이 열의 분자와 분모의 위치이고, 분자가 분모의 일부일 때만 있다. `full_marks`는 만점이 있는 점수의 만점이고, `is_step`이면
     다음 단계로 넘어간 비율이다.
     `zero_within`이 있으면 결과에 없는 차원 조합의 값은 0이다. 다만 여기 적힌 위치의 차원값이 같아
@@ -89,6 +91,8 @@ class Column(BaseModel):
     zero_within: tuple[int, ...] | None = None
     asked: Literal["asc", "desc"] | None = None
     compared: tuple[int, int] | None = None
+    periods: tuple[str, str] | None = None
+    ranked: int | None = None
     parts: tuple[int, ...] = ()
     is_added: bool = False
     made_of: tuple[int, int] | None = None
@@ -325,15 +329,22 @@ def finished(
 ) -> tuple[Table, list[str], list[str]]:
     """`compiled_with`의 SQL로 조회한 행으로 만든, 화면에 보일 표와 조건, 모든 행에 같은 분모를 알리는 말.
 
-    더한 분자와 분모의 자리를 표시하고, 등급 번호를 값의 범위가 붙은 이름으로 바꾼다. 합계 행이 있으면 분모가 거기에
+    더한 원값의 자리를 표시하고, 등급 번호를 값의 범위가 붙은 이름으로 바꾼다. 합계 행이 있으면 분모가 거기에
     이미 나오므로 알리지 않는다. 대상마다 같은 지표를 한 행에 늘어놓은 결과는 대상을 행으로 접는다.
     """
     rows, ranges = filled.split(fetched)
+    ontology = filled.ontology
     table = table_of(compiled, rows, filled.ir, ontology)
+    if filled.ir.spread is not None:
+        return _with_size(table, fetched, filled, compiled), compiled.conditions, []
     told: list[str] = []
     places = {name: place for place, name in enumerate(compiled.columns)}
     for name in filled.added:
         table.columns[places[name]].is_added = True
+    for name, (now, base) in filled.pairs.items():
+        table.columns[places[name]].compared = places[now], places[base]
+    for name, value in filled.ranked.items():
+        table.columns[places[name]].ranked = places[value]
     for parts in filled.parts:
         if parts.is_within and not parts.is_same and parts.whole:
             table.columns[places[parts.ratio]].made_of = places[parts.part], places[parts.whole]
@@ -361,6 +372,23 @@ def finished(
     if filled.asides or len(table.rows) != 1 or (fold := folded(filled.ir, filled.added, ontology)) is None:
         return table, compiled.conditions, told
     return _folded(table, fold, compiled), [*fold.conditions], told
+
+
+def _with_size(table: Table, rows: Sequence[tuple[object, ...]], filled: Filled, compiled: Compiled) -> Table:
+    """열로 펼친 표에서 행마다 하나인 분모를 차원 바로 뒤의 열로 놓은 표."""
+    if filled.size is None or compiled.spread is None:
+        return table
+    keys, place = compiled.dimensions - 1, compiled.spread.place
+    sizes: dict[tuple[Cell, ...], Cell] = {}
+    for row in rows:
+        key = tuple(_cell(value) for at, value in enumerate(row[:compiled.dimensions]) if at != place)
+        sizes[key] = _cell(row[-1])
+    [size] = filled.size.metrics
+    column = Column(title=display_name(size.ref, unit_of(size, filled.ontology), None), kind="metric", is_added=True)
+    return table.model_copy(update={
+        "columns": [*table.columns[:keys], column, *table.columns[keys:]],
+        "rows": [[*row[:keys], sizes.get(tuple(row[:keys])), *row[keys:]] for row in table.rows],
+    })
 
 
 def _folded(table: Table, fold: Folded, compiled: Compiled) -> Table:
@@ -418,10 +446,20 @@ def _metric(place: int, compiled: Compiled, ir: IR, ontology: Ontology) -> Colum
         column.role, column.of = related[0], compiled.dimensions + related[1]
     if ir.order_by and ir.order_by[0].by == name:
         column.asked = ir.order_by[0].direction
+    if periods := _periods(ir.shown_metrics[place], ir, ontology):
+        column.periods = periods
     if pair := compared_with(ir, place, ontology):
         column.compared = compiled.dimensions + pair[0], compiled.dimensions + pair[1]
     column.parts = tuple(compiled.dimensions + at for at in parts_of(ir, place, ontology))
     return column
+
+
+def _periods(metric: ResultMetric, ir: IR, ontology: Ontology) -> tuple[str, str] | None:
+    match metric.calc:
+        case [*_, Change() as change] if found := compared_periods(metric, change, ir, ontology):
+            return period_name(found[0]), period_name(found[1])
+        case _:
+            return None
 
 
 def _cell(value: object) -> Cell:

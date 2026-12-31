@@ -151,11 +151,13 @@ def _without_leading_zeros(table: Table) -> Table:
         return table
     if keys[0].grain not in _ORDERED or table.across.by.grain not in _ORDERED:
         return table
-    periods = [str(column.title) for column in table.columns[1:]]
+    first = 1 + sum(column.is_added for column in table.columns)
+    periods = [str(column.title) for column in table.columns[first:]]
 
     def blanked(row: list[Cell]) -> list[Cell]:
-        start = min((period for period, value in zip(periods, row[1:], strict=True) if value), default="")
-        return [row[0], *(None if period < start else value for period, value in zip(periods, row[1:], strict=True))]
+        start = min((period for period, value in zip(periods, row[first:], strict=True) if value), default="")
+        values = zip(periods, row[first:], strict=True)
+        return [*row[:first], *(None if period < start else value for period, value in values)]
 
     return table.model_copy(update={"rows": [blanked(row) for row in table.rows]})
 
@@ -170,7 +172,8 @@ def _picture(table: Table) -> Iterator[Component]:
     if len(table.rows) == 1 and table.across is None:
         yield _figures(table, len(_keys(table)))
         return
-    full, table = _without_fixed(table), _without_added(table)
+    full = _without_fixed(table := _with_ranked_values(table))
+    table = _without_added(table)
     keys = _keys(table)
     if table.row_count > len(table.rows) or len(table.rows) < 2:
         return
@@ -188,7 +191,7 @@ def _picture(table: Table) -> Iterator[Component]:
         return
     table = _without_fixed(table)
     keys = _keys(table)
-    waterfall = _waterfall(table)
+    waterfall = _waterfall(table, full)
     if waterfall is not None:
         yield waterfall
         return
@@ -248,7 +251,7 @@ def _ranked(table: Table, full: Table) -> Iterator[Component]:
     """범주별 막대. 질문이 정렬한 지표가 있으면 그 지표를, 없으면 첫 지표를 그린다. 견줄 값이나 구성이 있으면 함께 그린다.
 
     값이 모두 빈 지표는 없는 것으로 본다. 남는 지표가 없으면 그리지 않는다.
-    `full`은 서버가 더한 분자와 분모까지 있는 표다.
+    `full`은 서버가 더한 원값까지 있는 표다.
     """
     keys = len(_keys(table))
     filled = [place for place in range(keys, len(table.columns)) if _has_value(table.rows, place)]
@@ -261,6 +264,11 @@ def _ranked(table: Table, full: Table) -> Iterator[Component]:
         pair = metric.compared
         if pair is not None and all(place in filled and _is_number(table.rows, place) for place in pair):
             yield _side_by_side(table, lead, pair)
+            return
+        at = [place for place, column in enumerate(full.columns) if not column.is_added][lead]
+        pair = full.columns[at].compared
+        if pair is not None and all(_has_value(full.rows, place) and _is_number(full.rows, place) for place in pair):
+            yield _side_by_side(full, at, pair)
             return
         stacked = _stacked(table, lead, metric.parts) if metric.parts else None
         if stacked is not None:
@@ -507,8 +515,20 @@ def _donut(table: Table, key: Column, place: int) -> Component:
     return {"component": "Donut", "title": _headed(metric), "unit": _named(metric)[1], "slices": slices, "total": total}
 
 
+def _with_ranked_values(table: Table) -> Table:
+    """순위 하나만 물은 결과에서, 순위 대신 순위를 매긴 값을 그릴 표. 순위를 막대로 그리면 꼴찌가 가장 길다."""
+    asked = [column for column in table.columns if column.kind == "metric" and not column.is_added]
+    if len(asked) != 1 or (value := asked[0].ranked) is None:
+        return table
+    columns = [
+        column.model_copy(update={"is_added": place != value}) if column.kind == "metric" else column
+        for place, column in enumerate(table.columns)
+    ]
+    return table.model_copy(update={"columns": columns})
+
+
 def _without_added(table: Table) -> Table:
-    """질문에 없어 서버가 더한 분자와 분모를 뺀 표. 비율을 그리는 그림이 그 둘을 그리지 않게 한다."""
+    """질문에 없어 서버가 더한 원값을 뺀 표. 그림이 그 값을 물은 값처럼 그리지 않게 한다."""
     kept = [place for place, column in enumerate(table.columns) if not column.is_added]
     if len(kept) == len(table.columns):
         return table
@@ -535,7 +555,7 @@ def _without_fixed(table: Table) -> Table:
     """차원이 둘 이상이면 모든 행에서 값이 같은 차원을 뺀다. 그림에서는 구분하는 것이 없다."""
     keys = len(_keys(table))
     fixed = {place for place in range(keys) if len({row[place] for row in table.rows}) == 1}
-    if keys < 2 or len(fixed) == keys or any(column.of is not None for column in table.columns):
+    if keys < 2 or len(fixed) == keys or any(column.of is not None and not column.is_added for column in table.columns):
         return table
 
     def kept[T](items: Sequence[T]) -> list[T]:
@@ -746,7 +766,9 @@ def _delta(before: float | None, after: float, unit: str) -> float | None:
     return round(after - before if unit == "%" else (after / before - 1) * 100, 1)
 
 
-def _waterfall(table: Table) -> Component | None:
+def _waterfall(table: Table, full: Table) -> Component | None:
+    """질문이 물은 증감이나 누적을 쌓은 폭포. 두 기간의 값은 서버가 더한 것까지 있는 `full`에서 찾는다."""
+    whole, table = table, full
     keys = _keys(table)
     if len(keys) != 1:
         return None
@@ -755,7 +777,7 @@ def _waterfall(table: Table) -> Component | None:
     rows: list[list[Any]] = [*(_in_time(table.rows, 0) if in_time else table.rows)]
     is_named = _is_named(key, rows)
     for place, column in enumerate(table.columns):
-        if column.of is None:
+        if column.of is None or column.is_added or (not column.is_change and full.columns[column.of].is_added):
             continue
         base = [row[column.of] or 0 for row in rows]
         related = [row[place] for row in rows]
@@ -770,7 +792,8 @@ def _waterfall(table: Table) -> Component | None:
                 if name.makes_whole and None not in deltas:
                     start = sum(base) - sum(deltas)
                     parts = [(_label(row[0], key), delta) for row, delta in zip(rows, deltas, strict=True)]
-                    return _steps(name, "비교 기간", start, parts, "이번 기간", is_named=is_named)
+                    before, now = column.periods or ("비교 기간", "이번 기간")
+                    return _steps(_without_period(name, now), before, start, parts, now, is_named=is_named)
             case "running_total":
                 if all(isclose(a, b or 0, rel_tol=1e-6, abs_tol=0.01) for a, b in
                        zip(accumulate(base), related, strict=True)):
@@ -778,7 +801,14 @@ def _waterfall(table: Table) -> Component | None:
                     return _steps(name, None, 0, parts, "누적", is_named=is_named)
     if in_time:
         return None
-    return _whole(table, key)
+    if any(column.compared and not column.is_added for column in full.columns):
+        return None
+    return _whole(whole, key)
+
+
+def _without_period(metric: Column, period: str) -> Column:
+    """제목에서 기간을 뺀 열. 폭포는 두 기간의 값을 함께 그린다."""
+    return metric.model_copy(update={"title": metric.title.removeprefix(f"{period} ")})
 
 
 def _by_period(

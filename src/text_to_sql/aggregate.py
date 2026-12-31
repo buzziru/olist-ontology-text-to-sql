@@ -615,6 +615,7 @@ _AGGREGATES = {
     Aggregation.SUM: lambda this: exp.Sum(this=this),
     Aggregation.COUNT: lambda this: exp.Count(this=this),
     Aggregation.COUNT_DISTINCT: lambda this: exp.Count(this=exp.Distinct(expressions=[this])),
+    Aggregation.MEASURED: lambda this: exp.Count(this=this),
     Aggregation.AVG: lambda this: exp.Avg(this=this),
     Aggregation.MEDIAN: lambda this: median(this),
     Aggregation.MIN: lambda this: exp.Min(this=this),

@@ -3,7 +3,7 @@
 from calendar import monthrange
 from datetime import date, datetime, time, timedelta
 
-from text_to_sql.ir import Change, DimensionRef, PeriodUnit, TimeRangeFilter
+from text_to_sql.ir import IR, Change, DimensionRef, Measure, PeriodUnit, TimeRangeFilter
 from text_to_sql.ontology import AS_OF_DATE, Ontology
 from text_to_sql.values import Grain, Op, Scalar
 
@@ -29,6 +29,37 @@ def range_before(condition: TimeRangeFilter, change: Change, ontology: Ontology)
         last = moved_back(end - timedelta(days=1), change.shift, change.unit)
         end = max(moved_back(end, change.shift, change.unit), last + timedelta(days=1))
     return condition.model_copy(update={"start": start, "end": end, "last": None})
+
+
+def compared_periods(
+    metric: Measure, change: Change, ir: IR, ontology: Ontology
+) -> tuple[Period, Period] | None:
+    """`change`가 견주는 비교 기간과 이번 기간(끝은 포함하지 않는다). 행마다 기간이 다르면 없다."""
+    if change.compared_in(metric.split(ir.dimensions)):
+        return None
+    ranges = [
+        item for item in (*ir.filters, *metric.filters)
+        if isinstance(item, TimeRangeFilter) and item.dimension == change.time_dimension
+    ]
+    if len(ranges) != 1:
+        return None
+    before, now = (time_bounds(item, ontology) for item in (range_before(ranges[0], change, ontology), ranges[0]))
+    if before[0] is None or before[1] is None or now[0] is None or now[1] is None:
+        return None
+    return (before[0], before[1]), (now[0], now[1])
+
+
+def period_name(period: Period) -> str:
+    """기간을 달이나 해로 줄여 적은 이름. 달의 중간에서 시작하거나 끝나면 날짜로 적는다."""
+    start, end = period
+    last = end - timedelta(days=1)
+    if start.day != 1 or end.day != 1:
+        return f"{start}" if start == last else f"{start}~{last}"
+    if start.month == 1 and last.month == 12:
+        return f"{start.year}년" if start.year == last.year else f"{start.year}~{last.year}년"
+    if start.year != last.year:
+        return f"{start.year}년 {start.month}월~{last.year}년 {last.month}월"
+    return f"{start.year}년 {start.month}월" if start.month == last.month else f"{start.year}년 {start.month}~{last.month}월"
 
 
 def week_start(day: date) -> date:

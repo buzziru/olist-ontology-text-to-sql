@@ -1,4 +1,4 @@
-from typing import Any, NamedTuple
+from typing import Any, NamedTuple, get_args
 
 import duckdb
 import pytest
@@ -6,10 +6,11 @@ from rule_sql import LOADED
 
 from text_to_sql.config import DB_PATH
 from text_to_sql.dialog import turn_of
-from text_to_sql.ir import IR
+from text_to_sql.ir import IR, Calc
 from text_to_sql.originals import compiled_with, with_originals
 from text_to_sql.response import Answer
-from text_to_sql.service import Table, finished
+from text_to_sql.screen import messages
+from text_to_sql.service import Answered, Table, finished
 from text_to_sql.validate import Problems, validate
 
 type Item = dict[str, Any]
@@ -63,7 +64,7 @@ class Shown(NamedTuple):
     Shown(asked({"id": "customer_count", "calc": [{"type": "step", "along": "purchase_number", "to": "next"}], "name": "전환율"},
                 by=({"id": "purchase_number"},)), ["고객 수", "전환율"], [1], None),
     Shown(asked({"id": "product_amount", "calc": [{"type": "divide", "metric": "customer_count"}], "name": "고객당 매출"}),
-          ["고객당 매출"], [], None),
+          ["고객당 매출", "고객 수"], [2], None),
 ], ids=["조건이 다른 나눗셈", "온톨로지 비율", "파라미터가 있는 비율", "전체에서의 비중", "서로 다른 값의 비율", "단계별 전환율", "평균"])
 def test_ratios_come_with_what_they_are_made_of(case: Shown) -> None:
     table, _ = answered(case.asked)
@@ -167,3 +168,154 @@ def test_the_next_turn_sees_the_asked_columns_in_the_shown_order(raw: Item) -> N
     assert [row[0] for row in turn.result.rows] == [row[0] for row in table.rows]
     assert [row[1] for row in turn.result.rows] == pytest.approx([row[own[1]] for row in table.rows], nan_ok=True)
     assert (turn.result.total is None) == (table.total is None)
+
+
+HALF: Item = {"kind": "time_range", "dimension": "purchase_date", "start": "2018-01-01", "end": "2018-07-01"}
+AMOUNT: Item = {"id": "product_amount"}
+CATEGORY: Item = {"id": "product_category"}
+MONTH: Item = {"id": "purchase_date", "grain": "month"}
+
+
+def change(output: str) -> Item:
+    return {"type": "change", "time_dimension": "purchase_date", "shift": 1, "unit": "year", "output": output}
+
+
+def grown(output: str, name: str = "변화") -> Item:
+    return asked(AMOUNT | {"calc": [change(output)], "name": name}, by=(CATEGORY,), filters=[HALF])
+
+
+def metric_titles(table: Table) -> list[str]:
+    return [column.title.partition("(단위: ")[0] for column in table.columns if column.kind == "metric"]
+
+
+def pictures(table: Table) -> list[Item]:
+    screen = messages(Answered(dialog=None, ir=asked(AMOUNT), sql="", table=table, basis=[], conditions=[], notes=[]), "s")
+    return [part for part in screen[0]["createSurface"]["components"] if part["component"] in ("Waterfall", "PairedBars", "BarChart")]
+
+
+class Added(NamedTuple):
+    metric: Item
+    titles: list[str]
+    by: tuple[Item, ...] = (MONTH,)
+
+
+CALCULATED = {
+    "share": Added(AMOUNT | {"calc": [SHARE], "name": "값"}, ["상품 매출", "값"]),
+    "running_total": Added(AMOUNT | {"calc": [{"type": "running_total", "along": "purchase_date"}], "name": "누적"}, ["상품 매출", "누적"]),
+    "moving_average": Added(AMOUNT | {"calc": [{"type": "moving_average", "along": "purchase_date", "n": 3}], "name": "평균"}, ["상품 매출", "평균"]),
+    "change": Added(
+        AMOUNT | {"calc": [change("difference")], "name": "증감"}, ["2017년 1~6월 상품 매출", "2018년 1~6월 상품 매출", "증감"], (CATEGORY,),
+    ),
+    "minus": Added(
+        ORDERS | {"calc": [{"type": "minus", "metric": "customer_count"}], "name": "차이"}, ["주문 수", "고객 수", "차이"], (CATEGORY,),
+    ),
+    "divide": Added(AMOUNT | {"calc": [{"type": "divide", "metric": "order_count"}], "name": "객단가"}, ["객단가", "주문 수"], (STATE,)),
+    "step": Added(
+        {"id": "customer_count", "calc": [{"type": "step", "along": "purchase_number", "to": "next"}], "name": "전환율"},
+        ["고객 수", "전환율"], ({"id": "purchase_number"},),
+    ),
+    "rank": Added(AMOUNT | {"calc": [{"type": "rank"}], "name": "순위"}, ["상품 매출", "순위"], (STATE,)),
+}
+
+
+def test_every_calculation_says_what_it_is_made_of() -> None:
+    [union, *_] = get_args(Calc)
+    assert {get_args(kind.model_fields["type"].annotation)[0] for kind in get_args(union)} == CALCULATED.keys()
+
+
+@pytest.mark.parametrize("kind", CALCULATED)
+def test_calculated_values_come_with_the_values_before_the_calculation(kind: str) -> None:
+    case = CALCULATED[kind]
+    table, _ = answered(asked(case.metric, by=case.by, filters=[HALF]))
+    assert metric_titles(table) == case.titles
+    assert [column.is_added for column in table.columns if column.kind == "metric"].count(False) == 1
+
+
+def test_a_difference_is_drawn_from_the_total_before_to_the_total_after() -> None:
+    table, _ = answered(grown("difference"))
+    rows = [[value if isinstance(value, float) else 0.0 for value in row[1:]] for row in table.rows]
+    assert all(now - before == pytest.approx(difference, abs=0.01) for before, now, difference in rows)
+    [picture] = pictures(table)
+    first, last = picture["steps"][0], picture["steps"][-1]
+    assert (first["label"], last["label"]) == ("2017년 1~6월", "2018년 1~6월")
+    assert (first["to"], last["to"]) == pytest.approx((sum(row[0] for row in rows), sum(row[1] for row in rows)))
+
+
+@pytest.mark.parametrize("output", ["pct_change", "previous"])
+def test_a_change_of_two_periods_is_drawn_side_by_side(output: str) -> None:
+    table, _ = answered(grown(output))
+    assert [picture["component"] for picture in pictures(table)] == ["PairedBars"]
+
+
+def test_a_changed_share_is_drawn_side_by_side() -> None:
+    share = {"id": "payment_amount", "calc": [SHARE, change("difference")], "name": "비중 변화"}
+    table, _ = answered(asked(share, by=({"id": "payment_type"},), filters=[HALF]))
+    assert [picture["component"] for picture in pictures(table)] == ["PairedBars"]
+
+
+def test_a_rank_is_drawn_with_the_ranked_values() -> None:
+    table, _ = answered(asked(CALCULATED["rank"].metric))
+    [picture] = pictures(table)
+    assert picture["title"].startswith("상품 매출")
+    assert picture["data"][0]["x"] == table.rows[0][0]
+
+
+def test_growth_rates_are_listed_from_the_largest_value_before() -> None:
+    table, _ = answered(grown("pct_change"))
+    before = [row[1] for row in table.rows if isinstance(row[1], (int, float))]
+    assert before == sorted(before, reverse=True)
+
+
+def test_an_average_comes_with_how_many_values_it_took() -> None:
+    table, _ = answered(asked({"id": "average_delivery_days"}))
+    assert metric_titles(table) == ["평균 배송 일수", "집계한 주문 수"]
+    with duckdb.connect(str(DB_PATH), read_only=True) as con:
+        counted = dict(con.execute(
+            "SELECT customer_state, count(delivered_at) FROM silver.orders JOIN silver.customers USING (customer_id)"
+            " WHERE order_status = 'delivered' GROUP BY 1"
+        ).fetchall())
+    assert {row[0]: row[2] for row in table.rows} == counted
+
+
+def test_an_average_asked_with_its_count_gets_no_second_count() -> None:
+    table, _ = answered(asked({"id": "average_delivery_days"}, ORDERS))
+    assert metric_titles(table) == ["평균 배송 일수", "주문 수"]
+
+
+def test_the_subtracted_rate_is_divided_over_the_same_rows() -> None:
+    gap = {
+        "id": "order_count", "orders": "all", "filters": [CANCELED], "name": "차이",
+        "calc": [
+            {"type": "divide", "metric": "order_count", "orders": "all"},
+            {"type": "minus", "metric": "order_count", "orders": "all", "filters": [CANCELED], "split_by": {"customer_state": None}},
+        ],
+    }
+    table, _ = answered(asked(gap))
+    assert metric_titles(table) == ["주문 수 (주문 상태: canceled) ÷ 주문 수", "차이의 뺀 값", "차이"]
+    for _, rate, whole, difference in table.rows:
+        assert isinstance(rate, float) and isinstance(whole, float)
+        assert rate - whole == pytest.approx(difference)
+
+
+class Criterion(NamedTuple):
+    rest: Item
+    title: str
+
+
+@pytest.mark.parametrize("case", [
+    Criterion({"having": [{"metric": "order_count", "op": ">=", "value": 500}]}, "주문 수"),
+    Criterion({"order_by": [{"by": "product_amount", "direction": "desc"}], "limit": {"n": 5}}, "상품 매출"),
+], ids=["고른 기준", "놓은 기준"])
+def test_what_rows_were_picked_by_is_shown_last(case: Criterion) -> None:
+    metrics = [{"id": "average_delivery_days"}, *([AMOUNT | {"hidden": True}] if "order_by" in case.rest else [])]
+    table, _ = answered(asked(*metrics, **case.rest))
+    assert metric_titles(table)[-1] == case.title
+    assert table.columns[-1].is_added
+
+
+def test_a_spread_share_shows_the_size_of_each_row_once() -> None:
+    share = {"id": "payment_amount", "calc": [{"type": "share", "within": ["customer_state"]}], "name": "비중"}
+    table, _ = answered(asked(share, by=(STATE, {"id": "payment_type"}), spread={"dimension": "payment_type"}))
+    plain, _ = answered(asked({"id": "payment_amount"}))
+    assert [column.is_added for column in table.columns].count(True) == 1
+    assert {row[0]: row[1] for row in table.rows} == {row[0]: pytest.approx(row[1]) for row in plain.rows}

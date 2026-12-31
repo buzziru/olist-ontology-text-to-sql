@@ -355,6 +355,44 @@ def test_the_value_that_picked_the_sellers_is_shown(case: Picked) -> None:
     assert all(isinstance(value, int | float) and (value >= limit if is_least else value > limit) for value in values)
 
 
+MANY: Item = {"kind": "metric", "per": "seller", "metric": "order_count", "op": ">=", "value": 100}
+COSTLY: Item = {
+    "kind": "metric", "per": "seller", "metric": "product_amount", "divide": {"metric": "order_count"}, "op": ">", "value": 200,
+}
+IN_SP: Item = {"kind": "dimension", "dimension": {"id": "seller_state"}, "op": "=", "value": "SP"}
+
+
+class Together(NamedTuple):
+    filters: list[Item]
+    titles: list[str]
+
+
+@pytest.mark.parametrize("case", [
+    Together([MANY, COSTLY], ["주문 수", "상품 매출 ÷ 주문 수"]),
+    Together([IN_SP, COSTLY], ["상품 매출 ÷ 주문 수"]),
+    Together([HALF, MANY | {"filters": [HALF]}, COSTLY | {"filters": [HALF]}], ["주문 수", "상품 매출 ÷ 주문 수"]),
+    Together([HALF, MANY], []),
+    Together([HALF, MANY | {"filters": [IN_2017]}], []),
+    Together([{"kind": "dimension", "dimension": STATE, "op": "=", "value": "SP"}, MANY], []),
+], ids=["조건 둘", "판매자의 주", "같은 기간의 조건 둘", "기간이 없는 조건", "다른 기간의 조건", "고객의 주"])
+def test_criteria_are_shown_when_they_count_the_shown_rows(case: Together) -> None:
+    table, _ = answered(asked({"id": "average_review_score"}, by=({"id": "seller"},), filters=case.filters))
+    assert metric_titles(table)[2:] == case.titles
+    assert table.rows
+    for row in table.rows:
+        for title, value in zip(case.titles, row[3:], strict=True):
+            assert isinstance(value, int | float)
+            assert value >= 100 if title == "주문 수" else value > 200
+
+
+def test_a_criterion_of_repeat_customers_is_shown() -> None:
+    often: Item = {"kind": "metric", "per": "customer", "metric": "order_count", "op": ">=", "value": 5}
+    repeat: Item = {"kind": "segment", "rule": "repeat_customer"}
+    table, _ = answered(asked(AMOUNT, by=({"id": "customer"},), filters=[repeat, often]))
+    assert metric_titles(table) == ["상품 매출", "주문 수"]
+    assert all(isinstance(row[-1], int) and row[-1] >= 5 for row in table.rows)
+
+
 def test_a_criterion_that_does_not_add_up_is_blank_in_the_total_row() -> None:
     table, _ = answered(asked(
         AMOUNT, {"id": "average_review_score", "hidden": True}, by=({"id": "product_category"},),

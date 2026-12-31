@@ -14,6 +14,7 @@ from text_to_sql.ir import (
     Calc,
     Change,
     ColumnHaving,
+    DimensionFilter,
     DimensionRef,
     Divide,
     EntityDimension,
@@ -26,14 +27,18 @@ from text_to_sql.ir import (
     Minus,
     MovingAverage,
     PairDimension,
+    Per,
     Rank,
     ResultMetric,
     RunningTotal,
+    SegmentFilter,
     Share,
     Step,
+    TimeRangeFilter,
     ValueAggregate,
     divisor_of,
 )
+from text_to_sql.joins import value_fan_outs
 from text_to_sql.ontology import BaseMetric, Ontology, RatioMetric
 from text_to_sql.periods import compared_periods, period_name
 from text_to_sql.units import metric_unit, unit_of
@@ -466,7 +471,10 @@ def _unnamed(metric: ResultMetric) -> ResultMetric:
 
 
 def _criteria(ir: IR, ontology: Ontology) -> Iterator[ResultMetric]:
-    """결과의 행을 고르거나 놓은 지표. 대상에 건 조건은 결과의 다른 조건과 같은 행을 셌을 때만 표의 값과 맞는다."""
+    """결과의 행을 고르거나 놓은 지표. 대상에 건 조건은 결과와 같은 행을 셌을 때만 표의 값과 맞는다.
+
+    대상마다 통째로 남기거나 빼는 조건은 남은 대상의 값을 바꾸지 않으므로 견주지 않는다.
+    """
     hidden = {item.ref: item for item in ir.metrics if item.hidden}
     for item in ir.having:
         if isinstance(item, ColumnHaving) and item.column in hidden:
@@ -480,20 +488,40 @@ def _criteria(ir: IR, ontology: Ontology) -> Iterator[ResultMetric]:
     for condition in ir.filters:
         if not isinstance(condition, MetricFilter) or not isinstance(condition.metric, str):
             continue
-        rest = [item for item in ir.filters if item != condition]
-        if condition.per in split and condition.filters == rest and (metric := _entity_value(condition, rest)):
+        if condition.per in split and (metric := _entity_value(condition, ir.filters, ontology)):
             yield metric
 
 
-def _entity_value(condition: MetricFilter, rest: list[Filter]) -> MetricRef | None:
-    """대상마다 구해 조건을 건 값을 결과의 열로 적은 것. 나누거나 뺄 지표가 다른 행을 셌으면 열로 적지 못한다."""
+def _row_filters(filters: Sequence[Filter], per: Per, ontology: Ontology) -> list[Filter]:
+    """`per`의 개체를 통째로 남기거나 빼는 조건을 뺀, 개체 안의 행을 고르는 조건."""
+
+    def keeps_whole(item: Filter) -> bool:
+        if isinstance(item, MetricFilter):
+            return item.per == per
+        if not isinstance(per, str) or per not in ontology.concepts:
+            return False
+        if isinstance(item, SegmentFilter):
+            return all(rule.scope.concept == per for rule in ontology.rule_chain(item.rule))
+        if isinstance(item, DimensionFilter):
+            return not value_fan_outs(item.dimension, per, ontology)
+        return isinstance(item, TimeRangeFilter) and not value_fan_outs(DimensionRef(id=item.dimension), per, ontology)
+
+    return [item for item in filters if not keeps_whole(item)]
+
+
+def _entity_value(condition: MetricFilter, asked: list[Filter], ontology: Ontology) -> MetricRef | None:
+    """대상마다 구해 조건을 건 값을 결과의 열로 적은 것. 결과와 다른 행을 셌으면 열로 적지 못한다."""
+    counted = [condition.filters, *(
+        operand.filters for operand in (condition.divide, condition.minus) if operand is not None and operand.filters is not None
+    )]
+    rows = _row_filters(asked, condition.per, ontology)
+    if any(_row_filters(filters, condition.per, ontology) != rows for filters in counted):
+        return None
     calc: list[Calc] = []
     if (by := condition.divide) is not None:
         calc = [Divide(type="divide", metric=by.metric, params=by.params, orders=condition.orders)]
     elif (less := condition.minus) is not None:
         calc = [Minus(type="minus", metric=less.metric, params=less.params, orders=condition.orders, absolute=less.absolute)]
-    if any(operand is not None and operand.filters not in (None, rest) for operand in (condition.divide, condition.minus)):
-        return None
     return MetricRef(id=condition.metric, params=condition.params, orders=condition.orders, calc=calc)
 
 

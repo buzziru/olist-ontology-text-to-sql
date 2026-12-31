@@ -34,6 +34,7 @@ npm --prefix web ci               # 웹 화면의 의존성 설치(Node 22 이�
 npm --prefix web run dev          # 웹 화면을 http://localhost:3000 에 띄우기. 질문하려면 질문 API도 띄운다
 npm --prefix web run check        # 웹 화면 타입 검사와 테스트
 uv run python scripts/save_examples.py <서버 주소>   # 예시 질문의 답을 받아 웹 화면에 저장. LLM을 부른다
+uv run python scripts/redraw_examples.py   # 저장한 예시의 화면을 지금 코드로 다시 그리기. LLM은 부르지 않는다
 uv run python scripts/save_guide.py    # 안내 화면의 지표와 기준을 온톨로지와 DB에서 다시 뽑기. LLM은 부르지 않는다
 uv run ruff check                # lint와 빠진 타입 선언(노트북 제외)
 uv run pyright                   # src/, tests/, scripts/ 타입 검사
